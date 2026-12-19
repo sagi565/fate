@@ -37,15 +37,16 @@ export function renderPose(kit: Kit, look: LookInput, pose: Pose, seed: number, 
   const r = new Raster(FRAME_W, FRAME_H, res);
   const K = r.K;
   const flags = [...(look.flags ?? []), ...look.elements.map((e) => `elem:${e}`)];
-  drawCharacter(r, kit, look.appearance, pose, { rank: look.rank, flags, seed });
-  let cv = r.resolve({ rim: kit.rim, rimStrength: 0.3, glowAlpha: 0.7 });
+  drawCharacter(r, kit, look.appearance, pose, { rank: look.rank, flags, seed, rankPower: look.rankPower });
+  let cv = r.resolve({ rim: kit.rim, rimStrength: 0.16, glowAlpha: 0.7, cel: 1, ink: 0.45, outlineWidth: 0.7 });
   const fresh = () => { const c = makeCanvas(FRAME_W * K, FRAME_H * K); const x = ctx2d(c); x.scale(K, K); return { c, x }; };
   if (pose.rot) {
     const { c, x } = fresh();
     // pivot at the torso so the body lands lying on the ground line
-    x.translate(ANCHOR_X + 7, ANCHOR_Y - 9.5);
+    // (chibi body: the big head's back rests on the ground line)
+    x.translate(ANCHOR_X + 4, ANCHOR_Y - 11.5);
     x.rotate((pose.rot * Math.PI) / 180);
-    x.drawImage(cv, -ANCHOR_X, -(ANCHOR_Y - 17), FRAME_W, FRAME_H);
+    x.drawImage(cv, -ANCHOR_X, -(ANCHOR_Y - 15), FRAME_W, FRAME_H);
     cv = c;
   }
   if (pose.after) {

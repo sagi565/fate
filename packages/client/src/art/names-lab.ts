@@ -1,6 +1,7 @@
 // Names Lab (open /names-lab.html?names=Goku,Naruto): what a name looks like and
 // how it fights — portrait, idle/attack/cast frames and the forged skills.
-// Visual QA for character design and skill variety.
+// Visual QA for character design and skill variety. Overrides (per row, "|"-separated):
+// rank=E|D|C|B|A|S, outfit=, weapon=, hw=, hv=, acc=, body=, stance=, s.<style field>=.
 import { analyzeName } from '@fate/name-engine';
 import { forgeJob, neutralDeeds } from '@fate/skill-forge';
 import type { NameGenome, SkillDef } from '@fate/shared';
@@ -75,7 +76,13 @@ function skillsOf(g: NameGenome): SkillDef[] {
   return [...a.newSkills, ...b.newSkills];
 }
 
-/** QA overrides: hw, hv, outfit, acc, weapon, stance, plus any style field as s.<field>=value. */
+/** rank=E|D|C|B|A|S: per-row birth rank override (view one look across all ranks). */
+function applyRank(g: NameGenome, i: number) {
+  const l = q.get('rank')?.split('|');
+  if (l) (g as unknown as { birthRank: string }).birthRank = l[i % l.length];
+}
+
+/** QA overrides: hw, hv, outfit, acc, weapon, stance, rank, plus any style field as s.<field>=value. */
 function applyOverrides(a: Appearance, i: number) {
   const list = (k: string) => q.get(k)?.split('|');
   const at = (k: string) => { const l = list(k); return l ? l[i % l.length] : undefined; };
@@ -105,6 +112,7 @@ names.forEach((n, ni) => {
     if (q.get('hair') && !DEMO) { const hl = q.get('hair')!.split('|'); g0.appearance = { ...g0.appearance, hairStyle: Number(hl[ni % hl.length]) }; }
     if (q.get('hairseq') && !DEMO) g0.appearance = { ...g0.appearance, hairStyle: ni % HAIR_STYLES.length };
     applyOverrides(g0.appearance, ni);
+    applyRank(g0, ni);
     const L0 = lookOf(g0);
     const sd = lookSeed(L0); const se = hashStr(sd);
     const k0 = makeKit(L0.appearance, L0.palette, L0.elements, sd);
@@ -122,7 +130,7 @@ names.forEach((n, ni) => {
     cv.style.flexShrink = '0'; box.style.flexShrink = '0';
     box.appendChild(cv);
     const a0 = g0.appearance;
-    box.appendChild(Object.assign(document.createElement('div'), { textContent: `${n} · ${HAIR_STYLES[a0.hairStyle % HAIR_STYLES.length]} · ${a0.headwear}${a0.style?.headVariant ? ':' + a0.style.headVariant : ''} · ${a0.style?.stance ?? ''}` }));
+    box.appendChild(Object.assign(document.createElement('div'), { textContent: `${n} ${g0.birthRank} · ${HAIR_STYLES[a0.hairStyle % HAIR_STYLES.length]} · ${a0.headwear}${a0.style?.headVariant ? ':' + a0.style.headVariant : ''} · ${a0.style?.stance ?? ''}` }));
     gridEl.appendChild(box);
     return;
   }
@@ -130,6 +138,7 @@ names.forEach((n, ni) => {
   if (DEMO) g.appearance = demoStyle(g.appearance, ni);
   if (q.get('hair') && !DEMO) g.appearance = { ...g.appearance, hairStyle: Number(q.get('hair')) };
   applyOverrides(g.appearance, ni);
+  applyRank(g, ni);
   const look = lookOf(g);
   const row = document.createElement('div'); row.className = 'name';
   const meta = document.createElement('div'); meta.className = 'meta';

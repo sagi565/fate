@@ -3,37 +3,34 @@
 import { RGB } from '../core/color';
 import type { Model } from './model';
 import type { HairShape } from './hair';
-import { Painter, Ctx2, V, spline, ellipse, taper, tone, css, mix, linGrad, radGrad, lerp, glowDot } from './paint';
+import { Painter, Ctx2, V, spline, ellipse, taper, tone, css, mix, linGrad, radGrad, lerp, glowDot, twinkle } from './paint';
 
-export const EYE_Y = 9.5;
-const NEAR_X = -6.4, FAR_X = 12.9;
+export const EYE_Y = 11.2;
+const NEAR_X = -6.8, FAR_X = 12.9;
 
-/** Face silhouette (skin, including the cranium). */
+/** Face silhouette (skin, including the cranium): chibi — round cranium, full cheeks, small chin. */
 export function facePath(M: Model): Path2D {
-  const square = M.fem ? 0 : M.app.bodyType === 'broad' || M.st.stance === 'heavy' ? 1 : 0.5;
-  const top: V[] = [[19.4, -2], [14, -14.5], [0, -20.2], [-14, -14.5], [-19.9, -1]];
+  const sq = M.fem ? 0 : M.app.bodyType === 'broad' || M.st.stance === 'heavy' ? 1 : 0.4;
+  const top: V[] = [[19.8, -2], [14.6, -14.6], [0, -20.4], [-14.6, -14.6], [-20.4, -1]];
   let near: V[];
-  if (M.creature) near = [[-20.3, 8], [-22.6, 14, 0], [-18.6, 15.2], [-20.6, 20.4, 0], [-15.6, 20.6], [-14.8, 25.4, 0], [-9.5, 24.2]];
-  else near = [[-19.2, 9], [-17.6 - square * 0.6, 16.5 + square], [-12.5 - square, 23 + square * 0.6], [-5, 27.4]];
-  const chin: V[] = M.creature ? [[4.5, 28.6]] : [[4.4, 29.5, 0.7], [7.2, 29.6, 0.5]];
-  const far: V[] = [[12 + square * 0.6, 26.2 - square * 0.3], [16.5 + square * 0.6, 20.2], [19.2, 12.6], [18.6, 7.2, 0.6]];
+  if (M.creature) near = [[-20.6, 8], [-22.8, 14, 0], [-19, 15.4], [-20.8, 20.4, 0], [-16, 20.8], [-14.6, 25, 0], [-9, 24.6]];
+  else near = [[-20.6, 7.6], [-20 - sq * 0.4, 15.2], [-16.4 - sq * 0.8, 21.4 + sq * 0.4], [-9.6 - sq * 0.6, 25.8 + sq * 0.3], [-1.6, 27.8]];
+  const chin: V[] = M.creature ? [[4.4, 27.6]] : [[4.6, 28.4, 0.55]];
+  const far: V[] = [[10.4 + sq * 0.4, 26.6], [15.8 + sq * 0.4, 22], [19 + sq * 0.2, 15], [19.8, 7.4, 0.7]];
   return spline([...top, ...near, ...chin, ...far]);
 }
 
-const earPath = () => spline([[-16.8, 2.4], [-21.2, 1.4], [-23.6, 5.4], [-23, 11.4], [-20.4, 16.2], [-16.4, 16.8]]);
+const earPath = () => spline([[-17.4, 4.4], [-21.6, 3.2], [-24, 7.2], [-23.4, 12.6], [-20.8, 16.8], [-17, 17.4]]);
 
 export function paintNeck(P: Painter, M: Model) {
   const S = M.skin;
   const w = M.neck;
-  const neck = spline([[-w + 0.5, 14], [-w - 0.3, 30], [-w - 2.2, 41, 0.4], [w + 4.6, 41, 0.4], [w + 2.8, 30], [w + 2.2, 14]]);
+  const neck = spline([[-w + 1.5, 16], [-w + 0.6, 30], [-w - 1.6, 38, 0.4], [w + 5, 38, 0.4], [w + 3.6, 30], [w + 3, 16]]);
   const face = facePath(M);
   P.part([neck], css(S.base), S.ink, (s) => {
-    s.fillStyle = linGrad(s, -w, 0, w + 4, 0, [[0, S.lo, 0.1], [0.6, S.lo, 0.35], [1, S.deep, 0.5]]); s.fillRect(-20, 10, 40, 34);
-    s.save(); s.translate(0.6, 3.6); s.fillStyle = css(S.deep, 0.55); s.fill(face); s.restore();
-    s.save(); s.translate(0.3, 2); s.fillStyle = css(S.lo, 0.6); s.fill(face); s.restore();
-    // sternocleidomastoid hint
-    s.strokeStyle = css(S.lo, 0.35); s.lineWidth = 0.5; s.lineCap = 'round';
-    s.beginPath(); s.moveTo(w - 0.5, 27); s.quadraticCurveTo(w - 2.5, 35, 1.5, 41); s.stroke();
+    // hard cel shadow under the chin + darker far side
+    s.fillStyle = css(mix(S.lo, S.deep, 0.25)); s.fill(spline([[w + 0.4, 18], [w + 6, 18], [w + 6, 40], [w + 0.8, 40], [w + 1.6, 30]]));
+    s.save(); s.translate(0.5, 3.4); s.fillStyle = css(mix(S.lo, S.deep, 0.4)); s.fill(face); s.restore();
   });
 }
 
@@ -42,89 +39,107 @@ interface EyeShape { w: number; h: number; lift: number; iris: number; slit: boo
 function eyeShape(M: Model): EyeShape {
   const es = M.app.eyeStyle | 0;
   const base: EyeShape[] = [
-    { w: 11.6, h: 11.4, lift: 0.4, iris: 1.06, slit: false },  // round, big
-    { w: 12.2, h: 6.4, lift: 2.6, iris: 0.9, slit: false },    // sharp, narrow
-    { w: 11.6, h: 9.6, lift: -1.6, iris: 1.02, slit: false },  // gentle, droopy
-    { w: 11.8, h: 8.4, lift: 3.4, iris: 0.96, slit: true },    // cat
-    { w: 11.8, h: 9.4, lift: 0.8, iris: 1, slit: false },      // calm (heavy lids)
-    { w: 11.2, h: 7.4, lift: 1.8, iris: 0.78, slit: false },   // fierce, small iris
+    { w: 13.2, h: 16, lift: 0.4, iris: 1, slit: false },       // round, huge
+    { w: 13.8, h: 12, lift: 2.6, iris: 0.95, slit: false },     // sharp
+    { w: 13.4, h: 14.6, lift: -1.8, iris: 1, slit: false },     // gentle, droopy
+    { w: 13.6, h: 13.6, lift: 3, iris: 0.98, slit: true },      // cat
+    { w: 13.4, h: 14.6, lift: 0.8, iris: 1, slit: false },      // calm (heavy lids)
+    { w: 13, h: 12.4, lift: 1.8, iris: 0.86, slit: false },     // fierce
   ];
   const e = { ...base[((es % 6) + 6) % 6] };
   if (!M.fem && !M.creature) e.h *= 0.92;
-  if (M.creature) { e.h = Math.max(e.h, 9.6); e.iris = 1.15; e.lift = Math.min(e.lift, 0.8); }
+  if (M.creature) { e.h = Math.max(e.h, 14.6); e.iris = 1.08; e.lift = Math.min(e.lift, 0.8); }
   if (M.st.stance === 'feral') e.slit = e.slit || M.creature;
   return e;
 }
 
+/**
+ * Big glossy chibi eye: heavy lash line with an outer flick, a tall iris with a
+ * hard dark top band, a bright lower crescent, a big pupil and two catch lights.
+ * The near eye is full size, the far one foreshortened (k < 1).
+ */
 function paintEye(P: Painter, M: Model, cx: number, cy: number, dir: 1 | -1, k: number) {
   const x = P.x;
   const E = eyeShape(M);
   const ex = M.expr;
-  const w = E.w * k, h = E.h * (dir === 1 ? 1 : 0.97);
+  const w = E.w * k, h = E.h;
   const lift = E.lift;
-  const lowY = h * 0.44 - ex.squint * h;
-  const drop = (y: number) => lerp(y, lowY - h * 0.15, ex.lid);
-  const O: V = [-w / 2, h * 0.06 - lift * 0.55, 0];
-  const U1: V = [-w * 0.3, drop(-h * 0.44 - lift * 0.35)];
-  const U2: V = [w * 0.06, drop(-h * 0.52 - lift * 0.05)];
-  const U3: V = [w * 0.36, drop(-h * 0.34)];
-  const I: V = [w / 2, h * 0.0 + lift * 0.12, 0.4];
-  const L1: V = [w * 0.24, lowY - h * 0.04];
-  const L2: V = [-w * 0.12, lowY];
-  const L3: V = [-w * 0.4, lowY * 0.55 - lift * 0.2];
-  const white = spline([O, U1, U2, U3, I, L1, L2, L3]);
-  const iris = M.creature ? mix(M.iris, [20, 14, 24], 0.55) : M.iris;
-  const IT = tone(iris, 1.2);
+  const lowY = h * 0.46 - ex.squint * h * 0.8;
+  const drop = (y: number) => lerp(y, lowY - h * 0.2, ex.lid);
+  const O: V = [-w / 2, h * 0.02 - lift * 0.5, 0];
+  const U1: V = [-w * 0.3, drop(-h * 0.42 - lift * 0.3)];
+  const U2: V = [w * 0.08, drop(-h * 0.5 - lift * 0.04)];
+  const U3: V = [w * 0.38, drop(-h * 0.34 + lift * 0.1)];
+  const I: V = [w / 2, -h * 0.04 + lift * 0.14, 0.5];
+  const L1: V = [w * 0.32, lowY - h * 0.08];
+  const L2: V = [-w * 0.04, lowY];
+  const L3: V = [-w * 0.36, lowY * 0.66 - lift * 0.18];
+  const open = spline([O, U1, U2, U3, I, L1, L2, L3]);
+  const iris = M.creature ? mix(M.iris, [24, 16, 30], 0.35) : M.iris;
+  const IT = tone(iris, 1.25);
+  const dark = mix(IT.deep, [10, 6, 20], 0.55);
   x.save();
   x.translate(cx, cy); x.scale(dir, 1);
-  // sclera
-  x.fillStyle = linGrad(x, 0, -h / 2, 0, h / 2, [[0, [214, 212, 230]], [0.45, [246, 244, 248]], [1, [255, 252, 250]]]);
-  x.fill(white);
-  x.save(); x.clip(white);
-  const look = ex.look * dir;
-  const rx = w * 0.31 * E.iris, ry = Math.max(Math.min(h * 0.52, w * 0.5), w * 0.36) * E.iris;
-  const ix = look, iy = h * 0.06;
+  // sclera (cool white, hard lid shadow under the lash line)
+  x.fillStyle = css([250, 248, 252]);
+  x.fill(open);
+  x.save(); x.clip(open);
+  const look = ex.look * dir * 0.7;
+  const rx = w * 0.37 * E.iris, ry = h * 0.47 * E.iris;
+  const ix = look + w * 0.02, iy = h * 0.06;
   const irisP = ellipse(ix, iy, rx, ry);
-  x.fillStyle = linGrad(x, 0, iy - ry, 0, iy + ry, [[0, IT.deep], [0.3, IT.lo], [0.7, IT.base], [1, mix(IT.hi, [255, 255, 255], 0.2)]]);
-  x.fill(irisP);
-  // lower glow in the iris
-  x.fillStyle = radGrad(x, ix, iy + ry * 0.55, 0, rx * 1.1, [[0, mix(IT.hi, M.glow, 0.3), 0.75], [1, IT.hi, 0]]);
-  x.fill(irisP);
-  x.strokeStyle = css(IT.deep, 0.9); x.lineWidth = Math.max(0.45, P.px * 0.6); x.stroke(irisP);
-  // pupil
-  const pr = E.slit ? rx * 0.16 : rx * 0.44 * ex.pupil;
-  x.fillStyle = css(mix(IT.deep, [8, 4, 14], 0.6));
-  x.fill(ellipse(ix, iy + ry * 0.02, pr, ry * (E.slit ? 0.78 : 0.52) * (E.slit ? 1 : ex.pupil)));
-  // upper lid shadow
-  x.fillStyle = linGrad(x, 0, -h * 0.6, 0, h * 0.1, [[0, [40, 28, 60], 0.6], [0.55, [60, 40, 80], 0.22], [1, [60, 40, 80], 0]]);
-  x.fillRect(-w, -h, w * 2, h * 1.1);
-  // highlights (light from the upper left in world space)
-  x.fillStyle = 'rgba(255,255,255,0.96)';
-  x.fill(ellipse(ix - rx * 0.3 * dir, iy - ry * 0.36, rx * 0.36, ry * 0.25, -0.3 * dir));
-  x.fillStyle = 'rgba(255,255,255,0.85)';
-  x.fill(ellipse(ix + rx * 0.38 * dir, iy + ry * 0.36, Math.max(0.45, rx * 0.13), Math.max(0.45, rx * 0.13)));
+  x.fillStyle = css(IT.base); x.fill(irisP);
+  x.save(); x.clip(irisP);
+  // lower bright crescent + glow
+  x.fillStyle = css(mix(IT.hi, M.glow, 0.2)); x.fill(ellipse(ix, iy + ry * 0.5, rx * 0.92, ry * 0.7));
+  x.fillStyle = css(mix(IT.hi, [255, 255, 255], 0.45), 0.85); x.fill(ellipse(ix, iy + ry * 0.86, rx * 0.6, ry * 0.3));
+  // hard dark band at the top of the iris (shadow of the lid)
+  x.fillStyle = css(IT.deep); x.fill(ellipse(ix, iy - ry * 0.7, rx * 1.25, ry * 0.7));
+  if (M.irisV === 1) { x.strokeStyle = css(mix(IT.hi, [255, 255, 255], 0.3), 0.55); x.lineWidth = Math.max(0.3, P.px * 0.45); x.stroke(ellipse(ix, iy + ry * 0.05, rx * 0.74, ry * 0.76)); }
+  if (M.irisV === 3) { x.fillStyle = css(mix(M.glow, M.elem, 0.4), 0.45); x.fill(ellipse(ix, iy + ry * 0.7, rx * 0.9, ry * 0.42)); }
   x.restore();
-  // line art: upper lash (heavy, flicked at the outer corner), lower lash (light)
-  const lashC = mix(M.hairT.deep, [16, 8, 22], 0.6);
-  const lw = (M.fem ? 2.2 : 1.7) * Math.max(1, P.px * 0.7);
-  const wing: V = [O[0] - (M.fem ? 2 : 1.1), O[1] - (M.fem ? 1.4 : 0.6) - lift * 0.25];
+  x.strokeStyle = css(dark); x.lineWidth = Math.max(0.5, P.px * 0.75); x.stroke(irisP);
+  // pupil
+  const pr = E.slit ? 0 : rx * 0.36 * ex.pupil;
+  x.fillStyle = css(dark);
+  if (E.slit) x.fill(ellipse(ix, iy, rx * 0.16, ry * 0.72));
+  else x.fill(ellipse(ix, iy - ry * 0.08, pr, ry * 0.44 * ex.pupil));
+  // hard lid shadow band under the lash line
+  const sh = h * 0.2;
+  x.fillStyle = css(mix(IT.deep, [70, 50, 110], 0.5), 0.38);
+  x.fill(spline([[O[0] - 1, O[1] - 2, 0], [U1[0], U1[1] - 2], [U2[0], U2[1] - 2], [U3[0], U3[1] - 2], [I[0] + 1, I[1] - 2, 0], [I[0], I[1] + sh * 0.5, 0], [U3[0], U3[1] + sh], [U2[0], U2[1] + sh * 1.1], [U1[0], U1[1] + sh], [O[0], O[1] + sh * 0.4, 0]]));
+  // catch lights (light from the upper left in world space)
+  const hl = dir === 1 ? -1 : 1;
+  x.fillStyle = '#ffffff';
+  x.fill(ellipse(ix + rx * 0.36 * hl, iy - ry * 0.3, rx * 0.4, ry * 0.27, 0.35 * hl));
+  x.fill(ellipse(ix - rx * 0.4 * hl, iy + ry * 0.42, Math.max(0.5, rx * 0.17), Math.max(0.5, rx * 0.17)));
+  if (M.irisV === 2) twinkle(x, ix - rx * 0.05 * hl, iy + ry * 0.55, Math.max(0.9, rx * 0.3), [255, 255, 255], 0.9);
+  else { x.fillStyle = 'rgba(255,255,255,0.7)'; x.fill(ellipse(ix + rx * 0.05 * hl, iy + ry * 0.12, Math.max(0.35, rx * 0.09), Math.max(0.35, rx * 0.09))); }
+  x.restore();
+  // line art: heavy upper lash with an outer flick, short lower lash
+  const lashC = mix(M.hairT.deep, [14, 6, 20], 0.75);
+  const lw = (M.fem ? 2.7 : 2.2) * Math.max(1, P.px * 0.7);
+  const wingL = M.fem ? 2.6 : 1.4;
+  const wing: V = [O[0] - wingL, O[1] - (M.fem ? 1.8 : 0.8) - lift * 0.25];
   x.fillStyle = css(lashC);
-  x.fill(taper([wing, [O[0] + 0.3, O[1] - 0.1], U1, U2, U3, [I[0] + 0.2, I[1] - 0.1]], lw, lw * 0.35));
-  if (M.fem) {
-    x.fill(taper([[U1[0] - 0.4, U1[1]], [U1[0] - 2.2, U1[1] - 1.4]], 0.9, 0.2));
-    x.fill(taper([[O[0] + 0.6, O[1] - 0.3], [O[0] - 1.6, O[1] - 2.6]], 0.8, 0.2));
+  x.fill(taper([wing, [O[0] + 0.4, O[1] - 0.2], U1, U2, U3, [I[0] + 0.3, I[1] - 0.2]], lw, lw * 0.4));
+  if (M.fem || M.lashV === 1) {
+    x.fill(taper([[O[0] + 0.8, O[1] - 0.6], [O[0] - 1.6, O[1] - 3]], 1.2, 0.2));
+    x.fill(taper([[U1[0] - 0.2, U1[1] - 0.2], [U1[0] - 2.2, U1[1] - 2.4]], 1.1, 0.2));
   }
-  x.globalAlpha = 0.75;
-  x.fill(taper([[O[0] + 0.4, O[1] + 0.2], L3, L2], Math.max(0.5, P.px * 0.6), 0.25));
+  if (M.lashV === 2 && !M.fem) x.fill(taper([[O[0] - 0.4, O[1] - 0.2], [O[0] + 0.6, O[1] + 1.8]], 1, 0.3));
+  // lower lash: a short dark stroke at the outer corner + a soft line under the iris
+  x.fill(taper([[O[0] + 0.3, O[1] + 0.5], L3, [L2[0] - w * 0.06, L2[1] + 0.1]], Math.max(0.9, P.px * 1.1), 0.25));
+  x.globalAlpha = 0.45;
+  x.fill(taper([[L2[0] - w * 0.06, L2[1] + 0.1], L1], Math.max(0.5, P.px * 0.7), 0.2));
   x.globalAlpha = 1;
-  // crease
-  if (ex.lid < 0.3) {
-    x.strokeStyle = css(M.skin.deep, 0.5); x.lineWidth = Math.max(0.35, P.px * 0.45); x.lineCap = 'round';
-    x.stroke(spline([[U1[0] - 0.4, U1[1] - 1.7], [U2[0], U2[1] - 1.6], [U3[0] + 0.2, U3[1] - 1.2]], false));
+  // double-lid crease
+  if (ex.lid < 0.3 && k > 0.9) {
+    x.strokeStyle = css(mix(M.skin.deep, lashC, 0.3), 0.6); x.lineWidth = Math.max(0.35, P.px * 0.5); x.lineCap = 'round';
+    x.stroke(spline([[U1[0] - 0.8, U1[1] - 1.9], [U2[0], U2[1] - 1.9], [U3[0] + 0.4, U3[1] - 1.4]], false));
   }
   x.restore();
 }
-
 function paintBrows(P: Painter, M: Model) {
   const x = P.x;
   const E = eyeShape(M);
@@ -146,11 +161,13 @@ function paintBrows(P: Painter, M: Model) {
 
 function paintMouth(P: Painter, M: Model) {
   const x = P.x;
-  const mx = 6.2, my = 22.4;
-  const lip = mix(M.skin.deep, [90, 20, 40], 0.45);
-  const inside = mix([110, 30, 44], M.skin.deep, 0.2);
-  const lw = Math.max(0.55, P.px * 0.75);
+  const mx = 6.4, my = 22.6;
+  const lip = mix(M.skin.deep, [90, 20, 40], 0.55);
+  const inside = mix([150, 40, 56], M.skin.deep, 0.15);
+  const ks = 0.66;
+  const lw = Math.max(0.55, P.px * 0.85) / ks;
   x.save(); x.lineCap = 'round'; x.lineJoin = 'round';
+  x.translate(mx, my); x.scale(ks, ks); x.translate(-mx, -my);
   x.strokeStyle = css(lip); x.lineWidth = lw;
   const open = (top: V[], bot: V[], teeth: boolean, tongue: boolean, fang: boolean) => {
     const p = spline([...top, ...bot.slice().reverse()]);
@@ -201,15 +218,14 @@ function paintNose(P: Painter, M: Model) {
   const x = P.x;
   if (M.creature) {
     x.fillStyle = css(mix(M.skin.deep, [30, 10, 20], 0.6));
-    x.fill(spline([[7.4, 15.4], [10.2, 15.2], [8.8, 17]]));
+    x.fill(spline([[8, 17], [10.6, 16.8], [9.3, 18.4]]));
     return;
   }
+  // chibi nose: a tiny shadow tick + a dot of light
   x.save(); x.lineCap = 'round';
-  x.strokeStyle = css(M.skin.deep, 0.85); x.lineWidth = Math.max(0.5, P.px * 0.7);
-  x.stroke(spline([[9.4, 12.4], [10.3, 16.2], [8.6, 17.2]], false));
-  x.fillStyle = css(M.skin.lo, 0.5);
-  x.fill(spline([[8.8, 12], [10.1, 16.6], [8, 17.6], [7.2, 16.2]]));
-  x.fillStyle = 'rgba(255,255,255,0.35)'; x.fill(ellipse(8.2, 15.2, 0.6, 1));
+  x.strokeStyle = css(mix(M.skin.deep, [120, 50, 60], 0.2), 0.8); x.lineWidth = Math.max(0.5, P.px * 0.75);
+  x.beginPath(); x.moveTo(10.2, 16.4); x.quadraticCurveTo(10.6, 17.6, 9.4, 18); x.stroke();
+  x.fillStyle = 'rgba(255,255,255,0.55)'; x.fill(ellipse(8.9, 16.6, 0.5, 0.6));
   x.restore();
 }
 
@@ -222,41 +238,41 @@ function paintMarks(P: Painter, M: Model, late: boolean) {
     case 'whiskers': {
       x.strokeStyle = css(mix(M.skin.deep, [40, 20, 30], 0.4), 0.9); x.lineWidth = L * 1.1;
       for (let i = 0; i < 3; i++) {
-        x.beginPath(); x.moveTo(-15, 13.6 + i * 2); x.lineTo(-9.8, 14.6 + i * 1.6); x.stroke();
-        x.beginPath(); x.moveTo(14.2, 14.6 + i * 1.6); x.lineTo(18.2, 13.8 + i * 2); x.stroke();
+        x.beginPath(); x.moveTo(-17.6, 18.4 + i * 1.9); x.lineTo(-12.4, 19.2 + i * 1.5); x.stroke();
+        x.beginPath(); x.moveTo(15, 19.2 + i * 1.5); x.lineTo(18.6, 18.4 + i * 1.9); x.stroke();
       }
       break;
     }
     case 'freckles': {
       x.fillStyle = css(mix(M.skin.deep, [150, 70, 40], 0.4), 0.7);
-      const pts = [[-10, 14], [-7.5, 15.5], [-5, 14.2], [-8.8, 16.8], [-3.5, 15.8], [11.6, 14.2], [13.6, 15.6], [15.4, 14.2], [12.6, 16.6], [5.5, 13.6], [3.4, 14.8]];
+      const pts = [[-13, 19.4], [-10.5, 20.8], [-8, 19.6], [-11.6, 22], [-6.8, 21.2], [13.4, 19.6], [15.2, 20.8], [16.8, 19.4], [14.4, 22]];
       for (const [a, b] of pts) x.fill(ellipse(a, b, 0.45, 0.4));
       break;
     }
     case 'blush': {
       const c: RGB = M.creature ? [232, 56, 48] : [255, 96, 120];
-      if (M.creature) { x.fillStyle = css(c, 0.95); x.fill(ellipse(-11, 17.5, 4.4, 3.8)); x.fill(ellipse(16.8, 17.5, 2.6, 3.4)); }
+      if (M.creature) { x.fillStyle = css(c, 0.95); x.fill(ellipse(-12, 20.5, 4.4, 3.6)); x.fill(ellipse(17, 20.5, 2.4, 3.2)); }
       else {
-        x.fillStyle = css(c, 0.38); x.fill(ellipse(-9.5, 17, 4.2, 2.4)); x.fill(ellipse(15, 17, 2.6, 2));
+        x.fillStyle = css(c, 0.4); x.fill(ellipse(-11.5, 20.6, 4.2, 2.2)); x.fill(ellipse(15.6, 20.6, 2.6, 1.8));
         x.strokeStyle = css(mix(c, [180, 40, 60], 0.4), 0.6); x.lineWidth = L * 0.8;
-        for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(-12 + i * 2, 18); x.lineTo(-11 + i * 2, 16); x.stroke(); }
+        for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(-14 + i * 2, 21.4); x.lineTo(-13 + i * 2, 19.6); x.stroke(); }
       }
       break;
     }
     case 'stripes': {
       x.fillStyle = css(mix(M.hairT.deep, [30, 10, 20], 0.5), 0.9);
       for (let i = 0; i < 2; i++) {
-        x.fill(taper([[-19.5, 13 + i * 4], [-15.5, 13.6 + i * 3.6], [-12, 14.8 + i * 2.8]], 2.2, 0.2));
-        x.fill(taper([[19.4, 13 + i * 4], [17, 13.6 + i * 3.5], [14.8, 14.6 + i * 2.8]], 1.8, 0.2));
+        x.fill(taper([[-20.2, 18 + i * 3.6], [-17, 18.6 + i * 3.2], [-13.6, 19.6 + i * 2.6]], 2.2, 0.2));
+        x.fill(taper([[19.6, 18 + i * 3.6], [17.6, 18.6 + i * 3.2], [15.6, 19.6 + i * 2.6]], 1.8, 0.2));
       }
       x.fill(taper([[0, -9], [2, -5], [3.5, -2.5]], 2, 0.2));
       break;
     }
     case 'tattoo': {
       const tc = mix(M.trim.base, M.glow, 0.4); x.strokeStyle = css(tc, 0.95); x.lineWidth = L * 1.6;
-      x.stroke(spline([[-13.5, 15], [-10.5, 18.6], [-6.2, 18.4], [-4.8, 16.6]], false));
-      x.lineWidth = L * 1.2; x.stroke(spline([[-12, 20.5], [-9, 21.4], [-7, 20.4]], false));
-      x.fillStyle = css(tc, 0.95); x.fill(ellipse(-4.6, 16.2, 0.9, 0.9));
+      x.stroke(spline([[-15.5, 19], [-12.5, 22.2], [-8.2, 22], [-6.8, 20.4]], false));
+      x.lineWidth = L * 1.2; x.stroke(spline([[-14, 24], [-11, 24.8], [-9, 23.8]], false));
+      x.fillStyle = css(tc, 0.95); x.fill(ellipse(-6.6, 20, 0.9, 0.9));
       break;
     }
     case 'scar': {
@@ -281,10 +297,10 @@ function paintMarks(P: Painter, M: Model, late: boolean) {
     case 'eyepatch': {
       const c = mix(M.sec.deep, [20, 16, 24], 0.6);
       x.strokeStyle = css(c); x.lineWidth = 1.2;
-      x.stroke(spline([[-19.5, -3], [0, -6], [12.5, 6.5]], false));
-      x.stroke(spline([[13.6, 8], [17, 8.6], [20, 7.2]], false));
-      const p = spline([[9, 5.5], [14, 4.2], [17.6, 7], [16.6, 12.6], [12.4, 14.2], [9.2, 11.4]]);
-      P.part([p], css(c), [10, 6, 14], (s) => { s.fillStyle = css([255, 255, 255], 0.12); s.fill(ellipse(11.8, 7.6, 2.4, 1.4)); });
+      x.stroke(spline([[-19.5, -3], [0, -5], [8, 4.5]], false));
+      x.stroke(spline([[17.8, 7], [19.4, 6.6], [20.6, 5.6]], false));
+      const p = spline([[7.4, 5], [13, 3.4], [18.2, 6], [18, 14.6], [13.4, 18.6], [8, 15.6]]);
+      P.part([p], css(c), [10, 6, 14], (s) => { s.fillStyle = css([255, 255, 255], 0.14); s.fill(ellipse(11.4, 7.4, 2.6, 1.4)); });
       break;
     }
   }
@@ -328,22 +344,22 @@ export function paintFace(P: Painter, M: Model, casters: Path2D[]) {
   const S = M.skin;
   const face = facePath(M);
   P.part([face], css(S.base), S.ink, (s) => {
-    s.fillStyle = radGrad(s, -6, 4, 2, 26, [[0, S.hi, 0.55], [0.6, S.hi, 0], [1, S.base, 0]]); s.fillRect(-30, -30, 60, 70);
-    // far-side cel shadow
-    s.fillStyle = css(S.lo, 0.55);
-    s.fill(spline([[18.6, -4], [15.2, 4], [15.8, 9.4], [16.4, 13], [13, 20.6], [7.4, 27.6], [13, 31], [22, 22], [24, 4]]));
-    // under-jaw form shadow
-    s.fillStyle = linGrad(s, 0, 20, 0, 31, [[0, S.lo, 0], [1, S.lo, 0.45]]); s.fillRect(-25, 20, 50, 12);
-    // blush
-    s.fillStyle = radGrad(s, -8.5, 16.5, 0, 6, [[0, [255, 120, 130], 0.32], [1, [255, 120, 130], 0]]); s.fillRect(-16, 9, 16, 16);
-    s.fillStyle = radGrad(s, 15, 16.5, 0, 4, [[0, [255, 120, 130], 0.26], [1, [255, 120, 130], 0]]); s.fillRect(10, 11, 10, 12);
-    // cast shadows (fringe, brims)
-    s.save(); s.translate(0.9, 2.4); s.fillStyle = css(mix(S.lo, S.deep, 0.35), 0.85);
+    // soft key light on the near cheek, then hard cel shapes
+    s.fillStyle = radGrad(s, -8, 6, 2, 22, [[0, S.hi, 0.4], [1, S.hi, 0]]); s.fillRect(-30, -30, 60, 70);
+    const shade = mix(S.lo, [236, 120, 130], 0.12);
+    s.fillStyle = css(shade, 0.85);
+    s.fill(spline([[19.8, -4], [16.6, 4], [17.4, 11], [16.6, 17.6], [12.6, 23.4], [7.2, 27.8, 0], [12, 31], [24, 22], [24, -2]]));
+    // blush (soft, MapleStory-pink)
+    const bc: RGB = [255, 116, 132];
+    s.fillStyle = radGrad(s, -11.4, 20.2, 0, 5.4, [[0, bc, 0.42], [0.6, bc, 0.2], [1, bc, 0]]); s.fillRect(-18, 13, 14, 14);
+    s.fillStyle = radGrad(s, 15.4, 20.2, 0, 3.6, [[0, bc, 0.36], [1, bc, 0]]); s.fillRect(11, 15, 9, 10);
+    // cast shadows (fringe, brims): hard edged
+    s.save(); s.translate(0.9, 2.6); s.fillStyle = css(mix(shade, S.deep, 0.3), 0.9);
     for (const c of casters) s.fill(c);
     s.restore();
     if (M.hair === 'bald') {
-      s.fillStyle = radGrad(s, -6, -12, 0, 9, [[0, [255, 255, 255], 0.75], [0.4, [255, 255, 255], 0.25], [1, [255, 255, 255], 0]]);
-      s.fill(ellipse(-6, -12, 8, 5, -0.5));
+      s.fillStyle = 'rgba(255,255,255,0.55)';
+      s.fill(ellipse(-6, -12, 6, 3.4, -0.5));
     }
   });
   paintMarks(P, M, false);
@@ -366,75 +382,107 @@ function tipsOf(shapes: V[][]): [number, number][] {
   return out;
 }
 
+/** Valleys between neighbouring lock tips (closest point to the crown between two tips). */
+function valleysOf(shapes: V[][], cx: number, cy: number): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (const s of shapes) {
+    const tipIdx: number[] = [];
+    s.forEach((p, i) => { if (p[2] === 0) tipIdx.push(i); });
+    for (let j = 0; j < tipIdx.length - 1; j++) {
+      let best = -1, bd = 1e9;
+      for (let i = tipIdx[j] + 1; i < tipIdx[j + 1]; i++) { const d = Math.hypot(s[i][0] - cx, s[i][1] - cy); if (d < bd) { bd = d; best = i; } }
+      if (best < 0) continue;
+      const a = s[tipIdx[j]], b = s[tipIdx[j + 1]];
+      const tipD = (Math.hypot(a[0] - cx, a[1] - cy) + Math.hypot(b[0] - cx, b[1] - cy)) / 2;
+      if (tipD - bd < 3.4) continue; // not a real notch
+      out.push([s[best][0], s[best][1], bd, tipD - bd]);
+    }
+  }
+  return out;
+}
+
 const SMOOTH = new Set(['short', 'long', 'ponytail', 'bob', 'twintails', 'sideswept', 'bun', 'slick', 'undercut', 'braid', 'hime', 'topknot', 'shaggy', 'pigtails', 'waves']);
 
-function hairShade(s: Ctx2, P: Painter, M: Model, shapes: V[][], kind: 'back' | 'front', H: HairShape) {
+/**
+ * Cel-shaded hair: flat base, hard shadow crescents on the lower/right edge of
+ * every lock (the silhouette offset), dark notches running up from the valleys
+ * between locks, glossy slivers and a crisp toothed angel ring.
+ */
+function hairShade(s: Ctx2, P: Painter, M: Model, shapes: V[][], kind: 'back' | 'front', H: HairShape, paths: Path2D[]) {
   const T = M.hairT;
-  // key light from the upper left, shadow toward the lower right and the back layer
-  s.fillStyle = linGrad(s, -22, -24, 22, 30, [[0, T.hi, 0.5], [0.45, T.base, 0], [1, T.deep, kind === 'back' ? 0.7 : 0.45]]);
+  const cx = -1, cy = kind === 'back' ? -2 : -7;
+  // cel shadow colours: darker, cooler, slightly purple (never muddy green on blond hair)
+  const b = T.base;
+  const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+  const lo = mix(mul(b, 0.74), [96, 60, 150], 0.16), deep = mix(mul(b, 0.5), [50, 26, 80], 0.3);
+  // gentle top-left light gradient under everything
+  s.fillStyle = linGrad(s, -22, -26, 20, 26, [[0, T.hi, 0.35], [0.5, T.base, 0], [1, T.lo, 0.3]]);
   s.fillRect(-60, -70, 120, 140);
-  if (kind === 'back') { s.fillStyle = css(T.deep, 0.35); s.fillRect(-60, -70, 120, 140); }
-  // strands
+  // hard edge shadow: everything not covered by the up-left shifted silhouette
+  s.save();
+  s.globalCompositeOperation = 'source-atop';
+  const sh = new Path2D();
+  sh.rect(-80, -90, 160, 180);
+  for (const p of paths) sh.addPath(p, new DOMMatrix([1, 0, 0, 1, -1.3, -2.1]));
+  s.fillStyle = css(kind === 'back' ? deep : lo, 0.95);
+  s.fill(sh, 'evenodd');
+  s.restore();
+  if (kind === 'back') { s.fillStyle = css(deep, 0.35); s.fillRect(-60, -70, 120, 140); }
+  // lock separation: dark wedges running from each valley toward the crown
+  for (const [vx, vy, d, depth] of valleysOf(shapes, cx, cy)) {
+    const dx = (cx - vx) / d, dy = (cy - vy) / d;
+    const L = Math.min(d * 0.5, 6 + depth * 0.9, 15);
+    const bend = 1.2;
+    const mx = vx + dx * L * 0.5 - dy * bend, my = vy + dy * L * 0.5 + dx * bend;
+    s.fillStyle = css(deep, 0.85);
+    s.fill(taper([[vx - dx * 0.6, vy - dy * 0.6], [mx, my], [vx + dx * L, vy + dy * L]], 1.9, 0.1));
+  }
   const tips = tipsOf(shapes);
-  s.lineCap = 'round';
-  for (const [tx, ty] of tips) {
-    const cx = -1, cy = kind === 'back' ? -2 : -6;
+  // glossy slivers along each lock, toward its tip
+  if (kind === 'front') for (const [tx, ty] of tips) {
     const dx = cx - tx, dy = cy - ty, d = Math.hypot(dx, dy) || 1;
-    const L = Math.min(d * 0.5, 14);
-    const ex = tx + dx / d * L, ey = ty + dy / d * L;
-    const bx = (tx + ex) / 2 - dy / d * 1.6, by = (ty + ey) / 2 + dx / d * 1.6;
-    s.strokeStyle = css(T.deep, 0.65); s.lineWidth = Math.max(0.35, P.px * 0.5);
-    s.beginPath(); s.moveTo(tx - dx / d * 0.5, ty - dy / d * 0.5); s.quadraticCurveTo(bx, by, ex, ey); s.stroke();
-    s.strokeStyle = css(T.hi, 0.35); s.lineWidth = Math.max(0.5, P.px * 0.6);
-    s.beginPath(); s.moveTo(tx + dx / d * 2.5 + 0.8, ty + dy / d * 2.5); s.quadraticCurveTo(bx + 1.2, by, ex + 0.6, ey); s.stroke();
+    if (d < 8) continue;
+    const ux = dx / d, uy = dy / d;
+    const a: V = [tx + ux * d * 0.2 - uy * 0.7, ty + uy * d * 0.2 + ux * 0.7];
+    const b: V = [tx + ux * d * 0.38 - uy * 1.3, ty + uy * d * 0.38 + ux * 1.3];
+    const c: V = [tx + ux * d * 0.55 - uy * 1.1, ty + uy * d * 0.55 + ux * 1.1];
+    s.fillStyle = css(mix(T.hi, [255, 255, 255], 0.25), H.top < -30 ? 0.6 : 0.4);
+    s.fill(taper([a, b, c], 1.6, 0.3));
   }
-  // flow lines from the crown outward
+  // flow lines from the crown outward (smooth styles)
   if (kind === 'front' && SMOOTH.has(M.hair)) {
-    s.strokeStyle = css(T.deep, 0.45); s.lineWidth = Math.max(0.3, P.px * 0.45);
-    for (let i = 0; i < 9; i++) {
-      const a = (195 + i * 18) * Math.PI / 180;
-      const r1 = 26;
-      s.beginPath(); s.moveTo(-1 + Math.cos(a) * 7, -8 + Math.sin(a) * 7);
-      s.quadraticCurveTo(-1 + Math.cos(a + 0.25) * 16, -8 + Math.sin(a + 0.25) * 16, -1 + Math.cos(a + 0.1) * r1, -8 + Math.sin(a + 0.1) * r1); s.stroke();
+    s.fillStyle = css(deep, 0.5);
+    for (let i = 0; i < 8; i++) {
+      const a = (200 + i * 19) * Math.PI / 180;
+      s.fill(taper([[-1 + Math.cos(a) * 8, -8 + Math.sin(a) * 8], [-1 + Math.cos(a + 0.2) * 15, -8 + Math.sin(a + 0.2) * 15], [-1 + Math.cos(a + 0.08) * 22, -8 + Math.sin(a + 0.08) * 22]], 0.2, 1.1));
     }
   }
-  if (kind === 'front' && H.top < -30 && !H.curls) {
-    // big spiky silhouettes: a glossy sliver along each lock instead of a ring
-    for (const [tx, ty] of tips) {
-      if (ty > -4) continue;
-      const cx = -1, cy = -6, dx = cx - tx, dy = cy - ty, d = Math.hypot(dx, dy) || 1;
-      const a: V = [tx + dx / d * d * 0.18 + 0.6, ty + dy / d * d * 0.18];
-      const b: V = [tx + dx / d * d * 0.42 + 1.4, ty + dy / d * d * 0.42 + 0.4];
-      const c: V = [tx + dx / d * d * 0.62 + 1.2, ty + dy / d * d * 0.62 + 0.8];
-      s.fillStyle = css(mix(T.hi, [255, 255, 255], 0.2), 0.42);
-      s.fill(taper([a, b, c], 2.6, 0.4));
-    }
-  }
-  if (kind === 'front' && M.hair !== 'afro' && H.top >= -30) {
-    // angel ring: a sheen band across the crown with a toothed lower edge
+  if (kind === 'front' && M.hair !== 'afro' && !H.curls) {
+    // angel ring: crisp sheen band across the crown with a toothed lower edge
     const ring = new Path2D();
-    const r0 = H.top < -40 ? 20 : 17.5, r1 = r0 - 3.2;
-    const a0 = 200, a1 = 312, n = 12;
+    const r0 = H.top < -40 ? 19 : H.top < -30 ? 18.5 : 17, r1 = r0 - 3.4;
+    const a0 = 205, a1 = 300, n = 10;
     for (let i = 0; i <= n; i++) {
       const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180;
-      const px = Math.cos(a) * r0 - 2, py = Math.sin(a) * r0 * 0.92 - 2;
+      const px = Math.cos(a) * r0 - 2, py = Math.sin(a) * r0 * 0.9 - 3;
       if (i === 0) ring.moveTo(px, py); else ring.lineTo(px, py);
     }
     for (let i = n; i >= 0; i--) {
       const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180;
-      const rr = i % 2 ? r1 - 1.8 : r1;
-      ring.lineTo(Math.cos(a) * rr - 2, Math.sin(a) * rr * 0.92 - 2);
+      const t = Math.sin(i / n * Math.PI);
+      const rr = (i % 2 ? r1 - 2.2 * t : r1) + (1 - t) * 2.4;
+      ring.lineTo(Math.cos(a) * rr - 2, Math.sin(a) * rr * 0.9 - 3);
     }
     ring.closePath();
-    s.fillStyle = css(mix(T.hi, [255, 255, 255], 0.2), 0.4); s.fill(ring);
+    s.fillStyle = css(mix(T.hi, [255, 255, 255], 0.3), 0.7); s.fill(ring);
   }
   if (H.curls) {
-    s.strokeStyle = css(T.lo, 0.7); s.lineWidth = Math.max(0.4, P.px * 0.5);
     const R = M.R;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 18; i++) {
       const a = R() * Math.PI * 2, r = 8 + R() * 18;
-      const cx = Math.cos(a) * r - 2, cy = Math.sin(a) * r * 0.9 - 8;
-      s.beginPath(); s.arc(cx, cy, 1.6 + R(), R() * 6, R() * 6 + 4); s.stroke();
+      const ccx = Math.cos(a) * r - 2, ccy = Math.sin(a) * r * 0.9 - 8;
+      s.fillStyle = css(deep, 0.7); s.fill(taper([[ccx - 1.8, ccy - 0.4], [ccx, ccy + 1.3], [ccx + 1.8, ccy - 0.4]], 0.3, 0.9));
+      s.fillStyle = css(mix(T.hi, [255, 255, 255], 0.2), 0.5); s.fill(ellipse(ccx - 0.4, ccy - 1, 1.1, 0.6, -0.4));
     }
   }
   // tip tint
@@ -471,7 +519,7 @@ export function paintHair(P: Painter, M: Model, H: HairShape, kind: 'back' | 'fr
     for (const p of paths) x.fill(p);
     x.restore();
   }
-  P.part(paths, css(T.base), T.ink, (s) => hairShade(s, P, M, shapes, kind, H));
+  P.part(paths, css(T.base), T.ink, (s) => hairShade(s, P, M, shapes, kind, H, paths));
 }
 
 /** Braid lobes + ties (after the front hair). */

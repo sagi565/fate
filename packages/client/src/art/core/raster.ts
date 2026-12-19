@@ -33,6 +33,7 @@ export interface Transform { ox: number; oy: number; sx: number; sy: number; she
 export interface ShapeOpts {
   g?: number;            // contour group; internal lines appear between groups
   line?: number;         // ramp index used for internal contour (-1 = none). default 0
+  lw?: number;           // internal contour width (world units) for this shape; default Raster.lineW
   bias?: number;         // added to lighting
   level?: number;        // force ramp index
   clip?: number;         // only paint where the existing material === clip
@@ -176,7 +177,7 @@ export class Raster {
     // (smooth inner edge) and the share of probe directions that see another
     // part (lines taper off where the neighbouring part ends).
     if (lineLv >= 0 && !o.under && o.clip === undefined) {
-      const lw = Math.max(1, K * this.lineW);
+      const lw = Math.max(1, K * (o.lw ?? this.lineW));
       const probe = lw + 1.2;
       const pd = Math.ceil(probe * 0.7071);
       const pr = Math.ceil(probe);
@@ -218,6 +219,12 @@ export class Raster {
         this.mat2[i] = 0; this.cov2[i] = 0; this.cov[i] = 1;
       } else if (clipping && this.cov[i] < 0.999) {
         if (c < 0.5) continue; // inside an existing soft edge: keep its coverage
+      } else if (top === m && this.cov[i] < 0.999 && !clipping) {
+        // two soft edges of the SAME material overlap (arc chains, lock fans, cloud bumps):
+        // union their coverage instead of stacking ink on ink (stops stair-stepped, hatched edges)
+        const oc = this.cov[i];
+        if (c <= oc) continue;
+        this.cov[i] = c;
       } else if (top !== 0) {
         // soft edge over existing paint: the old top shows through
         const oc = this.cov[i];
@@ -434,13 +441,18 @@ export class Raster {
 
   // --------------------------------------------------------------- resolve
   /** Continuous ramp position for a material at a lighting value. */
+  /** 0 = soft painterly cel (default), 1 = crisp anime cel (hard band edges, flat fills) — set by resolve() */
+  private cel = 0;
   private level(M: Mat, s: number, x: number, y: number): number {
     if (M.emissive) return 2 + sstep(0.46, 0.54, s) + sstep(0.82, 0.9, s);
     if (M.flatten) s = 0.66 + (s - 0.66) * (1 - M.flatten);
-    if (M.dither) s += (hash2(x >> 1, y >> 1) - 0.5) * 0.05;
-    const w = 0.035;
-    let lv = 1 + sstep(0.45 - w, 0.45 + w, s) + sstep(0.82 - w, 0.82 + w, s) + (M.spec ? sstep(0.935, 0.965, s) : 0);
-    lv += (s - 0.62) * 0.42; // painterly gradient inside the cel bands
+    if (M.dither) s += (hash2(x >> 1, y >> 1) - 0.5) * 0.05 * (1 - this.cel);
+    const cel = this.cel;
+    const w = 0.035 - 0.027 * cel;
+    // crisp mode: a smaller, clear shadow shape and a slightly wider lit band (bright anime read)
+    const t0 = 0.45 - 0.07 * cel, t1 = 0.82 - 0.03 * cel;
+    let lv = 1 + sstep(t0 - w, t0 + w, s) + sstep(t1 - w, t1 + w, s) * (1 - 0.35 * cel) + (M.spec ? sstep(0.935 - 0.01 * cel, 0.965 - 0.025 * cel, s) : 0);
+    lv += (s - 0.62) * 0.42 * (1 - 0.85 * cel); // painterly gradient inside the cel bands
     const hi = M.spec ? 4 : 3.2;
     return lv < 0.78 ? 0.78 : lv > hi ? hi : lv;
   }
@@ -464,8 +476,16 @@ export class Raster {
    * Paint to a canvas (W×H texels, tagged with its resolution): soft cel
    * shading, rim light, soft ink outline and emissive bloom.
    */
-  resolve(opts: { outline?: boolean; rim?: RGB | null; rimStrength?: number; glow?: RGB | null; glowAlpha?: number; outlineWidth?: number } = {}): HTMLCanvasElement {
+  resolve(opts: { outline?: boolean; rim?: RGB | null; rimStrength?: number; glow?: RGB | null; glowAlpha?: number; outlineWidth?: number;
+    /** 0..1 crisp anime cel shading (characters); default 0 keeps the soft painterly look */
+    cel?: number;
+    /** 0..1 pulls the outer outline ink toward a deep shared ink (a bolder, darker contour) */
+    ink?: number;
+  } = {}): HTMLCanvasElement {
     const { W, H, K } = this;
+    this.cel = clamp01(opts.cel ?? 0);
+    const inkK = clamp01(opts.ink ?? 0);
+    const INK = [22, 14, 30];
     const cv = makeCanvas(W, H);
     const ctx = cv.getContext('2d')!;
     const img = ctx.createImageData(W, H);
@@ -501,7 +521,8 @@ export class Raster {
         let hit = 0;
         for (let k = 1; k <= rimW && !hit; k++) {
           const xr = x + k;
-          if (xr >= W || this.mat[i + k] === 0 || this.cov[i + k] < 0.5) hit = k;
+          // empty to the right = no paint there (a soft edge over other paint is NOT empty: total coverage counts)
+          if (xr >= W || this.mat[i + k] === 0 || this.cov[i + k] + this.cov2[i + k] * (1 - this.cov[i + k]) < 0.5) hit = k;
         }
         if (hit) {
           let up = false;
@@ -528,7 +549,7 @@ export class Raster {
         const Mo = M.outline === false ? (m2 ? this.mats[m2]! : null) : M;
         if (Mo && Mo.outline !== false) {
           const c = Mo.ramp[0];
-          ol[o] = c[0]; ol[o + 1] = c[1]; ol[o + 2] = c[2];
+          ol[o] = c[0] + (INK[0] - c[0]) * inkK; ol[o + 1] = c[1] + (INK[1] - c[1]) * inkK; ol[o + 2] = c[2] + (INK[2] - c[2]) * inkK;
           ol[o + 3] = Math.round(255 * clamp01(M.outline === false ? this.cov2[i] * (Mo.alpha ?? 1) : a));
         }
       }
@@ -582,7 +603,7 @@ export class Raster {
         }
         if (bj < 0 || best <= 0) continue;
         const oa = best / 255;
-        const lit = 0.1 * (1 - (x + y) * inv);
+        const lit = 0.1 * (1 - (x + y) * inv) * (1 - inkK);
         const ir = ol[bj] + (255 - ol[bj]) * lit, ig = ol[bj + 1] + (255 - ol[bj + 1]) * lit, ib = ol[bj + 2] + (255 - ol[bj + 2]) * lit;
         const ua = oa * (1 - ap), A = ap + ua;
         d[o] = (d[o] * ap + ir * ua) / A; d[o + 1] = (d[o + 1] * ap + ig * ua) / A; d[o + 2] = (d[o + 2] * ap + ib * ua) / A;

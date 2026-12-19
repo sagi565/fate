@@ -12,10 +12,13 @@ import { Raster } from '../core/raster';
 import { Kit } from './kit';
 import { Pose } from './pose';
 import { rng } from '../core/rng';
-import { Ctx, Skel, DrawOpts, Side, V2, rad, along, rpoly, arc, ribbon, starPts } from './ctx';
+import { Ctx, Skel, DrawOpts, Side, V2, rad, along, rpoly, arc, ribbon, starPts, withHead } from './ctx';
 import { drawHair, drawHairBack } from './hair';
 import { drawFace } from './face';
 import { drawHeadwear, capsHair } from './headwear';
+import { gearKitOf } from './gear/mats';
+import { GCtx, drawGearBackPiece, drawGearTailsBack, drawGearShoulder, drawGearChest, drawGearForearm, drawGearLeg, drawGearHead, drawGearSparkles } from './gear/body';
+import { drawGearWeapon, drawGearKnuckles } from './gear/weapons';
 
 export type { DrawOpts } from './ctx';
 
@@ -48,27 +51,54 @@ function leg(hip: [number, number], foot: [number, number], t: number, s: number
 
 export function skeleton(kit: Kit, pose: Pose): Skel {
   const B = kit.body;
-  const hipY = -B.leg + pose.y;
+  // pose offsets are authored for the classic 11-unit legs; scale them to this body
+  const ls = B.leg / 11;
+  const hipY = -B.leg + pose.y * ls;
   const neckY = hipY - B.torso;
-  const shY = neckY + 2;
+  // chibi: the big head's chin hangs below the neck, so the arms join the body just
+  // under it (side view) — the shoulder gear and the arm then read beside the chest, not on the face
+  const shY = neckY + (pose.view === 'back' ? 2 : 2.9);
   const back = pose.view === 'back';
   const sF: [number, number] = back ? [B.sh * 0.9, shY] : [B.sh * 0.5, shY];
   const sB: [number, number] = back ? [-B.sh * 0.9, shY] : [-B.sh * 0.72, shY];
-  const aF = arm(sF, pose.aF[0], pose.aF[1], B.upper, B.fore);
-  const aB = arm(sB, pose.aB[0], pose.aB[1], B.upper, B.fore);
-  const hipF: [number, number] = [1.3, hipY];
-  const hipB: [number, number] = [-1.7, hipY];
-  const lF = leg(hipF, [pose.lF[0] + 1, pose.lF[1]], B.leg * 0.52, B.leg * 0.52);
-  const lB = leg(hipB, [pose.lB[0] - 1, pose.lB[1]], B.leg * 0.52, B.leg * 0.52);
+  const aF = raise(sF, arm(sF, pose.aF[0], pose.aF[1], B.upper, B.fore));
+  const aB = raise(sB, arm(sB, pose.aB[0], pose.aB[1], B.upper, B.fore));
+  const hipF: [number, number] = [B.hip * 0.3, hipY];
+  const hipB: [number, number] = [-B.hip * 0.4, hipY];
+  // chibi legs: the stride targets are authored for the old long legs, so scale them down
+  const lF = leg(hipF, [pose.lF[0] * ls + 0.8, pose.lF[1] * ls], B.leg * 0.52, B.leg * 0.52);
+  const lB = leg(hipB, [pose.lB[0] * ls - 0.8, pose.lB[1] * ls], B.leg * 0.52, B.leg * 0.52);
+  const hk = B.headScale;
   return {
-    hipY, neckY, shY, hx: 1 + pose.head[0], hy: neckY - 6.2 + pose.head[1],
+    hipY, neckY, shY, hx: 1 + pose.head[0], hy: neckY - 6.4 * hk + 1.2 + pose.head[1], hk,
     sF, eF: aF.el, hF: aF.h, sB, eB: aB.el, hB: aB.h,
     hipF, kF: lF.k, fF: lF.f, hipB, kB: lB.k, fB: lB.f,
+    armFBehind: !back && aF.up > 0.35,
+  };
+}
+
+/**
+ * Chibi overhead reach: short arms raised straight up would end in front of the big
+ * face, so an arm pointing upward stretches (it is drawn behind the head) until the
+ * hand clears the top of the head — the classic chibi "hand pops over the head" read.
+ */
+function raise(s: [number, number], a: { el: [number, number]; h: [number, number] }) {
+  const vx = a.h[0] - s[0], vy = a.h[1] - s[1], L = Math.hypot(vx, vy) || 1;
+  const upness = -vy / L; // 1 = straight up
+  const t = Math.max(0, Math.min(1, (upness - 0.5) / 0.42));
+  const up = t * t * (3 - 2 * t);
+  const k = 1 + up * 1.45;
+  return {
+    el: [s[0] + (a.el[0] - s[0]) * k, s[1] + (a.el[1] - s[1]) * k] as [number, number],
+    h: [s[0] + vx * k, s[1] + vy * k] as [number, number],
+    up,
   };
 }
 
 export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, o: DrawOpts) {
-  r.mats = kit.mats;
+  const elements = o.flags.filter((f) => f.startsWith('elem:')).map((f) => f.slice(5));
+  const gk = gearKitOf(kit, app, o.rank, elements, o.rankPower ?? 50);
+  r.mats = gk.mats;
   r.setT({ ox: ANCHOR_X + pose.x, oy: ANCHOR_Y, sx: pose.sx * CHAR_SCALE, sy: pose.sy * CHAR_SCALE, shear: pose.lean * 0.42 });
   const S = skeleton(kit, pose);
   const back = pose.view === 'back';
@@ -78,34 +108,70 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
     hat: r.newGroup(), armF: r.newGroup(), wpn: r.newGroup(), fx: r.newGroup(),
   };
   const st = kit.style;
-  const ctx: Ctx = {
+  const ctx: GCtx = {
     r, kit, app, pose, S, G, o, back, rand: rng(o.seed), st,
-    hs: app.hairStyle, capped: capsHair(app, st.headVariant),
+    hs: app.hairStyle, capped: capsHair(app, st.headVariant), gk,
   };
 
-  if (!back) drawBackAccessory(ctx);
-  drawHairBack(ctx);
-  if (!back) { drawWeapon(ctx, 'behind'); drawArm(ctx, 'B'); }
-  else { drawArm(ctx, 'B'); drawArm(ctx, 'F'); }
+  if (!back) { drawGearBackPiece(ctx); drawBackAccessory(ctx); }
+  if (!back) withHead(ctx, () => drawHairBack(ctx));
+  if (!back) {
+    drawWeapon(ctx, 'behind');
+    drawArm(ctx, 'B');
+    drawGearForearm(ctx, 'B');
+    drawGearKnuckles(ctx, 'B');
+  } else { drawArm(ctx, 'B'); drawArm(ctx, 'F'); }
+  if (!back) drawGearTailsBack(ctx);
   drawLeg(ctx, 'B');
+  drawGearLeg(ctx, 'B');
   drawLeg(ctx, 'F');
+  drawGearLeg(ctx, 'F');
+  if (!back) drawGearShoulder(ctx, 'B');
   drawTorso(ctx);
+  if (back) drawGearTailsBack(ctx);
   drawCollar(ctx);
   drawNeckAccessory(ctx);
   if (!back) r.shadeEllipse(S.hx + 0.5, S.neckY + 0.6, 4.2, 1.8, -0.3, [G.torso, G.neck]);
-  drawHead(ctx);
-  drawHair(ctx);
-  drawHeadwear(ctx);
-  if (!back) drawMask(ctx);
-  else drawBackAccessory(ctx);
-  if (!back) {
-    drawArm(ctx, 'F');
-    drawPauldron(ctx);
-    drawWeapon(ctx, 'front');
-    drawHand(ctx, 'F');
-  }
+  // seen from behind, the long back hair hangs OVER the body
+  if (back) withHead(ctx, () => drawHairBack(ctx));
+  // a raised front arm goes behind the big head (its hand pops out above it)
+  if (S.armFBehind) { drawArm(ctx, 'F'); drawGearForearm(ctx, 'F'); drawHand(ctx, 'F'); drawGearKnuckles(ctx, 'F'); drawFrontShoulder(ctx); }
+  // a lowered front arm (idle / walk / most carries) tucks its shoulder under the big chin,
+  // MapleStory-style: the arm hangs from beneath the head, only the hand + weapon go on top
+  // the scarf wraps the neck UNDER the big head (drawn over the chin it hid the mouth)
   if (app.accessory === 'scarf' && !back) drawScarfFront(ctx);
+  const armLow = !back && !S.armFBehind && frontArmLow(S);
+  // (the carried weapon too: like MapleStory's stand sprites it passes BEHIND the big head)
+  if (armLow) { drawArm(ctx, 'F'); drawGearForearm(ctx, 'F'); drawFrontShoulder(ctx); drawWeapon(ctx, 'front'); }
+  withHead(ctx, () => {
+    drawHead(ctx);
+    drawHair(ctx);
+    drawHeadwear(ctx);
+    drawGearHead(ctx);
+    if (!back) drawMask(ctx);
+  });
+  if (back) { drawBackAccessory(ctx); drawGearBackPiece(ctx); }
+  if (!back) {
+    if (!S.armFBehind && !armLow) { drawArm(ctx, 'F'); drawGearForearm(ctx, 'F'); drawFrontShoulder(ctx); }
+    if (!armLow) drawWeapon(ctx, 'front');
+    if (!S.armFBehind) { drawHand(ctx, 'F'); drawGearKnuckles(ctx, 'F'); }
+  }
   drawEffects(ctx);
+  drawGearSparkles(ctx);
+}
+
+/** Chin line of the chibi head (body space). */
+export function chinY(S: Skel): number { return S.hy + 7.4 * S.hk; }
+
+/** The front arm hangs low enough to be layered under the head (elbow + hand below the chin). */
+function frontArmLow(S: Skel): boolean {
+  const cy = chinY(S);
+  return S.hF[1] > cy + 0.5 && S.eF[1] > cy - 1.5;
+}
+
+function drawFrontShoulder(c: GCtx) {
+  if (c.gk.gear.shoulders === 'none') drawPauldron(c);
+  else drawGearShoulder(c, 'F');
 }
 
 // ============================================================== limbs
@@ -459,6 +525,8 @@ function drawTorso(c: Ctx) {
     r.rect(1.2, hp - 2.8, 2, 2, id.gold, { g: c.G.neck, line: 0 });
     r.rect(-ws - 1.6, hp - 1.8, 2.4, 2.8, id.leather, { g: c.G.neck });
   }
+  const ov = drawGearChest(c as GCtx);
+  if (ov && emblemAt) emblemAt = ov;
   if (emblemAt && !c.back && st.emblem !== 'none') drawEmblem(c, st.emblem, emblemAt[0], emblemAt[1]);
 }
 
@@ -585,17 +653,20 @@ function drawHead(c: Ctx) {
   const { r, S, kit } = c;
   const B = kit.body, id = kit.id, g = c.G.head;
   const hx = S.hx, hy = S.hy;
-  r.ellipse(hx, hy, B.headRx, B.headRy, id.skin, { g });
+  // chibi skull: a big round cranium + full cheeks rounding into a small soft chin (3/4 view, facing right)
+  r.ellipse(hx, hy, B.headRx, B.headRy, id.skin, { g, bias: 0.04 });
   if (!c.back) {
-    r.ellipse(hx + 2.2, hy + 3.2, 5.6, 4.0, id.skin, { g, line: -1, bias: 0.05 });
+    r.ellipse(hx + 2.5, hy + 3.0, 5.9, 4.9, id.skin, { g, line: -1, bias: 0.1 });
+    r.ellipse(hx + 4.2, hy + 5.6, 3.0, 2.3, id.skin, { g, line: -1, bias: 0.12 });
     const pointy = c.st.bodyTint || c.st.stance === 'feral';
-    if (pointy && c.app.headwear !== 'ears') r.poly([hx - 4.6, hy + 0.2, hx - 2.2, hy + 0.4, hx - 6.6, hy - 2.6], id.skin, { g, bias: -0.15 });
-    else r.ellipse(hx - 3.2, hy + 1.4, 1.7, 2.1, id.skin, { g, bias: -0.15 });
-    r.px(hx - 3.2, hy + 1.4, id.skin, 1);
+    if (pointy && c.app.headwear !== 'ears') r.poly([hx - 4.4, hy + 0.6, hx - 2.0, hy + 1.0, hx - 6.8, hy - 2.4], id.skin, { g, bias: -0.15 });
+    else {
+      r.ellipse(hx - 2.9, hy + 2.0, 1.6, 2.0, id.skin, { g, bias: -0.1 });
+      r.ellipse(hx - 2.8, hy + 2.1, 0.7, 1.1, id.skin, { g, line: -1, level: 1 });
+    }
     drawFace(c);
   }
 }
-
 function drawMask(c: Ctx) {
   if (c.app.accessory !== 'mask') return;
   const { r, S, kit } = c;
@@ -686,7 +757,7 @@ function drawNeckAccessory(c: Ctx) {
 
 function drawScarfFront(c: Ctx) {
   const { r, S, kit } = c;
-  const n = S.neckY, g = c.G.neck;
+  const n = S.neckY + 1.2, g = c.G.neck;
   r.poly([-3.4, n - 1.0, 1.0, n - 1.5, 4.4, n - 0.6, 4.6, n + 1.6, 1.0, n + 2.4, -3.2, n + 2.0], kit.id.acc, { g, cx: 0.6, hw: 4.6 });
   arc(r, 0.6, n - 3.2, 4.2, 4.6, 60, 120, 0.12, 0.12, kit.id.acc, 1, g);
   r.ellipse(-2.2, n + 1.6, 1.4, 1.2, kit.id.acc, { g, bias: -0.05 });
@@ -694,128 +765,9 @@ function drawScarfFront(c: Ctx) {
 
 // ============================================================== weapons
 function drawWeapon(c: Ctx, layer: 'behind' | 'front') {
-  const { r, S, kit, app, pose } = c;
-  const id = kit.id, g = c.G.wpn;
-  const h: V2 = [S.hF[0], S.hF[1]];
-  const a = pose.wpn;
-  const w = app.weapon;
-  if (layer === 'behind') {
-    // bow string hand + ball under the arm handled elsewhere
-    return;
-  }
-  if (pose.smear) drawSmear(c);
-  switch (w) {
-    case 'sword': {
-      r.capsule(...along(h, a, -3, 0), ...along(h, a, 1, 0), 0.9, 0.9, id.leather, { g });
-      r.ellipse(...along(h, a, -3.6, 0), 1.1, 1.1, id.gold, { g });
-      r.poly(rpoly(h, a, [1, -1.3, 12, -1.2, 15.5, 0, 12, 1.2, 1, 1.3]), id.metal, { g });
-      r.line(...along(h, a, 2, 0), ...along(h, a, 12, 0), id.metal, 4, { g });
-      r.poly(rpoly(h, a, [0.4, -3, 1.6, -3, 1.6, 3, 0.4, 3]), id.gold, { g });
-      break;
-    }
-    case 'staff': {
-      r.capsule(...along(h, a, -8, 0), ...along(h, a, 14, 0), 0.9, 0.9, id.wood, { g });
-      const top = along(h, a, 16.5, 0);
-      r.ellipse(top[0] - 1.5, top[1] + 0.5, 1.2, 2.2, id.gold, { g });
-      r.ellipse(top[0] + 1.5, top[1] + 0.5, 1.2, 2.2, id.gold, { g });
-      r.ellipse(top[0], top[1], 2.2, 2.2, id.glowE, { g });
-      break;
-    }
-    case 'scythe': {
-      r.capsule(...along(h, a, -8, 0), ...along(h, a, 18, 0), 0.9, 0.9, id.wood, { g });
-      const t = along(h, a, 17, 0);
-      // crescent blade curving backward
-      const pts: number[] = [];
-      for (let i = 0; i <= 8; i++) {
-        const k = i / 8;
-        pts.push(...along(t, a, 1.5 - k * 2 - k * k * 5, -k * 15));
-      }
-      for (let i = 8; i >= 0; i--) {
-        const k = i / 8;
-        pts.push(...along(t, a, -2.6 - k * 1.2 - k * k * 3.4, -k * 13));
-      }
-      r.poly(pts, id.metal, { g });
-      r.ellipse(t[0], t[1], 1.4, 1.4, id.gold, { g });
-      break;
-    }
-    case 'hammer': {
-      r.capsule(...along(h, a, -4, 0), ...along(h, a, 11, 0), 1.0, 1.0, id.wood, { g });
-      r.poly(rpoly(h, a, [9.5, -4.5, 15, -4.5, 15, 4.5, 9.5, 4.5]), id.metal, { g });
-      r.poly(rpoly(h, a, [11.5, -4.6, 13, -4.6, 13, 4.6, 11.5, 4.6]), id.acc, { g, clip: id.metal, line: -1 });
-      break;
-    }
-    case 'pan': {
-      r.capsule(...along(h, a, -2, 0), ...along(h, a, 5, 0), 0.9, 0.8, id.ink, { g });
-      // pan seen at three-quarter: an ellipse in weapon space
-      const ring = (ra: number, rb: number, off: number) => {
-        const pts: number[] = [];
-        for (let i = 0; i < 16; i++) { const t = (i / 16) * Math.PI * 2; pts.push(...along(h, a, 10 + Math.cos(t) * ra, off + Math.sin(t) * rb)); }
-        return pts;
-      };
-      r.poly(ring(5.2, 3.6, 0), id.ink, { g });
-      r.poly(ring(3.9, 2.5, -0.4), id.metal, { g, line: -1, bias: -0.3 });
-      const sh = along(h, a, 11.5, -1.6); r.px(sh[0], sh[1], id.metal, 4, { g });
-      break;
-    }
-    case 'claws': {
-      for (let k = -1; k <= 1; k++) {
-        const s0 = along(h, a, 1, k * 1.3), s1 = along(h, a, 7.5 - Math.abs(k), k * 2.2);
-        r.capsule(s0[0], s0[1], s1[0], s1[1], 0.7, 0.3, id.metal, { g });
-      }
-      break;
-    }
-    case 'shuriken': {
-      if (pose.thrown === undefined || pose.thrown <= 0) drawStar(c, h[0] + 1, h[1] - 1, 2.8, a);
-      else {
-        const tx = h[0] + 4 + pose.thrown * 14, ty = h[1] - 2;
-        drawStar(c, tx, ty, 2.8, a + pose.thrown * 180);
-        r.line(tx - 4, ty, tx - 9, ty, id.smear, 3);
-      }
-      break;
-    }
-    case 'bow': {
-      const draw = pose.bow ?? 0;
-      const top = along(h, a, 11, -2), bot = along(h, a, -11, -2);
-      const mid1 = along(h, a, 6, 1.6), mid2 = along(h, a, -6, 1.6);
-      r.capsule(h[0], h[1], mid1[0], mid1[1], 1.0, 0.9, id.wood, { g });
-      r.capsule(mid1[0], mid1[1], top[0], top[1], 0.9, 0.6, id.wood, { g });
-      r.capsule(h[0], h[1], mid2[0], mid2[1], 1.0, 0.9, id.wood, { g });
-      r.capsule(mid2[0], mid2[1], bot[0], bot[1], 0.9, 0.6, id.wood, { g });
-      const pull: V2 = draw > 0 ? [S.hB[0], S.hB[1]] : along(h, a, 0, -2 - draw);
-      r.line(top[0], top[1], pull[0], pull[1], id.white, 3, { g });
-      r.line(pull[0], pull[1], bot[0], bot[1], id.white, 3, { g });
-      if (draw > 0.3) {
-        r.line(pull[0], pull[1], h[0] + 5, h[1], id.wood, 3, { g });
-        r.px(h[0] + 5, h[1], id.metal, 4); r.px(h[0] + 6, h[1], id.metal, 3);
-      }
-      break;
-    }
-    case 'book': {
-      const open = pose.bookOpen ?? 0;
-      const p = along(h, 0, 2.5, 1.5);
-      if (open > 0.4) {
-        r.poly([p[0] - 5, p[1] - 1, p[0], p[1] + 0.5, p[0] + 5, p[1] - 1, p[0] + 5, p[1] + 2.5, p[0], p[1] + 3.5, p[0] - 5, p[1] + 2.5], id.prim, { g });
-        r.poly([p[0] - 4.5, p[1] - 1.6, p[0], p[1] - 0.2, p[0] + 4.5, p[1] - 1.6, p[0] + 4.5, p[1] + 1.6, p[0], p[1] + 2.6, p[0] - 4.5, p[1] + 1.6], id.white, { g, line: 1 });
-        r.line(p[0], p[1] - 0.2, p[0], p[1] + 2.4, id.white, 1, { g });
-        r.px(p[0] - 2.5, p[1] + 0.5, id.glowE, 4); r.px(p[0] + 2.5, p[1] + 0.5, id.glowE, 4);
-      } else {
-        r.rect(p[0] - 3, p[1] - 4, 6, 7.5, id.prim, { g });
-        r.rect(p[0] + 2, p[1] - 3.5, 1.2, 6.5, id.white, { g, line: -1 });
-        r.rect(p[0] - 1.5, p[1] - 1.5, 2.5, 2.5, id.gold, { g, line: -1 });
-      }
-      break;
-    }
-  }
-}
-
-function drawStar(c: Ctx, x: number, y: number, R: number, ang: number) {
-  const pts: number[] = [];
-  for (let i = 0; i < 8; i++) {
-    const a = rad(ang + i * 45), rr = i % 2 === 0 ? R : R * 0.38;
-    pts.push(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-  }
-  c.r.poly(pts, c.kit.id.metal, { g: c.G.wpn });
-  c.r.px(x, y, c.kit.id.ink, 1);
+  if (layer === 'behind') return;
+  if (c.pose.smear) drawSmear(c);
+  drawGearWeapon(c as GCtx);
 }
 
 function drawSmear(c: Ctx) {
@@ -843,7 +795,8 @@ function drawEffects(c: Ctx) {
   const id = kit.id, g = c.G.fx;
   if (pose.punch) {
     const h = S.hF;
-    for (let i = 0; i < 3; i++) r.line(h[0] - 4 - i, h[1] - 2 + i * 2, h[0] - 9 - i * 2, h[1] - 2 + i * 2, id.smear, 3, { g });
+    // short speed streaks trailing the fist (kept off the face / chest of the compact chibi body)
+    for (let i = 0; i < 3; i++) r.capsule(h[0] - 2.4 - (i % 2) * 0.6, h[1] - 1.4 + i * 1.4, h[0] - 5.6 - (i % 2) * 1.2, h[1] - 1.4 + i * 1.4, 0.32, 0.1, id.smear, { g, line: -1, level: 3 });
   }
   if (pose.cast && pose.cast > 0.05) {
     const h = S.hF;
@@ -861,7 +814,8 @@ function drawEffects(c: Ctx) {
   }
   if (app.weapon === 'ball') {
     let b: V2 | undefined = pose.ball as V2 | undefined;
-    if (!b && pose.view !== 'back' && pose.rot === undefined) {
+    if (!b && pose.view !== 'back' && pose.rot === undefined && S.hB[1] > S.neckY + 1) {
+      // (a raised back arm would hold it over the big face: then it is simply not shown)
       // tucked under the back arm
       b = [S.hB[0] - 1 - c.r.T.ox + c.r.T.ox, S.hB[1] - 1];
     }

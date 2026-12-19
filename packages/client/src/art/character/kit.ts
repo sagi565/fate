@@ -7,14 +7,19 @@ import { resolveStyle, FullStyle } from './style';
 
 export interface BodyMetrics {
   leg: number; torso: number; sh: number; waist: number; hip: number;
-  limb: number; upper: number; fore: number; headRx: number; headRy: number;
+  limb: number; upper: number; fore: number;
+  /** head radii in HEAD-LOCAL units (the head is drawn scaled by headScale about S.hx/S.hy) */
+  headRx: number; headRy: number;
+  /** chibi head scale: everything drawn on the head (face, hair, headwear, mask) is scaled by this */
+  headScale: number;
 }
 
 export const BODIES: Record<Appearance['bodyType'], BodyMetrics> = {
-  average: { leg: 11, torso: 10, sh: 5.4, waist: 4.3, hip: 4.6, limb: 1.8, upper: 4.8, fore: 4.6, headRx: 8.2, headRy: 7.5 },
-  slim:    { leg: 11.5, torso: 10, sh: 4.8, waist: 3.7, hip: 4.0, limb: 1.55, upper: 4.8, fore: 4.6, headRx: 8.0, headRy: 7.4 },
-  broad:   { leg: 10.5, torso: 10.5, sh: 7.0, waist: 5.8, hip: 5.6, limb: 2.3, upper: 5.0, fore: 4.8, headRx: 8.3, headRy: 7.5 },
-  small:   { leg: 8.5, torso: 8.5, sh: 4.7, waist: 3.9, hip: 4.2, limb: 1.65, upper: 4.0, fore: 3.8, headRx: 8.0, headRy: 7.4 },
+  // chibi adventure-MMO proportions: big head (~45% of the height), short compact body, short limbs
+  average: { leg: 9.8, torso: 8.8, sh: 4.9, waist: 3.9, hip: 4.2, limb: 1.5, upper: 4.0, fore: 3.8, headRx: 8.2, headRy: 7.5, headScale: 1.12 },
+  slim:    { leg: 10.2, torso: 8.8, sh: 4.4, waist: 3.4, hip: 3.8, limb: 1.35, upper: 4.0, fore: 3.8, headRx: 8.0, headRy: 7.4, headScale: 1.1 },
+  broad:   { leg: 9.6, torso: 9.2, sh: 6.2, waist: 5.1, hip: 5.0, limb: 1.9, upper: 4.2, fore: 4.0, headRx: 8.3, headRy: 7.5, headScale: 1.1 },
+  small:   { leg: 7.8, torso: 7.6, sh: 4.3, waist: 3.6, hip: 3.9, limb: 1.4, upper: 3.5, fore: 3.3, headRx: 8.0, headRy: 7.4, headScale: 1.08 },
 };
 
 export interface Kit {

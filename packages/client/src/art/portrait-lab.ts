@@ -1,5 +1,6 @@
 // Portrait Lab (open /portrait-lab.html?names=Goku,Naruto): the bust painter at
 // 220 / 96 / 48 px for real names, and `&demo=1` to sweep every style variant.
+// `&rank=S` forces a rank; `&ranks=1` shows each name at every rank E..S.
 import { analyzeName } from '@fate/name-engine';
 import { HAIR_STYLES, type Appearance, type AppearanceStyle, type NameGenome } from '@fate/shared';
 import { renderPortrait } from './portrait';
@@ -102,6 +103,11 @@ if (q.get('demo')) {
       const hi = HAIR_STYLES.indexOf((q.get('hair') ?? '') as never);
       g.appearance = { ...g.appearance, hairStyle: hi >= 0 ? hi : g.appearance.hairStyle, style: { ...(g.appearance.style ?? { brows: 'sharp', mark: 'none', facialHair: 'none', sleeves: 'short', collar: 'v', emblem: 'circle', wrists: 'wraps', feet: 'boots', stance: 'martial' }), ...ov } };
     }
+    const rankList = q.get('ranks') === '1' ? ['E', 'D', 'C', 'B', 'A', 'S'] : q.get('rank') ? [q.get('rank')!] : null;
+    if (rankList) {
+      for (const r of rankList) card(`${g.display} [${r}]`, `${g.archetype} · ${g.elements.join('/')} · ${a.outfit} · ${a.headwear} · ${a.accessory} · ${a.weapon} · ${HAIR_STYLES[a.hairStyle]} · eye ${a.eyeStyle}`, { ...lookOf(g), rank: r });
+      continue;
+    }
     card(g.display, `${g.birthRank} · ${g.archetype} · ${g.elements.join('/')} · ${a.outfit} · ${a.headwear} · ${a.accessory} · ${a.weapon} · ${HAIR_STYLES[a.hairStyle]} · eye ${a.eyeStyle}`, lookOf(g));
   }
 }
@@ -109,3 +115,5 @@ const st = document.createElement('div'); st.className = 'stat';
 st.textContent = `avg ${(total / Math.max(1, count)).toFixed(1)} ms / large portrait`;
 document.body.appendChild(st);
 (window as unknown as { __labReady: boolean }).__labReady = true;
+// for perf scripts: window.__bench.renderPortrait / analyzeName
+(window as unknown as { __bench: unknown }).__bench = { renderPortrait, analyzeName };

@@ -76,8 +76,8 @@ export function restWeapon(w: Appearance['weapon']): number {
   switch (w) {
     case 'sword': return 128;
     case 'scythe': return 8;
-    case 'staff': return 4;
-    case 'hammer': return 22;
+    case 'staff': return 16;
+    case 'hammer': return 34;
     case 'pan': return 40;
     case 'bow': return 0;
     case 'book': return 90;
@@ -117,17 +117,17 @@ interface StanceProfile {
 const STANCES: Record<Stance, StanceProfile> = {
   casual:   { armF: [8, -10], armB: [-6, -8], lF: [3, 0], lB: [-2, 0], y: 0, lean: 0, sx: 1, sy: 1, head: [0, 0], bob: 1, breath: 3, idleFps: 7,
     walk: { stride: 4.5, knee: 2.2, bounce: 1.4, lean: 0.07, swing: 26, fps: 12, y: 1 }, amp: 1 },
-  martial:  { armF: [46, -88], armB: [60, -84], lF: [5.5, 0], lB: [-5, 0], y: 1.5, lean: 0.08, sx: 1.02, sy: 0.98, head: [0.2, 0.3], bob: 1, breath: 4, idleFps: 8,
+  martial:  { armF: [30, -58], armB: [38, -62], lF: [5.5, 0], lB: [-5, 0], y: 1.5, lean: 0.08, sx: 1.02, sy: 0.98, head: [0.2, 0.3], bob: 1, breath: 4, idleFps: 8,
     walk: { stride: 4.6, knee: 2.0, bounce: 1.0, lean: 0.12, swing: 8, fps: 12, y: 1.5 }, holdGuard: true, amp: 1.15 },
   regal:    { armF: [10, -14], armB: [-24, -86], lF: [2, 0], lB: [-1.5, 0], y: 0, lean: -0.05, sx: 1, sy: 1.02, head: [-0.3, -0.4], bob: 0.5, breath: 1.5, idleFps: 5,
     walk: { stride: 3.6, knee: 1.6, bounce: 0.6, lean: -0.02, swing: 14, fps: 10, y: 0.5 }, holdB: true, amp: 0.85 },
-  sneaky:   { armF: [58, -62], armB: [40, -76], lF: [5, 0], lB: [-5, -0.4], y: 3, lean: 0.16, sx: 1.02, sy: 0.95, head: [0.8, 0.5], bob: 0.5, breath: 2, idleFps: 6,
+  sneaky:   { armF: [40, -40], armB: [30, -56], lF: [5, 0], lB: [-5, -0.4], y: 3, lean: 0.16, sx: 1.02, sy: 0.95, head: [0.8, 0.5], bob: 0.5, breath: 2, idleFps: 6,
     walk: { stride: 5.2, knee: 3.2, bounce: 0.8, lean: 0.2, swing: 10, fps: 10, y: 3 }, holdGuard: true, amp: 1 },
   feral:    { armF: [52, -30], armB: [42, -22], lF: [6, 0], lB: [-5.5, 0], y: 3.4, lean: 0.24, sx: 1.04, sy: 0.95, head: [1.2, 0.9], bob: 1.2, breath: 5, idleFps: 8,
     walk: { stride: 5.4, knee: 3.0, bounce: 2.2, lean: 0.3, swing: 34, fps: 13, y: 3 }, amp: 1.25 },
   arcane:   { armF: [48, -40], armB: [56, -30], lF: [1.5, -1.4], lB: [-2, -2.4], y: -2.4, lean: -0.02, sx: 1, sy: 1, head: [0, 0], bob: 1.2, breath: 6, idleFps: 6,
     walk: { stride: 1.4, knee: 0.8, bounce: 0.8, lean: 0.06, swing: 6, fps: 8, y: -2.4 }, holdGuard: true, float: 2.4, amp: 1 },
-  athletic: { armF: [32, -84], armB: [-26, -84], lF: [3.5, 0], lB: [-3, 0], y: 0.5, lean: 0.05, sx: 1, sy: 1, head: [0, 0], bob: 1.6, breath: 4, idleFps: 10,
+  athletic: { armF: [22, -44], armB: [-20, -50], lF: [3.5, 0], lB: [-3, 0], y: 0.5, lean: 0.05, sx: 1, sy: 1, head: [0, 0], bob: 1.6, breath: 4, idleFps: 10,
     walk: { stride: 5.8, knee: 3.4, bounce: 2.0, lean: 0.14, swing: 44, fps: 14, y: 0.5 }, amp: 1.2 },
   heavy:    { armF: [20, -22], armB: [-12, -20], lF: [6, 0], lB: [-6, 0], y: 1, lean: 0.02, sx: 1.05, sy: 0.97, head: [0, 0.4], bob: 1, breath: 3, idleFps: 5,
     walk: { stride: 3.8, knee: 1.8, bounce: 0.6, lean: 0.05, swing: 14, fps: 9, y: 1 }, amp: 1.3 },
@@ -147,11 +147,13 @@ export function buildAnims(app: Appearance, idleVariant: number, stanceOverride?
   const twoHand = w === 'staff' || w === 'scythe' || w === 'hammer';
   // arm carry pose depends on weapon (free hands take the stance guard)
   const carryF: [number, number] =
-    twoHand ? [38, -70] :
+    // (the staff is held out at the front edge of the body so the tall shaft clears the big head)
+    w === 'staff' ? [44, -30] :
+    twoHand ? [30, -50] :
     w === 'bow' ? [30, -40] :
-    w === 'book' ? [14, -80] :
+    w === 'book' ? [16, -62] :
     freeHands && stance !== 'casual' ? SP.armF :
-    w === 'fists' || w === 'claws' ? [18, -60] : [10, -14];
+    w === 'fists' || w === 'claws' ? [16, -42] : [10, -14];
   const carryB: [number, number] = freeHands || stance === 'regal' || stance === 'swagger' ? SP.armB : [-6, -8];
   const st = { lF: SP.lF, lB: SP.lB };
   const amp = SP.amp;
@@ -200,7 +202,7 @@ export function buildAnims(app: Appearance, idleVariant: number, stanceOverride?
       x: stance === 'heavy' ? Math.sin(t) * 0.4 : 0,
       lF: [W.stride * s + (stance === 'arcane' ? 1.5 : 0), (stance === 'arcane' ? -1.6 : 0) - W.knee * Math.max(0, c)],
       lB: [-W.stride * s - (stance === 'arcane' ? 1.5 : 0), (stance === 'arcane' ? -2.4 : 0) - W.knee * Math.max(0, -c)],
-      aF: keepArms ? [carryF[0] - 6 * s, carryF[1]] : stance === 'athletic' ? [20 - W.swing * s, -90] : [carryF[0] - W.swing * s, carryF[1] - 10],
+      aF: keepArms ? [carryF[0] - 6 * s, carryF[1]] : stance === 'athletic' ? [14 - W.swing * 0.8 * s, -62] : [carryF[0] - W.swing * s, carryF[1] - 10],
       aB: SP.holdB ? carryB : keepArms && freeHands ? [carryB[0] + 6 * s, carryB[1]] : stance === 'athletic' ? [-10 + W.swing * s, -90] : [-4 + W.swing * s, -18],
       wpn: rw - 6 * s, sway: 1.5 + 0.5 * Math.abs(s), lift: stance === 'arcane' ? 1 : 0,
       ball: w === 'ball' ? [10 + 2 * Math.sin(t * 2), -3] : undefined, ballSpin: i,
