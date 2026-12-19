@@ -4,7 +4,7 @@
 // Deterministic: seed = H(genome.seed ‖ jobIndex ‖ deedFingerprint).
 // ============================================================================
 import {
-  RANK_INDEX, RANK_ULTIMATES, Rng, hash64,
+  RANK_INDEX, RANK_ULTIMATES, Rng, hash32, hash64,
   type DeedVector, type Element, type ForgeInput, type ForgeOutput, type JobInstance, type NameGenome, type Rank,
   type SkillDef, type SkillIdea, type SkillKind, type SkillRarity, type SkillTier, type SkillVisual,
 } from '@fate/shared';
@@ -65,15 +65,33 @@ function isTaken(t: SkillTemplate, g: NameGenome, takenNames: string[]): boolean
   return takenNames.some((x) => x === n || x.endsWith(' ' + n));
 }
 
+/** Does a template fit this particular name (only/except lists)? */
+export function templateFits(t: SkillTemplate, g: NameGenome): boolean {
+  if (!t.only && !t.except) return true;
+  const ids = new Set([g.canonical.toLowerCase(), ...g.tags.map((x) => x.toLowerCase())]);
+  if (t.only && !t.only.some((k) => ids.has(k))) return false;
+  if (t.except && t.except.some((k) => ids.has(k))) return false;
+  return true;
+}
+
+/** Words the name's meaning refuses to borrow from other motifs (see Motif.avoid). */
+function avoidRegex(sources: { motif: Motif }[]): RegExp | undefined {
+  const words = [...new Set(sources.slice(0, 1).flatMap((s) => s.motif.avoid ?? []))];
+  return words.length ? new RegExp(`\\b(?:${words.map((w) => w.replace(/[^a-z0-9 -]/gi, '')).join('|')})\\b`, 'i') : undefined;
+}
+
 function candidatesFor(role: TemplateRole, jobIndex: number, sources: { motif: Motif; weight: number }[], deeds: DeedVector, g: NameGenome, takenNames: string[], takenGroups: Set<string>): Candidate[] {
   const out: Candidate[] = [];
   const beta = DEED_BETA[jobIndex] ?? 2;
+  const avoid = avoidRegex(sources);
   sources.forEach((src, si) => {
     const seenGroups = new Set<string>();
     for (const t of src.motif.skills) {
       const firstInGroup = !!t.group && !seenGroups.has(t.group);
       if (t.group) seenGroups.add(t.group);
       if (t.role !== role) continue;
+      if (!templateFits(t, g)) continue;
+      if (avoid && si > 0 && avoid.test(`${t.name} ${t.mech}`)) continue;
       if ((t.minJob ?? DEFAULT_MIN_JOB[t.role]) > jobIndex) continue;
       if (t.group && takenGroups.has(`${src.motif.id}:${t.group}`)) continue;
       if (isTaken(t, g, takenNames)) continue;
@@ -107,6 +125,18 @@ const ROLE_FALLBACK: Record<TemplateRole, TemplateRole[]> = {
 const PRIMARY_SHARE = [1, 0.92, 0.78, 0.68, 0.6, 0.55];
 const isFallbackSource = (m: Motif) => m.id === 'universal' || m.id.startsWith('word:');
 
+/** Is the motif about THIS name (Thor's own motif), or a genre kit shared by many (every king, every god)? */
+export function isPersonalMotif(m: Motif, g: NameGenome): boolean {
+  if (m.id.startsWith('persona:') || m.id.startsWith('word:')) return true;
+  const c = g.canonical.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const i = m.keys.findIndex((k) => k.toLowerCase().replace(/[^a-z0-9]/g, '') === c);
+  // the kit's namesake (its first key / id: "thor", "god", "banana"), or a tiny dedicated motif
+  return i === 0 || m.id === c || (i > 0 && m.keys.length <= 6);
+}
+/** In a shared genre kit, the name's other meanings (second motif, archetype, element) speak up more. */
+const SHARED_PRIMARY_DAMPING = 0.65;
+const ATTACK_LIKE = (t: SkillTemplate) => /\b(creates|motion):/.test(t.mech) && !/\b(heals?|restores?|boosts?|raising|fortify|empowers?|grants?|summons?|plants|deploys?|raises)\b/.test(t.mech);
+
 function pickTemplates(plan: TemplateRole[], jobIndex: number, g: NameGenome, deeds: DeedVector, rng: Rng, previous: SkillDef[]): Pick[] {
   const { sources } = motifsFor(g);
   const takenNames = previous.map((s) => s.name.toLowerCase());
@@ -114,28 +144,44 @@ function pickTemplates(plan: TemplateRole[], jobIndex: number, g: NameGenome, de
   // groups already resolved in earlier jobs stay resolved
   for (const src of sources) for (const t of src.motif.skills) if (t.group && isTaken(t, g, takenNames)) takenGroups.add(`${src.motif.id}:${t.group}`);
   const primaryId = sources[0].motif.id;
+  const personal = isPersonalMotif(sources[0].motif, g);
 
   const picks: Pick[] = [];
-  for (const role of plan) {
+  // a borrowed genre kit always gets at least one move from the name's OTHER meanings each advancement
+  const lastOpen = plan.reduce((acc, r, i) => (r === 'branch' || r === 'utility' ? i : acc), -1);
+  let borrowed = false;
+  plan.forEach((role, roleIndex) => {
     let chosen: Candidate | undefined;
     for (const r of [role, ...ROLE_FALLBACK[role]]) {
       const cands = resolveGroups(candidatesFor(r, jobIndex, sources, deeds, g, takenNames, takenGroups), deeds, rng);
       if (!cands.length) continue;
       // tiers: the name's own meaning → its other meanings/element/archetype → universal & word-kit
+      // in a shared kit the name's own word-kit is a real voice ("Uriel Burst"), not a last resort
+      const fallback = (m: Motif) => isFallbackSource(m) && (personal || !m.id.startsWith('word:'));
       const t1 = cands.filter((c) => c.motif.id === primaryId);
-      const t2 = cands.filter((c) => c.motif.id !== primaryId && !isFallbackSource(c.motif));
-      const t3 = cands.filter((c) => isFallbackSource(c.motif));
+      const t2 = cands.filter((c) => c.motif.id !== primaryId && !fallback(c.motif)).map((c) => (c.motif.id.startsWith('word:') ? { ...c, weight: c.weight * 3 } : c));
+      const t3 = cands.filter((c) => fallback(c.motif));
       const signatureLike = role === 'signature' || role === 'identity' || role === 'ultimate' || role === 'mythic';
-      const share = signatureLike ? 1 : PRIMARY_SHARE[jobIndex] ?? 0.5;
-      const pool = t1.length && (rng.chance(share) || !t2.length) ? t1 : t2.length ? t2 : t1.length ? t1 : t3;
+      const base = PRIMARY_SHARE[jobIndex] ?? 0.5;
+      const share = signatureLike ? 1 : personal ? (jobIndex <= 1 ? 1 : Math.min(1, base + 0.06)) : base * SHARED_PRIMARY_DAMPING;
+      const forceOwn = !personal && jobIndex >= 1 && roleIndex === lastOpen && !borrowed && t2.length > 0;
+      let pool = t1.length && !forceOwn && (rng.chance(share) || !t2.length) ? t1 : t2.length ? t2 : t1.length ? t1 : t3;
+      if (pool === t2) borrowed = true;
+      if (r === 'signature' && !personal && pool === t1) {
+        // a shared genre kit: the kit's early attacks may open it too, so every king doesn't start with the same move
+        const remix = resolveGroups(candidatesFor('branch', 1, [sources[0]], deeds, g, takenNames, takenGroups), deeds, rng)
+          .filter((c) => !c.t.group && ATTACK_LIKE(c.t))
+          .map((c) => ({ ...c, weight: c.weight * 0.55 }));
+        pool = [...t1, ...remix];
+      }
       chosen = rng.weighted(pool.map((c) => ({ item: c, w: c.weight * Math.exp(rng.range(-0.25, 0.25)) })));
       break;
     }
-    if (!chosen) { picks.push({ role }); continue; }
+    if (!chosen) { picks.push({ role }); return; }
     takenNames.push(fillName(chosen.t.name, g).toLowerCase());
     if (chosen.t.group) takenGroups.add(`${chosen.motif.id}:${chosen.t.group}`);
     picks.push({ role, template: chosen.t, motif: chosen.motif });
-  }
+  });
   return picks;
 }
 
@@ -143,7 +189,7 @@ function pickTemplates(plan: TemplateRole[], jobIndex: number, g: NameGenome, de
 // Compilation helpers
 // ---------------------------------------------------------------------------
 export function templateIdea(t: SkillTemplate, g: NameGenome): SkillIdea {
-  return { name: fillName(t.name, g), fantasy: t.fantasy ?? '', description: '', kind: t.kind ?? ROLE_KIND[t.role], mechanics: parseMechanicString(t.mech) };
+  return { name: fillName(t.name, g), fantasy: t.fantasy ?? '', description: '', kind: t.kind ?? ROLE_KIND[t.role], mechanics: parseMechanicString(t.mech), ...(t.style ? { style: t.style } : {}) };
 }
 
 function tierFor(role: TemplateRole): SkillTier { return role === 'signature' ? 'signature' : role === 'mythic' ? 'awakened' : 'branch'; }
@@ -189,21 +235,33 @@ function assignKeys(skills: SkillDef[], previous: SkillDef[]): void {
 // ---------------------------------------------------------------------------
 // Basic attack
 // ---------------------------------------------------------------------------
-const WEAPON_BASIC: Record<string, [string, string]> = {
-  none: ['Strike', 'motion: quick strike'], staff: ['Staff Spark', 'creates: spark; motion: fired fast'], sword: ['Slash', 'creates: sword; motion: slashes'],
-  fists: ['Jab', 'motion: quick jab punches'], shuriken: ['Shuriken Flick', 'creates: shuriken; motion: thrown fast'], bow: ['Quick Shot', 'creates: arrow; motion: fired fast'],
-  scythe: ['Scythe Swipe', 'creates: scythe; motion: slashes in a wide arc'], ball: ['Toe Poke', 'creates: small ball; motion: kicked fast'],
-  pan: ['Pan Bonk', 'creates: frying pan; motion: bonk smash'], claws: ['Claw Swipe', 'creates: claws; motion: slashes'],
-  book: ['Paper Cut', 'creates: page; motion: flicked fast'], hammer: ['Hammer Tap', 'creates: hammer; motion: smash'],
+/** Weapon basics: several per weapon, so two sword-bearers don't open with the same swing. */
+const WEAPON_BASIC: Record<string, [string, string][]> = {
+  none: [['Strike', 'motion: quick strike'], ['Backhand', 'motion: backhand strike, knockback'], ['Elbow Check', 'motion: quick elbow smash'], ['Low Kick', 'motion: quick low kick']],
+  staff: [['Staff Spark', 'creates: spark; motion: fired fast'], ['Staff Sweep', 'creates: staff; motion: sweeps in an arc'], ['Wand Flick', 'creates: arcane mote; motion: flicked fast, homing']],
+  sword: [['Slash', 'creates: sword; motion: slashes'], ['Thrust', 'creates: sword; motion: quick thrust stab'], ['Rising Cut', 'creates: sword; motion: rising slash, knocks up']],
+  fists: [['Jab', 'motion: quick jab punches'], ['Straight', 'motion: straight punch, knockback'], ['One-Inch Tap', 'motion: palm strike, short, knockback']],
+  shuriken: [['Shuriken Flick', 'creates: shuriken; motion: thrown fast'], ['Kunai Toss', 'creates: kunai; motion: thrown fast, piercing'], ['Twin Stars', 'creates: two shuriken; motion: thrown fast']],
+  bow: [['Quick Shot', 'creates: arrow; motion: fired fast'], ['Snap Shot', 'creates: arrow; motion: fired fast, piercing'], ['Lob Shot', 'creates: arrow; motion: lobbed in an arc']],
+  scythe: [['Scythe Swipe', 'creates: scythe; motion: slashes in a wide arc'], ['Reaping Hook', 'creates: scythe; motion: hooks and pulls, slashes']],
+  ball: [['Toe Poke', 'creates: small ball; motion: kicked fast'], ['Chip Shot', 'creates: small ball; motion: chipped in a high arc']],
+  pan: [['Pan Bonk', 'creates: frying pan; motion: bonk smash'], ['Pan Swipe', 'creates: frying pan; motion: swipes in a wide arc']],
+  claws: [['Claw Swipe', 'creates: claws; motion: slashes'], ['Rake', 'creates: claws; motion: double rake combo']],
+  book: [['Paper Cut', 'creates: page; motion: flicked fast'], ['Tome Bop', 'creates: heavy tome; motion: bonk smash']],
+  hammer: [['Hammer Tap', 'creates: hammer; motion: smash'], ['Hammer Swing', 'creates: hammer; motion: swings in an arc, knockback']],
 };
 
 export function basicAttackFor(genome: NameGenome, level = 1, rank: Rank = genome.birthRank, rankPower = genome.rankPower): SkillDef {
   const { primary } = motifsFor(genome);
-  const [name, mech] = primary.basic ?? WEAPON_BASIC[genome.appearance?.weapon ?? 'none'] ?? WEAPON_BASIC.none;
+  const weaponPool = WEAPON_BASIC[genome.appearance?.weapon ?? 'none'] ?? WEAPON_BASIC.none;
+  const h = hash32(`${genome.seed}:basicpick`);
+  // a kit's namesake keeps the kit's basic; a name borrowing a shared kit may open with its own weapon instead
+  const ownBasic = primary.basic && (isPersonalMotif(primary, genome) || h % 3 !== 0) ? primary.basic : undefined;
+  const [name, mech] = ownBasic ?? weaponPool[(h >>> 3) % weaponPool.length];
   const idea: SkillIdea = { name: fillName(name, genome), fantasy: 'Your first and most honest move.', description: '', kind: 'active', mechanics: parseMechanicString(mech) };
   const skill = compileIdea(idea, {
     genome, rank, rankPower, level, jobIndex: 0, id: `${genome.canonical}:basic`, tier: 'branch', rarity: 'common',
-    element: elementFor(primary, genome), budgetMult: BASIC_BUDGET, key: 'Z', seed: hash64(`${genome.seed}:basic`), visual: visualOverride(primary),
+    element: elementFor(primary, genome), budgetMult: BASIC_BUDGET, key: 'Z', seed: hash64(`${genome.seed}:basic`), visual: visualOverride(primary), basic: true,
   });
   // the basic attack is spammable: rebalance at a short cooldown
   const quick = balanceSkill({ ...skill, cooldownMs: 450, castMs: 120 }, skill.budget);
@@ -218,11 +276,13 @@ export function basicAttackFor(genome: NameGenome, level = 1, rank: Rank = genom
 const ROMAN = ['', '', 'II', 'III', 'IV', 'V', 'VI'];
 
 function evolvedName(skill: SkillDef, g: NameGenome, jobIndex: number): string {
-  const { primary } = motifsFor(g);
-  const sig = primary.skills.find((t) => t.role === 'signature');
-  if (sig?.evolve?.length) {
-    const chain = [fillName(sig.name, g), ...sig.evolve.map((n) => fillName(n, g))];
-    if (chain.includes(skill.name)) return chain[Math.min(jobIndex, chain.length - 1)];
+  const { sources } = motifsFor(g);
+  for (const { motif } of sources) {
+    for (const sig of motif.skills) {
+      if (sig.role !== 'signature' || !sig.evolve?.length) continue;
+      const chain = [fillName(sig.name, g), ...sig.evolve.map((n) => fillName(n, g))];
+      if (chain.includes(skill.name)) return chain[Math.min(jobIndex, chain.length - 1)];
+    }
   }
   const base = skill.name.replace(/\s+(II|III|IV|V|VI)$/, '');
   return jobIndex >= 2 ? `${base} ${ROMAN[jobIndex]}` : base;
@@ -271,8 +331,12 @@ function sourceIdea(skill: SkillDef, g: NameGenome): SkillIdea | undefined {
   const { sources } = motifsFor(g);
   const adj = Object.values(ELEMENT_ADJ).find((a) => skill.name.startsWith(a + ' '));
   const name = adj ? skill.name.slice(adj.length + 1) : skill.name;
+  if (skill.id.endsWith(':basic')) {
+    const basics = [...sources.map((x) => x.motif.basic), ...Object.values(WEAPON_BASIC).flat()].filter((b): b is [string, string] => !!b);
+    const b = basics.find(([n]) => fillName(n, g) === name) ?? sources.find((x) => x.motif.basic)?.motif.basic;
+    if (b) return { name, fantasy: '', description: '', kind: 'active', mechanics: parseMechanicString(b[1]) };
+  }
   for (const { motif } of sources) {
-    if (skill.id.endsWith(':basic') && motif.basic) return { name, fantasy: '', description: '', kind: 'active', mechanics: parseMechanicString(motif.basic[1]) };
     for (const t of motif.skills) {
       const chain = [t.name, ...(t.evolve ?? [])].map((n) => fillName(n, g));
       if (chain.includes(name) || chain.includes(name.replace(/\s+(II|III|IV|V|VI)$/, ''))) return templateIdea(t, g);

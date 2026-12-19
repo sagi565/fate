@@ -603,11 +603,27 @@ export class Game {
     const charId = picked ?? account.lastCharId ?? account.characterIds[account.characterIds.length - 1];
     const char = charId ? this.store.get<CharacterState>('characters', charId) : undefined;
     if (!char) { this.err(s, 'no_character', 'This account has no character yet.'); return; }
+    this.restyleSkills(char);
     if (s.player && s.player.id === char.id) { s.send({ t: 'loggedIn', character: char }); return; }
     if (s.player) { this.leaveWorld(s.player); s.player = undefined; }
     this.accounts.notePlayed(account, char.id, this.now());
     s.send({ t: 'loggedIn', character: char });
     this.enterWorld(s, char, account);
+  }
+
+  /**
+   * Characters forged before skill styles existed get their visuals completed on load
+   * (motion/trail/impact/cast/pose/vary). Style only: numbers and budgets are untouched.
+   */
+  private restyleSkills(char: CharacterState): void {
+    if (!Array.isArray(char.skills)) return;
+    let changed = false;
+    char.skills = char.skills.map((sk) => {
+      const next = this.adapters.forge.restyleSkill(sk, char.genome);
+      if (next !== sk) changed = true;
+      return next;
+    });
+    if (changed) this.store.set('characters', char.id, char);
   }
 
   /** Leave the world (the character is saved) and show the home screen. */

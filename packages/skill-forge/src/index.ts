@@ -12,3 +12,5 @@ export { originalize, hasCanonTerm, CANON_DENYLIST } from './canon';
 export { SKILL_IDEA_SCHEMA, SKILL_IDEA_JSON_SCHEMA } from './schema';
 export { skillVisual, ELEMENT_COLORS } from './visual';
 export { MOTIFS, motifsFor, rankMotifs, scoreMotif, wordMotif, motifById, type Motif, type SkillTemplate } from './motifs';
+export { styleFor, restyleSkill, sanitizeStyleHint, varyFor, type SkillStyle, type StyleInput } from './style';
+export { fightingSignature, applySignature, FIGHTING_STYLES, type FightingSignature, type FightingStyleId } from './fighting';

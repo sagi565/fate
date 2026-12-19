@@ -4,7 +4,7 @@ import { br, idn, motif, myth, pa, sig, ult, ut } from './types';
 export const HEROES = [
   motif({
     id: 'ninja', elements: ['wind', 'dark'], archetypes: ['ninja'],
-    keys: ['ninja', 'naruto', 'sasuke', 'shinobi', 'kakashi', 'hokage', 'shuriken', 'kunai', 'itachi', 'hinata', 'sakura', 'madara', 'minato', 'jiraiya', 'hanzo', 'ryu', 'shadow', 'stealth', 'assassin', 'kage', 'leaf village', 'boruto'],
+    keys: ['ninja', 'shinobi', 'kakashi', 'hokage', 'shuriken', 'kunai', 'hinata', 'sakura', 'madara', 'minato', 'jiraiya', 'hanzo', 'ryu', 'shadow', 'stealth', 'assassin', 'kage', 'leaf village'],
     titles: ['Dojo Initiate', 'Shadow Runner', 'Mist Blade', 'Shadow Elite', 'Shadow Chief', 'Sage of Many Roads'],
     altTitles: { deeds: ['bond', 'mentor'], titles: ['Dojo Initiate', 'Shadow Runner', 'Shadow Kin', 'Thousand Hands', 'Heart of the Hidden Village', 'Sage of Many Roads'] },
     basic: ['Kunai Jab', 'creates: kunai; motion: quick stab'],
@@ -85,7 +85,7 @@ export const HEROES = [
   }),
   motif({
     id: 'warrior', elements: ['fire', 'metal'], archetypes: ['warlord', 'brawler'],
-    keys: ['war', 'warrior', 'ares', 'mars', 'spartan', 'gladiator', 'berserker', 'viking', 'kratos', 'conan', 'barbarian', 'achilles', 'hercules', 'heracles', 'genghis', 'attila', 'ragnar', 'thor', 'axe', 'battle', 'rage', 'fury', 'beowulf', 'goliath', 'sparta'],
+    keys: ['war', 'warrior', 'ares', 'mars', 'spartan', 'gladiator', 'berserker', 'viking', 'kratos', 'conan', 'barbarian', 'achilles', 'hercules', 'heracles', 'genghis', 'attila', 'ragnar', 'axe', 'battle', 'rage', 'fury', 'beowulf', 'goliath', 'sparta'],
     titles: ['Recruit', 'Warrior', 'Berserker', 'Warlord', 'War God', 'War Itself'],
     basic: ['Axe Chop', 'creates: axe; motion: chops'],
     sfx: 'slash',
@@ -104,7 +104,7 @@ export const HEROES = [
   }),
   motif({
     id: 'pirate', elements: ['water', 'wind'], archetypes: ['pirate'],
-    keys: ['pirate', 'luffy', 'captain', 'sail', 'anchor', 'sparrow', 'blackbeard', 'buccaneer', 'corsair', 'kidd', 'hook', 'morgan', 'drake', 'treasure', 'cutlass', 'parrot', 'ahoy', 'jolly', 'roger', 'shanks', 'zoro', 'whitebeard', 'barbossa', 'onepiece'],
+    keys: ['pirate', 'captain', 'sail', 'anchor', 'sparrow', 'blackbeard', 'buccaneer', 'corsair', 'kidd', 'hook', 'morgan', 'drake', 'treasure', 'cutlass', 'parrot', 'ahoy', 'jolly', 'roger', 'shanks', 'zoro', 'whitebeard', 'barbossa', 'onepiece'],
     titles: ['Cabin Boy', 'Deckhand', 'First Mate', 'Captain', 'Pirate Lord', 'Sovereign of the Seven Seas'],
     basic: ['Cutlass Swipe', 'creates: cutlass; motion: slashes'],
     sfx: 'splash',
@@ -182,7 +182,7 @@ export const HEROES = [
   }),
   motif({
     id: 'monk', elements: ['wind', 'light'], archetypes: ['monk'],
-    keys: ['monk', 'kungfu', 'kung', 'bruce', 'lee', 'shaolin', 'karate', 'zen', 'goku', 'chi', 'ki', 'dojo', 'sensei', 'master', 'martial', 'tao', 'judo', 'taekwondo', 'jackie', 'chan', 'ip', 'saitama', 'one punch'],
+    keys: ['monk', 'kungfu', 'kung', 'bruce', 'lee', 'shaolin', 'karate', 'zen', 'chi', 'ki', 'dojo', 'sensei', 'master', 'martial', 'tao', 'judo', 'taekwondo', 'jackie', 'chan', 'ip', 'saitama', 'one punch'],
     titles: ['Novice', 'Disciple', 'Martial Artist', 'Grandmaster', 'Enlightened', 'The Way'],
     basic: ['Palm Strike', 'motion: palm strike'],
     skills: [
@@ -200,7 +200,7 @@ export const HEROES = [
   }),
   motif({
     id: 'hero', elements: ['light', 'lightning'], archetypes: ['brawler', 'celestial'],
-    keys: ['superman', 'hero', 'super', 'clark', 'kent', 'hulk', 'captain', 'marvel', 'avenger', 'wonder', 'justice', 'invincible', 'goku', 'saitama', 'kryptonite', 'cape', 'champion', 'savior', 'guardian', 'shazam', 'deku', 'allmight'],
+    keys: ['superman', 'hero', 'super', 'clark', 'kent', 'hulk', 'captain', 'marvel', 'avenger', 'wonder', 'justice', 'invincible', 'saitama', 'kryptonite', 'cape', 'champion', 'savior', 'guardian', 'shazam', 'deku', 'allmight'],
     titles: ['Sidekick', 'Vigilante', 'Hero', 'Superhero', 'Paragon', 'The Last Hero'],
     basic: ['Hero Punch', 'motion: punches, knockback'],
     skills: [

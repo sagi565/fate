@@ -4,12 +4,16 @@ import { br, idn, motif, myth, pa, sig, ult, ut } from './types';
 export const EVERYDAY = [
   motif({
     id: 'football', elements: ['wind'], archetypes: ['striker'],
-    keys: ['football', 'soccer', 'messi', 'ronaldo', 'pele', 'maradona', 'neymar', 'mbappe', 'zidane', 'beckham', 'ronaldinho', 'haaland', 'goal', 'striker', 'kick', 'dribble', 'penalty', 'cristiano'],
+    keys: ['messi', 'football', 'soccer', 'pele', 'maradona', 'neymar', 'mbappe', 'zidane', 'beckham', 'ronaldinho', 'haaland', 'goal', 'striker', 'kick', 'dribble', 'penalty'],
     titles: ['Rookie', 'Street Striker', 'Playmaker', 'Maestro', 'Legend', 'Immortal No. 10'],
     altTitles: { deeds: ['guard', 'survival'], titles: ['Rookie', 'Shot Stopper', 'Sweeper Keeper', 'Iron Keeper', 'Wall of Ages', 'Eternal Keeper'] },
     basic: ['Toe Poke', 'creates: small football; motion: poked forward, fast'],
     sfx: 'kick',
+    avoid: ['fist', 'fists', 'punch', 'punches', 'jab', 'jabs', 'haymaker', 'uppercut', 'knuckle', 'gatling', 'palm'],
     skills: [
+      br('Left-Foot Curler', 'creates: football; motion: curled with the left foot, curving, piercing; onHit: may stun', 'Everyone knows it’s coming. Nobody stops it.', { minJob: 1, only: ['messi'], deeds: ['precision'], style: { motion: 'wave', pose: 'kick' } }),
+      br('Ankle Breaker', 'creates: football; motion: dribbles forward in a zigzag, weaving past foes; onHit: confuse always', 'Ten touches in two metres.', { minJob: 1, only: ['neymar', 'ronaldinho', 'maradona', 'mbappe'], deeds: ['wander', 'brawl'], style: { motion: 'zigzag', trail: 'afterimage' } }),
+      br('Rainbow Flick', 'creates: football; motion: flicked over their heads, lobbed in a high arc; onHit: confuse', 'Over you. Behind you. Gone.', { minJob: 2, only: ['neymar', 'ronaldinho', 'messi'], deeds: ['defiance'] }),
       sig('Kick Shot', 'creates: football; motion: kicked hard, bouncing between foes; onHit: may stun briefly', 'The first touch is always the cleanest.', { evolve: ['Power Shot', 'Rocket Shot', 'Thunder Volley', 'Golden Strike', 'Perfect Strike'] }),
       br('Free Kick', 'creates: football; motion: kicked fast, curving around defenders; onHit: stun', 'Five defenders in the wall. The ball goes around all of them.', { minJob: 1, group: 'setpiece', deeds: ['precision', 'violence'] }),
       br('Goalkeeper Wall', 'creates: wall of goal posts; motion: raises', 'Nothing gets past. Not today.', { minJob: 1, group: 'setpiece', deeds: ['guard', 'survival', 'bond'] }),
@@ -290,7 +294,7 @@ export const EVERYDAY = [
   }),
   motif({
     id: 'gamer', elements: ['void', 'lightning'], archetypes: ['glitch'],
-    keys: ['gamer', 'game', 'player', 'noob', 'pro', 'mario', 'link', 'zelda', 'pikachu', 'pokemon', 'arcade', 'pixel', 'controller', 'speedrun', 'speedrunner', 'respawn', 'minecraft', 'steve', 'kirby'],
+    keys: ['gamer', 'game', 'player', 'noob', 'pro', 'mario', 'link', 'zelda', 'arcade', 'pixel', 'controller', 'speedrun', 'speedrunner', 'respawn', 'minecraft', 'steve', 'kirby'],
     titles: ['Noob', 'Casual', 'Tryhard', 'Pro Gamer', 'World Record', 'Player One'],
     basic: ['Button Mash', 'motion: rapid jab strikes, combo'],
     particle: 'bits', sfx: 'zap',

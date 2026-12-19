@@ -31,6 +31,8 @@ export interface SkillForge {
   reviewAdvancement(input: ReviewInput): AdvancementReview;
   deedVectorFromLedger(ledger: DeedLedger): DeedVector;
   basicAttackFor(genome: NameGenome): SkillDef;
+  /** Fill missing design-v2 style fields of a stored skill (no power change). Identity when unavailable. */
+  restyleSkill(skill: SkillDef, genome: NameGenome): SkillDef;
 }
 
 export interface Shops {
@@ -103,6 +105,7 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
   const sfReview = fnOf<(i: ReviewInput) => AdvancementReview>(sf.mod, 'reviewAdvancement');
   const sfDeeds = fnOf<(l: DeedLedger) => DeedVector>(sf.mod, 'deedVectorFromLedger');
   const sfBasic = fnOf<(g: NameGenome) => SkillDef>(sf.mod, 'basicAttackFor');
+  const sfRestyle = fnOf<(s: SkillDef, g: NameGenome) => SkillDef>(sf.mod, 'restyleSkill');
   if (sfForge) status.skillForge = [sfForge, sfReview, sfDeeds, sfBasic].every(Boolean) ? 'live' : 'partial';
   const forge: SkillForge = {
     forgeJob: (input, ideas) => {
@@ -120,6 +123,10 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
     basicAttackFor: (g) => {
       if (sfBasic) { try { return sfBasic(g); } catch (e) { warn('basicAttackFor threw', e); } }
       return fallbackBasicAttack(g);
+    },
+    restyleSkill: (s, g) => {
+      if (sfRestyle) { try { return sfRestyle(s, g); } catch (e) { warn('restyleSkill threw', e); } }
+      return s;
     },
   };
 

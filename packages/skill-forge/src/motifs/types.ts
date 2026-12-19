@@ -3,7 +3,7 @@
 // Each template is a SkillIdea in compact text form, compiled by the same
 // compiler the live AI uses — the library is the procedural "imagination".
 // ============================================================================
-import type { Archetype, DeedVector, Element, SkillKind, SkillVisual } from '@fate/shared';
+import type { Archetype, DeedVector, Element, SkillKind, SkillStyleHint, SkillVisual } from '@fate/shared';
 
 export type TemplateRole = 'signature' | 'branch' | 'utility' | 'passive' | 'identity' | 'ultimate' | 'mythic';
 export type DeedAxis = keyof DeedVector;
@@ -25,6 +25,12 @@ export interface SkillTemplate {
   evolve?: string[];
   /** Override the kind implied by the role. */
   kind?: SkillKind;
+  /** Visual style hint (motion/trail/impact/cast/pose); the compiler fills the rest. */
+  style?: SkillStyleHint;
+  /** Only for names whose canonical form or tags include one of these (lets a shared motif hold personal moves). */
+  only?: string[];
+  /** Never for names whose canonical form or tags include one of these. */
+  except?: string[];
 }
 
 export interface Motif {
@@ -39,6 +45,12 @@ export interface Motif {
   altTitles?: { deeds: DeedAxis[]; titles: string[] };
   /** Basic ("Z") attack: [name, mech]. */
   basic?: [string, string];
+  /**
+   * Words that clash with this meaning: when this motif is a name's primary, templates
+   * from OTHER motifs whose name/mechanics contain one of these are never picked
+   * (a footballer never borrows "Hundred Fists").
+   */
+  avoid?: string[];
   particle?: SkillVisual['particle'];
   sfx?: SkillVisual['sfx'];
   skills: SkillTemplate[];
