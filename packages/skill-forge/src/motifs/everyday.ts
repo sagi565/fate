@@ -12,7 +12,7 @@ export const EVERYDAY = [
     avoid: ['fist', 'fists', 'punch', 'punches', 'jab', 'jabs', 'haymaker', 'uppercut', 'knuckle', 'gatling', 'palm'],
     skills: [
       br('Left-Foot Curler', 'creates: football; motion: curled with the left foot, curving, piercing; onHit: may stun', 'Everyone knows it’s coming. Nobody stops it.', { minJob: 1, only: ['messi'], deeds: ['precision'], style: { motion: 'wave', pose: 'kick' } }),
-      br('Ankle Breaker', 'creates: football; motion: dribbles forward in a zigzag, weaving past foes; onHit: confuse always', 'Ten touches in two metres.', { minJob: 1, only: ['messi', 'neymar', 'ronaldinho', 'maradona'], deeds: ['wander', 'brawl'], style: { motion: 'zigzag', trail: 'afterimage' } }),
+      br('Ankle Breaker', 'creates: football; motion: dribbles forward in a zigzag, weaving past foes; onHit: confuse always', 'Ten touches in two metres.', { minJob: 1, only: ['neymar', 'ronaldinho', 'maradona', 'mbappe'], deeds: ['wander', 'brawl'], style: { motion: 'zigzag', trail: 'afterimage' } }),
       br('Rainbow Flick', 'creates: football; motion: flicked over their heads, lobbed in a high arc; onHit: confuse', 'Over you. Behind you. Gone.', { minJob: 2, only: ['neymar', 'ronaldinho', 'messi'], deeds: ['defiance'] }),
       sig('Kick Shot', 'creates: football; motion: kicked hard, bouncing between foes; onHit: may stun briefly', 'The first touch is always the cleanest.', { evolve: ['Power Shot', 'Rocket Shot', 'Thunder Volley', 'Golden Strike', 'Perfect Strike'] }),
       br('Free Kick', 'creates: football; motion: kicked fast, curving around defenders; onHit: stun', 'Five defenders in the wall. The ball goes around all of them.', { minJob: 1, group: 'setpiece', deeds: ['precision', 'violence'] }),

@@ -105,6 +105,29 @@ describe('server', () => {
     expect(server.game.accounts.creationsLeft(acc, Date.now())).toBeNull();
   });
 
+  it('restyles stored skills on load (design v2 fields filled, numbers untouched)', async () => {
+    const c = client('restyle');
+    const first = await c.create('Mizar');
+    const id = c.youId!;
+    c.send({ t: 'goHome' });
+    await c.waitFor('roster');
+    const game = server.game;
+    // simulate a character saved before skill styles existed
+    const stored = game.store.get<{ skills: { visual: Record<string, unknown>; components: unknown[]; cost: number }[] }>('characters', id)!;
+    const before = stored.skills.map((sk) => JSON.stringify(sk.components));
+    for (const sk of stored.skills) for (const k of ['motion', 'trail', 'impact', 'cast', 'pose', 'vary']) delete sk.visual[k];
+    c.send({ t: 'login', token: first.token, charId: id });
+    const logged = await c.waitFor('loggedIn', (m) => m.character.id === id);
+    for (const sk of logged.character.skills) {
+      expect(sk.visual.motion, sk.name).toBeTruthy();
+      expect(sk.visual.trail, sk.name).toBeTruthy();
+      expect(sk.visual.impact, sk.name).toBeTruthy();
+      expect(sk.visual.pose, sk.name).toBeTruthy();
+      expect(typeof sk.visual.vary).toBe('number');
+    }
+    expect(logged.character.skills.map((sk) => JSON.stringify(sk.components))).toEqual(before);
+  });
+
   it('creating a character while playing switches to it and saves the old one', async () => {
     const c = client('switcher');
     const first = await c.create('Fomalhaut');

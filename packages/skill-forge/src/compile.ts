@@ -557,7 +557,7 @@ export function compileIdea(rawIdea: SkillIdea, ctx: CompileContext): SkillDef {
   // how THIS name fights reshapes the template (style only: the balancer re-tunes power below)
   const sig = ctx.signature === undefined ? fightingSignature(g) : ctx.signature;
   if (sig) {
-    const shaped = applySignature(comps, { cooldownMs, castMs }, kind, sig, seed, { count: explicitCount(text) !== undefined });
+    const shaped = applySignature(comps, { cooldownMs, castMs }, kind, sig, seed, { count: explicitCount(text) !== undefined || !!ctx.basic, basic: !!ctx.basic });
     comps = shaped.comps; cooldownMs = shaped.cooldownMs; castMs = shaped.castMs;
   }
   const tier = ctx.tier ?? 'branch';

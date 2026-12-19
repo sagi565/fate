@@ -86,6 +86,8 @@ export function fightingSignature(g: NameGenome): FightingSignature {
 export interface ShapeLocks {
   /** The idea named an explicit count ("three shuriken"): never change it. */
   count?: boolean;
+  /** The spammable basic attack: no extra projectiles, splits or pierce (it must stay a single-target poke). */
+  basic?: boolean;
 }
 
 interface Timing { cd: number; cast: number }
@@ -112,19 +114,19 @@ function shape(c: EffectComponent, style: FightingStyleId, kind: SkillKind, rng:
           if (!locks.count && w >= 1 && p.count > 1 && !ult) p.count = Math.max(1, Math.round(p.count * 0.6));
           break;
         case 'trickster':
-          if (p.bounce === 0 && p.curve === 0) { if (rng.chance(0.5)) p.bounce = 1; else p.curve = rng.chance(0.5) ? 160 : -160; }
+          if (p.bounce === 0 && p.curve === 0) { if (rng.chance(0.5) && !locks.basic) p.bounce = 1; else p.curve = rng.chance(0.5) ? 160 : -160; }
           else p.homing = Math.min(1, p.homing + addW(0.2));
           p.lifetimeMs *= f(1.2);
           break;
         case 'sniper':
-          p.pierce += w >= 1 ? 1 : 0; p.speed *= f(1.4); p.lifetimeMs *= f(1.3); p.spreadDeg *= f(0.5); p.homing *= f(0.5);
+          p.pierce += w >= 1 && !locks.basic ? 1 : 0; p.speed *= f(1.4); p.lifetimeMs *= f(1.3); p.spreadDeg *= f(0.5); p.homing *= f(0.5);
           if (!locks.count && w >= 1 && p.count > 2 && !ult) p.count = Math.max(1, Math.round(p.count * 0.6));
           break;
         case 'summoner':
           p.homing = Math.max(p.homing, addW(0.35)); p.speed *= f(0.9);
           break;
         case 'zoner':
-          if (p.count === 1 && !(p.splitOnHit ?? 0) && w >= 1) p.splitOnHit = 2;
+          if (p.count === 1 && !(p.splitOnHit ?? 0) && w >= 1 && !locks.basic) p.splitOnHit = 2;
           p.lifetimeMs *= f(1.2); p.size *= f(1.1);
           break;
         case 'skirmisher':

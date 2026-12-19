@@ -162,7 +162,8 @@ function pickTemplates(plan: TemplateRole[], jobIndex: number, g: NameGenome, de
       const t2 = cands.filter((c) => c.motif.id !== primaryId && !fallback(c.motif)).map((c) => (c.motif.id.startsWith('word:') ? { ...c, weight: c.weight * 3 } : c));
       const t3 = cands.filter((c) => fallback(c.motif));
       const signatureLike = role === 'signature' || role === 'identity' || role === 'ultimate' || role === 'mythic';
-      const share = signatureLike ? 1 : (PRIMARY_SHARE[jobIndex] ?? 0.5) * (personal ? 1 : SHARED_PRIMARY_DAMPING);
+      const base = PRIMARY_SHARE[jobIndex] ?? 0.5;
+      const share = signatureLike ? 1 : personal ? (jobIndex <= 1 ? 1 : Math.min(1, base + 0.06)) : base * SHARED_PRIMARY_DAMPING;
       const forceOwn = !personal && jobIndex >= 1 && roleIndex === lastOpen && !borrowed && t2.length > 0;
       let pool = t1.length && !forceOwn && (rng.chance(share) || !t2.length) ? t1 : t2.length ? t2 : t1.length ? t1 : t3;
       if (pool === t2) borrowed = true;
