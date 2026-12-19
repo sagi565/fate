@@ -1,6 +1,7 @@
 // Builds a full character spritesheet (all animations, 48x64 frames) on a canvas.
 import type { Appearance, Palette } from '@fate/shared';
 import { Raster, makeCanvas, ctx2d } from '../core/raster';
+import { artRes, tagRes } from '../core/res';
 import { rgba, mix } from '../core/color';
 import { hashStr } from '../core/rng';
 import { makeKit, Kit } from './kit';
@@ -25,70 +26,78 @@ export function lookSeed(l: LookInput): string {
     l.elements.join('+'), l.rank, (l.flags ?? []).join('+')].join('|');
 }
 
-export function renderPose(kit: Kit, look: LookInput, pose: Pose, seed: number): HTMLCanvasElement {
-  const r = new Raster(FRAME_W, FRAME_H);
+/** Renders one pose: a FRAME_W×FRAME_H (world units) canvas painted at `res`. */
+export function renderPose(kit: Kit, look: LookInput, pose: Pose, seed: number, res = artRes()): HTMLCanvasElement {
+  const r = new Raster(FRAME_W, FRAME_H, res);
+  const K = r.K;
   const flags = [...(look.flags ?? []), ...look.elements.map((e) => `elem:${e}`)];
   drawCharacter(r, kit, look.appearance, pose, { rank: look.rank, flags, seed });
-  let cv = r.resolve({ rim: kit.rim, rimStrength: 0.28, glowAlpha: 0.7 });
+  let cv = r.resolve({ rim: kit.rim, rimStrength: 0.3, glowAlpha: 0.7 });
+  const fresh = () => { const c = makeCanvas(FRAME_W * K, FRAME_H * K); const x = ctx2d(c); x.scale(K, K); return { c, x }; };
   if (pose.rot) {
-    const out = makeCanvas(FRAME_W, FRAME_H);
-    const x = ctx2d(out);
+    const { c, x } = fresh();
     // pivot at the torso so the body lands lying on the ground line
     x.translate(ANCHOR_X + 3, ANCHOR_Y - 7);
     x.rotate((pose.rot * Math.PI) / 180);
-    x.drawImage(cv, -ANCHOR_X, -(ANCHOR_Y - 17));
-    cv = out;
+    x.drawImage(cv, -ANCHOR_X, -(ANCHOR_Y - 17), FRAME_W, FRAME_H);
+    cv = c;
   }
   if (pose.after) {
     // afterimage streak (dash): tinted silhouettes trailing behind
-    const out = makeCanvas(FRAME_W, FRAME_H);
-    const x = ctx2d(out);
-    const sil = makeCanvas(FRAME_W, FRAME_H);
+    const { c, x } = fresh();
+    const sil = makeCanvas(FRAME_W * K, FRAME_H * K);
     const sx = ctx2d(sil);
     sx.drawImage(cv, 0, 0);
     sx.globalCompositeOperation = 'source-in';
     sx.fillStyle = rgba(mix(kit.glow, [255, 255, 255], 0.3), 1);
-    sx.fillRect(0, 0, FRAME_W, FRAME_H);
-    for (const [dx, al] of [[-9, 0.18], [-5, 0.35]] as const) {
+    sx.fillRect(0, 0, sil.width, sil.height);
+    for (const [dx, al] of [[-11, 0.12], [-8, 0.2], [-5, 0.34]] as const) {
       x.globalAlpha = al * pose.after;
-      x.drawImage(sil, dx, 0);
+      x.drawImage(sil, dx, 0, FRAME_W, FRAME_H);
     }
     x.globalAlpha = 1;
-    x.drawImage(cv, 0, 0);
-    cv = out;
+    x.drawImage(cv, 0, 0, FRAME_W, FRAME_H);
+    cv = c;
   }
   if (pose.alpha !== undefined && pose.alpha < 1) {
-    const out = makeCanvas(FRAME_W, FRAME_H);
-    const x = ctx2d(out);
+    const { c, x } = fresh();
     x.globalAlpha = pose.alpha;
-    x.drawImage(cv, 0, 0);
-    cv = out;
+    x.drawImage(cv, 0, 0, FRAME_W, FRAME_H);
+    cv = c;
   }
-  return cv;
+  return tagRes(cv, K);
 }
 
-export function buildCharacterSheet(look: LookInput): CharacterSheet {
+export const SHEET_COLS = 10;
+
+/** Frame layout of a character sheet (no painting). */
+export function planCharacterSheet(look: LookInput) {
   const seedStr = lookSeed(look);
   const seed = hashStr(seedStr);
   const kit = makeKit(look.appearance, look.palette, look.elements, seedStr);
   const specs = buildAnims(look.appearance, seed % 3);
-  const total = ANIM_ORDER.reduce((n, k) => n + specs[k].frames.length, 0);
-  const cols = 10;
-  const rows = Math.ceil(total / cols);
-  const canvas = makeCanvas(cols * FRAME_W, rows * FRAME_H);
-  const ctx = ctx2d(canvas);
   const anims = {} as CharacterSheet['anims'];
+  const poses: { idx: number; anim: AnimName; pose: Pose }[] = [];
   let idx = 0;
   for (const name of ANIM_ORDER) {
     const s = specs[name];
     anims[name] = { start: idx, count: s.frames.length, fps: s.fps, loop: s.loop };
-    for (const p of s.frames) {
-      const f = renderPose(kit, look, p, seed);
-      ctx.drawImage(f, (idx % cols) * FRAME_W, Math.floor(idx / cols) * FRAME_H);
-      idx++;
-    }
+    for (const p of s.frames) poses.push({ idx: idx++, anim: name, pose: p });
   }
-  return { canvas, frameW: FRAME_W, frameH: FRAME_H, anims, kit };
+  return { seed, kit, anims, poses, total: idx };
+}
+
+export function buildCharacterSheet(look: LookInput, res = artRes()): CharacterSheet {
+  const P = planCharacterSheet(look);
+  const cols = SHEET_COLS;
+  const rows = Math.ceil(P.total / cols);
+  const canvas = tagRes(makeCanvas(cols * FRAME_W * res, rows * FRAME_H * res), res);
+  const ctx = ctx2d(canvas);
+  for (const { idx, pose } of P.poses) {
+    const f = renderPose(P.kit, look, pose, P.seed, res);
+    ctx.drawImage(f, (idx % cols) * FRAME_W * res, Math.floor(idx / cols) * FRAME_H * res);
+  }
+  return { canvas, frameW: FRAME_W, frameH: FRAME_H, anims: P.anims, kit: P.kit };
 }
 
 export function frameRect(i: number, cols = 10): [number, number, number, number] {

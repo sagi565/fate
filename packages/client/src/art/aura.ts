@@ -7,6 +7,7 @@
 // ---------------------------------------------------------------------------
 import type { Appearance } from '@fate/shared';
 import { makeCanvas, ctx2d } from './core/raster';
+import { artRes, tagRes } from './core/res';
 import { hexToRgb, mix, rgba, RGB, ELEMENT_HEX } from './core/color';
 import { rng } from './core/rng';
 
@@ -24,13 +25,15 @@ export function renderAuraSheet(style: Appearance['auraStyle'], glowHex: string,
   const el = hexToRgb(ELEMENT_HEX[element] ?? glowHex);
   const col: RGB = mix(glow, el, 0.35);
   const st = style === 'none' ? defaultStyle(element) : style;
-  const sheet = makeCanvas(AURA_W * AURA_FRAMES, AURA_H);
+  const K = artRes();
+  const sheet = tagRes(makeCanvas(AURA_W * AURA_FRAMES * K, AURA_H * K), K);
   const sx = ctx2d(sheet);
   const cx = AURA_W / 2, feet = AURA_H - 3, mid = feet - 20;
   for (let f = 0; f < AURA_FRAMES; f++) {
     const ph = (f / AURA_FRAMES) * Math.PI * 2;
-    const c = makeCanvas(AURA_W, AURA_H);
+    const c = makeCanvas(AURA_W * K, AURA_H * K);
     const x = ctx2d(c);
+    x.scale(K, K);
     // body glow (soft, breathing)
     const br = 1 + Math.sin(ph) * 0.08;
     x.save(); x.translate(cx, mid); x.scale(0.72 * br, 1.08 * br);
@@ -48,13 +51,20 @@ export function renderAuraSheet(style: Appearance['auraStyle'], glowHex: string,
         const len = 26 + Math.sin(ph * 2 + i) * 4;
         const lg = x.createLinearGradient(cx, mid, cx + Math.cos(a) * len, mid + Math.sin(a) * len);
         lg.addColorStop(0, rgba(col, 0.3 * k)); lg.addColorStop(1, rgba(col, 0));
-        x.strokeStyle = lg; x.lineWidth = 2; x.beginPath(); x.moveTo(cx, mid); x.lineTo(cx + Math.cos(a) * len, mid + Math.sin(a) * len); x.stroke();
+        x.strokeStyle = lg; x.lineWidth = 1.4; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx, mid); x.lineTo(cx + Math.cos(a) * len, mid + Math.sin(a) * len); x.stroke();
       }
     }
-    // style particles (pixel-snapped)
+    // style particles: soft glowing motes
     const R = rng(1234);
     const n = Math.round((rank === 'S' ? 16 : rank === 'A' ? 10 : 4) * (0.7 + k * 0.4));
-    const px = (X: number, Y: number, c2: RGB, a: number, s = 1) => { x.fillStyle = rgba(c2, a); x.fillRect(Math.round(X), Math.round(Y), s, s); };
+    const px = (X: number, Y: number, c2: RGB, a: number, s = 1) => {
+      if (a <= 0.01) return;
+      const rr = 0.55 * s + 0.15;
+      const gl = x.createRadialGradient(X + 0.5, Y + 0.5, 0, X + 0.5, Y + 0.5, rr * 3.2);
+      gl.addColorStop(0, rgba(c2, a * 0.45)); gl.addColorStop(1, rgba(c2, 0));
+      x.fillStyle = gl; x.fillRect(X + 0.5 - rr * 3.2, Y + 0.5 - rr * 3.2, rr * 6.4, rr * 6.4);
+      x.fillStyle = rgba(c2, a); x.beginPath(); x.arc(X + 0.5, Y + 0.5, rr, 0, Math.PI * 2); x.fill();
+    };
     const light = mix(col, [255, 255, 255], 0.6);
     for (let i = 0; i < n; i++) {
       const off = R(), sp = 0.6 + R() * 0.8, ang = R() * Math.PI * 2, rad = 10 + R() * 9;
@@ -69,7 +79,7 @@ export function renderAuraSheet(style: Appearance['auraStyle'], glowHex: string,
         case 'sparks': case 'electric': {
           if (st === 'electric' && i % 3 === 0 && (f + i) % 4 === 0) {
             let X = cx + Math.cos(ang) * rad, Y = mid + Math.sin(ang) * rad * 1.3;
-            for (let s = 0; s < 5; s++) { const nx = X + (R() - 0.5) * 6, ny = Y + (R() - 0.5) * 6; x.strokeStyle = rgba(light, 0.9 * k); x.lineWidth = 1; x.beginPath(); x.moveTo(Math.round(X) + 0.5, Math.round(Y) + 0.5); x.lineTo(Math.round(nx) + 0.5, Math.round(ny) + 0.5); x.stroke(); X = nx; Y = ny; }
+            for (let s = 0; s < 5; s++) { const nx = X + (R() - 0.5) * 6, ny = Y + (R() - 0.5) * 6; x.strokeStyle = rgba(light, 0.9 * k); x.lineWidth = 0.6; x.lineCap = 'round'; x.beginPath(); x.moveTo(X + 0.5, Y + 0.5); x.lineTo(nx + 0.5, ny + 0.5); x.stroke(); X = nx; Y = ny; }
           } else {
             const X = cx + Math.cos(ang) * rad * (0.6 + t * 0.6), Y = mid + Math.sin(ang) * rad * 1.2 - t * 14;
             px(X, Y, light, (1 - t) * k);
@@ -106,7 +116,7 @@ export function renderAuraSheet(style: Appearance['auraStyle'], glowHex: string,
         }
       }
     }
-    sx.drawImage(c, f * AURA_W, 0);
+    sx.drawImage(c, f * AURA_W * K, 0);
   }
   return sheet;
 }

@@ -9,12 +9,13 @@ import type { Rank } from '@fate/shared';
 import { RANK_COLORS } from '@fate/shared';
 import type { ArtApi } from '../../contracts';
 import { display, snap } from '../display';
+import { FONT_LABEL as LABEL, FONT_UI as UI } from '../fonts';
 
-export const FONT_UI = '"Pixelify Sans", monospace';
-export const FONT_LABEL = 'Silkscreen, monospace';
+export const FONT_UI = UI;
+export const FONT_LABEL = LABEL;
 
 const DEPTH_PLATE = 700;
-const PLATE_H = 12;
+const PLATE_H = 11;
 
 /** Data-URL textures (rank badges) are async in Phaser; cache + notify. */
 const pendingTex = new Map<string, Array<() => void>>();
@@ -67,7 +68,9 @@ export class Nameplate {
   constructor(private scene: Phaser.Scene, private art: ArtApi) {
     this.plate = scene.add.graphics().setDepth(DEPTH_PLATE);
     this.name = scene.add.text(0, 0, '', {
-      fontFamily: FONT_UI, fontSize: '10px', color: '#ffffff',
+      fontFamily: FONT_UI, fontStyle: '800', fontSize: '8px', color: '#ffffff',
+      padding: { top: 1, bottom: 1 },
+      shadow: { offsetX: 0, offsetY: 0.6, color: 'rgba(0,0,0,0.75)', blur: 1.2, fill: true },
     }).setOrigin(0, 0).setDepth(DEPTH_PLATE + 1).setResolution(display().zoom);
   }
 
@@ -100,7 +103,10 @@ export class Nameplate {
     const subText = [info.title, info.clan ? `‹${info.clan}›` : ''].filter(Boolean).join(' · ') + (info.staff ? ' ✦ STAFF' : '');
     if (subText) {
       if (!this.sub) {
-        this.sub = this.scene.add.text(0, 0, '', { fontFamily: FONT_LABEL, fontSize: '8px', color: '#cfc6e0' })
+        this.sub = this.scene.add.text(0, 0, '', {
+          fontFamily: FONT_LABEL, fontStyle: '500', fontSize: '6.5px', color: '#cfc6e0',
+          stroke: '#120c1c', strokeThickness: 1.6,
+        })
           .setOrigin(0.5, 0).setDepth(DEPTH_PLATE + 1).setResolution(display().zoom).setAlpha(0.85);
       }
       this.sub.setText(subText).setColor(info.staff ? '#7fe0ff' : '#cfc6e0');
@@ -112,8 +118,8 @@ export class Nameplate {
 
   private layout(): void {
     if (!this.info) return;
-    const badgeW = this.badge ? Math.round(this.badge.displayWidth) + 2 : 0;
-    this.width = Math.ceil(this.name.width) + badgeW + 6;
+    const badgeW = this.badge ? this.badge.displayWidth + 2 : 0;
+    this.width = Math.ceil(this.name.width + badgeW + 9);
     this.redraw();
   }
 
@@ -126,17 +132,22 @@ export class Nameplate {
     const x = -Math.round(w / 2);
     const rank = info.rank;
     const frame = info.kind === 'npc' ? '#e8d48a' : rank ? RANK_COLORS[rank] : '#ffffff';
-    g.fillStyle(0x0c0a14, info.kind === 'mob' ? 0.45 : 0.62);
-    g.fillRect(x, 0, w, PLATE_H);
-    if (info.kind === 'self') { g.fillStyle(0xffffff, 0.08); g.fillRect(x, 0, w, 1); }
+    const r = PLATE_H / 2;
+    g.fillStyle(0x0c0a14, info.kind === 'mob' ? 0.5 : 0.66);
+    g.fillRoundedRect(x, 0, w, PLATE_H, r);
+    // soft top sheen: reads as a glassy capsule rather than a flat box
+    g.fillStyle(0xffffff, info.kind === 'self' ? 0.14 : 0.07);
+    g.fillRoundedRect(x + 1.5, 0.8, w - 3, PLATE_H * 0.42, { tl: r - 1, tr: r - 1, bl: 1.5, br: 1.5 });
     // Rank framing: B thin frame, A ornate, S animated gold (spec: Visual Flair).
     if (rank === 'B' || rank === 'A' || rank === 'S' || info.kind === 'npc') {
-      g.lineStyle(1, hex(frame), rank === 'B' || info.kind === 'npc' ? 0.55 : 0.85);
-      g.strokeRect(x - 0.5, -0.5, w + 1, PLATE_H + 1);
+      g.lineStyle(rank === 'S' ? 1.1 : 0.8, hex(frame), rank === 'B' || info.kind === 'npc' ? 0.6 : 0.9);
+      g.strokeRoundedRect(x - 0.4, -0.4, w + 0.8, PLATE_H + 0.8, r + 0.4);
       if (rank === 'A' || rank === 'S') {
         g.fillStyle(hex(frame), 1);
-        g.fillRect(x - 2, PLATE_H / 2 - 1, 2, 2);
-        g.fillRect(x + w, PLATE_H / 2 - 1, 2, 2);
+        const gem = (cx: number) => g.fillPoints([
+          { x: cx, y: PLATE_H / 2 - 2 }, { x: cx + 1.6, y: PLATE_H / 2 }, { x: cx, y: PLATE_H / 2 + 2 }, { x: cx - 1.6, y: PLATE_H / 2 },
+        ], true);
+        gem(x - 1.6); gem(x + w + 1.6);
       }
     }
   }
@@ -159,9 +170,9 @@ export class Nameplate {
     const y = Math.round(feetY) + 3;
     const left = x - Math.round(this.width / 2);
     this.plate.setPosition(x, y);
-    let cx = left + 3;
-    if (this.badge) { this.badge.setPosition(cx, y + 1.5); cx += Math.round(this.badge.displayWidth) + 2; }
-    this.name.setPosition(cx, y);
+    let cx = left + 4.5;
+    if (this.badge) { this.badge.setPosition(cx - 1, y + 1.5); cx += this.badge.displayWidth + 1; }
+    this.name.setPosition(cx, y + PLATE_H / 2 - this.name.height / 2);
     this.sub?.setPosition(x, y + PLATE_H + 1);
 
     if (this.info.rank === 'S') {
@@ -229,12 +240,15 @@ export class HpBar {
     const g = this.g;
     g.clear();
     g.setPosition(snap(x) - Math.round(w / 2), Math.round(topY));
-    g.fillStyle(0x0c0a14, 0.85).fillRect(-1, -1, w + 2, 5);
-    g.fillStyle(0x2a2236, 1).fillRect(0, 0, w, 3);
-    g.fillStyle(0xfff4e0, 0.9).fillRect(0, 0, Math.round(w * this.trail), 3);
+    g.fillStyle(0x0c0a14, 0.85).fillRoundedRect(-1, -1, w + 2, 5, 2.5);
+    g.fillStyle(0x2a2236, 1).fillRoundedRect(0, 0, w, 3, 1.5);
+    const tw = w * this.trail, sw = Math.max(this.shown > 0 ? 1 : 0, w * this.shown);
+    if (tw > 0.5) g.fillStyle(0xfff4e0, 0.9).fillRoundedRect(0, 0, tw, 3, Math.min(1.5, tw / 2));
     const fill = this.ratio < 0.3 ? 0xff5a3a : this.color;
-    g.fillStyle(fill, 1).fillRect(0, 0, Math.max(this.shown > 0 ? 1 : 0, Math.round(w * this.shown)), 3);
-    g.fillStyle(0xffffff, 0.35).fillRect(0, 0, Math.round(w * this.shown), 1);
+    if (sw > 0.5) {
+      g.fillStyle(fill, 1).fillRoundedRect(0, 0, sw, 3, Math.min(1.5, sw / 2));
+      g.fillStyle(0xffffff, 0.35).fillRoundedRect(0.5, 0.3, Math.max(0, sw - 1), 1, Math.min(0.5, sw / 2));
+    }
   }
 
   destroy(): void { this.g.destroy(); }

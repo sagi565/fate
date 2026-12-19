@@ -8,8 +8,8 @@ import Phaser from 'phaser';
 import { VIEW_H, VIEW_W } from '@fate/shared';
 import { pinToScreen } from './camera';
 
-interface Mote { o: Phaser.GameObjects.Rectangle; x: number; y: number; vy: number; phase: number; amp: number }
-interface Star { o: Phaser.GameObjects.Rectangle; base: number; speed: number; phase: number }
+interface Mote { o: Phaser.GameObjects.Arc; x: number; y: number; vy: number; phase: number; amp: number }
+interface Star { o: Phaser.GameObjects.Arc; base: number; speed: number; phase: number }
 
 function rng(seed: number): () => number {
   let s = seed >>> 0;
@@ -32,18 +32,17 @@ export class Backdrop {
 
     const sky = scene.add.graphics();
     const bands = [0x0b0a1e, 0x131232, 0x1d1a44, 0x2b2152, 0x45285a, 0x6a3358, 0x9a4a52, 0xd0745a];
-    const bandH = Math.ceil(VIEW_H / bands.length);
-    // Banded (dithered-looking) gradient: reads as pixel art rather than a smooth airbrush.
-    bands.forEach((c, i) => {
-      sky.fillStyle(c, 1).fillRect(0, i * bandH, VIEW_W, bandH + 1);
-      const next = bands[i + 1];
-      if (next !== undefined) for (let x = (i % 2) * 2; x < VIEW_W; x += 4) sky.fillStyle(next, 1).fillRect(x, (i + 1) * bandH - 1, 2, 1);
-    });
+    // Smooth gradient: one quad per neighbouring pair of bands.
+    const bandH = VIEW_H / (bands.length - 1);
+    for (let i = 0; i < bands.length - 1; i++) {
+      sky.fillGradientStyle(bands[i], bands[i], bands[i + 1], bands[i + 1], 1);
+      sky.fillRect(0, i * bandH, VIEW_W, bandH + 0.5);
+    }
     this.root.add(sky);
 
     for (let i = 0; i < 70; i++) {
       const size = r() < 0.12 ? 2 : 1;
-      const o = scene.add.rectangle(Math.floor(r() * VIEW_W), Math.floor(r() * VIEW_H * 0.55), size, size, 0xfff6e0).setOrigin(0, 0);
+      const o = scene.add.circle(r() * VIEW_W, r() * VIEW_H * 0.55, size * 0.45, 0xfff6e0);
       const base = 0.25 + r() * 0.6;
       this.stars.push({ o, base, speed: 0.5 + r() * 2, phase: r() * 10 });
       this.root.add(o);
@@ -54,7 +53,7 @@ export class Backdrop {
     moon.fillStyle(0xffe8c0, 0.06).fillCircle(486, 78, 34);
     moon.fillStyle(0xffe8c0, 0.1).fillCircle(486, 78, 22);
     moon.fillStyle(0xfff2d8, 1).fillCircle(486, 78, 12);
-    moon.fillStyle(0xe8d4b0, 1).fillCircle(482, 75, 3).fillCircle(490, 82, 2);
+    moon.fillStyle(0xe8d4b0, 0.8).fillCircle(482, 75, 3).fillCircle(490, 82, 2).fillCircle(487, 71, 1.2);
     this.root.add(moon);
 
     const ridge = (color: number, base: number, rough: number, step: number, speed: number, seed: number) => {
@@ -65,11 +64,15 @@ export class Backdrop {
       for (let x = 0; x < VIEW_W; x += step) {
         let h = base;
         for (const w of waves) h -= w.amp * Math.sin((x / VIEW_W) * Math.PI * 2 * w.k + w.phase);
-        heights.push(Math.round(h));
+        heights.push(h);
       }
+      heights.push(heights[0]);
       const g = scene.add.graphics();
       g.fillStyle(color, 1);
-      for (const off of [0, VIEW_W]) heights.forEach((y, i) => g.fillRect(off + i * step, y, step, VIEW_H - y));
+      for (const off of [0, VIEW_W]) {
+        const pts = [{ x: off, y: VIEW_H }, ...heights.map((y, i) => ({ x: off + i * step, y })), { x: off + (heights.length - 1) * step, y: VIEW_H }];
+        g.fillPoints(pts, true);
+      }
       this.layers.push({ g, speed, width: VIEW_W * 2 });
       this.root.add(g);
     };
@@ -79,7 +82,7 @@ export class Backdrop {
     ridge(0x0b0818, 326, 8, 2, 30, 29);
 
     for (let i = 0; i < 26; i++) {
-      const o = scene.add.rectangle(0, 0, 1, 1, i % 3 ? 0xffd84a : 0xfff2b0).setOrigin(0, 0);
+      const o = scene.add.circle(0, 0, 0.6, i % 3 ? 0xffd84a : 0xfff2b0);
       this.motes.push({ o, x: r() * VIEW_W, y: VIEW_H * (0.4 + r() * 0.7), vy: 6 + r() * 14, phase: r() * 10, amp: 4 + r() * 10 });
       this.root.add(o);
     }
@@ -100,14 +103,14 @@ export class Backdrop {
     for (const l of this.layers) {
       // Draw-once ridge scrolled with wrap: the graphic is 2 views wide.
       const x = -((t * l.speed) % (l.width / 2));
-      l.g.setX(Math.round(x));
+      l.g.setX(x);
     }
     for (const s of this.stars) s.o.setAlpha(s.base * (0.55 + 0.45 * Math.sin(t * s.speed + s.phase)));
     for (const m of this.motes) {
       m.y -= m.vy * (dtMs / 1000);
       if (m.y < VIEW_H * 0.25) { m.y = VIEW_H + 4; m.x = Math.random() * VIEW_W; }
       const x = m.x + Math.sin(t * 0.8 + m.phase) * m.amp;
-      m.o.setPosition(Math.round(x), Math.round(m.y));
+      m.o.setPosition(x, m.y);
       const fade = Math.min(1, (m.y - VIEW_H * 0.25) / 60);
       m.o.setAlpha(fade * (0.5 + 0.5 * Math.sin(t * 3 + m.phase)));
     }

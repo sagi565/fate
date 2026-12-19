@@ -1,6 +1,8 @@
 // Lightweight ambient particles that live inside the camera view.
 import type Phaser from 'phaser';
 import { makeCanvas, ctx2d } from '../core/raster';
+import { artRes, tagRes } from '../core/res';
+import { addCanvasTexture } from '../phaser';
 import { rng, Rng } from '../core/rng';
 
 interface Spec { tex: string; n: number; vx: [number, number]; vy: [number, number]; sway: number; add: boolean; blink: boolean; spin: boolean; alpha: [number, number] }
@@ -20,22 +22,49 @@ const SPECS: Record<string, Spec> = {
 };
 
 export function ambientTextures(scene: Phaser.Scene) {
+  const K = Math.max(3, artRes());
   const mk = (key: string, w: number, h: number, draw: (x: CanvasRenderingContext2D) => void) => {
     const k = `fate_amb_${key}`;
     if (scene.textures.exists(k)) return;
-    const c = makeCanvas(w, h); draw(ctx2d(c)); scene.textures.addCanvas(k, c);
+    const c = tagRes(makeCanvas(w * K, h * K), K);
+    const x = ctx2d(c); x.scale(K, K);
+    draw(x);
+    addCanvasTexture(scene, k, c);
   };
-  const px = (x: CanvasRenderingContext2D, c: string, pts: [number, number][]) => { x.fillStyle = c; for (const [a, b] of pts) x.fillRect(a, b, 1, 1); };
-  mk('dot_y', 2, 2, (x) => { x.fillStyle = '#fff4a0'; x.fillRect(0, 0, 2, 2); });
-  mk('dot_w', 1, 1, (x) => { x.fillStyle = '#e8e0d0'; x.fillRect(0, 0, 1, 1); });
-  mk('streak', 5, 1, (x) => { x.fillStyle = '#f0d8a0'; x.fillRect(0, 0, 5, 1); });
-  mk('flake', 3, 3, (x) => { px(x, '#ffffff', [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]]); });
-  mk('leaf', 4, 3, (x) => { px(x, '#7ac050', [[1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [3, 1]]); px(x, '#4a8a3a', [[1, 2], [2, 2]]); });
-  mk('petal', 3, 2, (x) => { px(x, '#ffb0c8', [[0, 0], [1, 0], [1, 1], [2, 1]]); px(x, '#ff88a8', [[0, 1]]); });
-  mk('feather', 5, 2, (x) => { px(x, '#ffffff', [[0, 0], [1, 0], [2, 0], [3, 1], [4, 1]]); px(x, '#c8d8f0', [[1, 1], [2, 1]]); });
+  const dot = (key: string, color: string, r: number, glowA = 0.5) => mk(key, r * 4, r * 4, (x) => {
+    const c = r * 2;
+    const g = x.createRadialGradient(c, c, 0, c, c, r * 2);
+    g.addColorStop(0, color); g.addColorStop(0.3, color); g.addColorStop(0.32, `rgba(255,255,255,${glowA * 0.5})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, r * 4, r * 4);
+  });
+  dot('dot_y', '#fff4a0', 0.9);
+  dot('dot_w', '#e8e0d0', 0.6, 0.2);
+  mk('streak', 7, 2, (x) => {
+    const g = x.createLinearGradient(0, 0, 7, 0);
+    g.addColorStop(0, 'rgba(240,216,160,0)'); g.addColorStop(0.7, 'rgba(240,216,160,0.9)'); g.addColorStop(1, 'rgba(255,240,200,1)');
+    x.strokeStyle = g; x.lineWidth = 0.8; x.lineCap = 'round'; x.beginPath(); x.moveTo(0.5, 1); x.lineTo(6.5, 1); x.stroke();
+  });
+  mk('flake', 5, 5, (x) => {
+    const g = x.createRadialGradient(2.5, 2.5, 0, 2.5, 2.5, 2.5);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.85)'); g.addColorStop(1, 'rgba(220,235,255,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(2.5, 2.5, 2.5, 0, Math.PI * 2); x.fill();
+  });
+  const leafShape = (x: CanvasRenderingContext2D, w: number, h: number, c1: string, c2: string) => {
+    const g = x.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, c1); g.addColorStop(1, c2);
+    x.fillStyle = g;
+    x.beginPath(); x.moveTo(0.3, h / 2); x.quadraticCurveTo(w * 0.45, -h * 0.15, w - 0.3, h / 2); x.quadraticCurveTo(w * 0.55, h * 1.15, 0.3, h / 2); x.fill();
+    x.strokeStyle = 'rgba(0,0,0,0.18)'; x.lineWidth = 0.25; x.beginPath(); x.moveTo(0.8, h / 2); x.lineTo(w - 0.8, h / 2); x.stroke();
+  };
+  mk('leaf', 5, 3, (x) => leafShape(x, 5, 3, '#8ad060', '#4a8a3a'));
+  mk('petal', 4, 3, (x) => leafShape(x, 4, 3, '#ffd0e0', '#ff88a8'));
+  mk('feather', 7, 3, (x) => {
+    leafShape(x, 7, 2.6, '#ffffff', '#c8d8f0');
+    x.strokeStyle = 'rgba(160,180,210,0.8)'; x.lineWidth = 0.25; x.beginPath(); x.moveTo(0, 1.6); x.lineTo(6.5, 1.2); x.stroke();
+  });
   const glow = (key: string, color: string, r: number) => mk(key, r * 2, r * 2, (x) => {
     const g = x.createRadialGradient(r, r, 0, r, r, r);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, color); g.addColorStop(1, 'rgba(0,0,0,0)');
     x.fillStyle = g; x.fillRect(0, 0, r * 2, r * 2);
   });
   glow('ember', '#ff8a30', 3);
@@ -71,7 +100,7 @@ export class AmbientSystem {
       const m = 12;
       if (p.x < vx - m) p.x += vw + m * 2; else if (p.x > vx + vw + m) p.x -= vw + m * 2;
       if (p.y < vy - m) p.y += vh + m * 2; else if (p.y > vy + vh + m) p.y -= vh + m * 2;
-      p.img.setPosition(Math.round(p.x), Math.round(p.y));
+      p.img.setPosition(p.x, p.y);
       let a = p.a;
       if (this.spec.blink) a *= 0.55 + 0.45 * Math.sin(time * 0.003 + p.ph * 2);
       p.img.setAlpha(a);

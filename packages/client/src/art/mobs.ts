@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 import type { MobDef, Palette } from '@fate/shared';
 import { Raster, makeCanvas, ctx2d } from './core/raster';
+import { artRes, tagRes } from './core/res';
 import { hexToRgb, mix, ramp, RGB, ELEMENT_HEX, adjust, rgbToHsl, hslToRgb } from './core/color';
 
 /** Rotate a color's hue toward another color's hue (short arc), borrowing some of its saturation. */
@@ -50,7 +51,7 @@ interface MobKit {
 }
 
 export interface MobSheet {
-  canvas: HTMLCanvasElement; frameW: number; frameH: number;
+  canvas: HTMLCanvasElement; frameW: number; frameH: number; cols: number;
   anims: Record<MobAnim, { start: number; count: number; fps: number; loop: boolean }>;
 }
 
@@ -118,27 +119,39 @@ function poseFor(anim: MobAnim, i: number): MP {
   return P;
 }
 
-export function buildMobSheet(mob: MobDef): MobSheet {
+/** Layout + per-frame painter of a mob sheet (painting can be spread over frames). */
+export function planMobSheet(mob: MobDef) {
   const [fw, fh] = mobFrameSize(mob);
   const total = MOB_ANIMS.reduce((a, k) => a + COUNTS[k], 0);
-  const cols = 6;
-  const canvas = makeCanvas(cols * fw, Math.ceil(total / cols) * fh);
-  const ctx = ctx2d(canvas);
+  // big bosses: keep the sheet under ~4k texels and ~40 MB
+  let K = artRes();
+  while (K > 2 && fw * fh * total * K * K * 4 > 40e6) K--;
+  const cols = Math.max(1, Math.min(6, Math.floor(4096 / (fw * K))));
+  const rows = Math.ceil(total / cols);
   const anims = {} as MobSheet['anims'];
+  const poses: MP[] = [];
   let idx = 0;
   for (const a of MOB_ANIMS) {
     anims[a] = { start: idx, count: COUNTS[a], fps: FPS[a], loop: a === 'idle' || a === 'walk' };
-    for (let i = 0; i < COUNTS[a]; i++) {
-      const f = renderMobFrame(mob, fw, fh, poseFor(a, i));
-      ctx.drawImage(f, (idx % cols) * fw, Math.floor(idx / cols) * fh);
-      idx++;
-    }
+    for (let i = 0; i < COUNTS[a]; i++) { poses.push(poseFor(a, i)); idx++; }
   }
-  return { canvas, frameW: fw, frameH: fh, anims };
+  return {
+    fw, fh, K, cols, rows, total, anims,
+    paint: (i: number) => renderMobFrame(mob, fw, fh, poses[i], K),
+  };
 }
 
-function renderMobFrame(mob: MobDef, fw: number, fh: number, P: MP): HTMLCanvasElement {
-  const r = new Raster(fw, fh);
+export function buildMobSheet(mob: MobDef): MobSheet {
+  const P = planMobSheet(mob);
+  const { fw, fh, K, cols } = P;
+  const canvas = tagRes(makeCanvas(cols * fw * K, P.rows * fh * K), K);
+  const ctx = ctx2d(canvas);
+  for (let i = 0; i < P.total; i++) ctx.drawImage(P.paint(i), (i % cols) * fw * K, Math.floor(i / cols) * fh * K);
+  return { canvas, frameW: fw, frameH: fh, cols: P.cols, anims: P.anims };
+}
+
+function renderMobFrame(mob: MobDef, fw: number, fh: number, P: MP, res = artRes()): HTMLCanvasElement {
+  const r = new Raster(fw, fh, res);
   const m = makeMats(r, mob);
   const s = Math.max(0.6, Math.min(4, mob.look.size || 1)) * (mob.boss ? 1.15 : 1);
   const seed = hashStr(mob.id + mob.look.shape);
@@ -150,16 +163,16 @@ function renderMobFrame(mob: MobDef, fw: number, fh: number, P: MP): HTMLCanvasE
   const glowEl = hexToRgb(ELEMENT_HEX[mob.element] ?? '#ffffff');
   let cv = r.resolve({ rim: mix(glowEl, [255, 255, 255], 0.6), rimStrength: 0.3 });
   if (P.hit || P.dead) {
-    const out = makeCanvas(fw, fh);
+    const out = makeCanvas(cv.width, cv.height);
     const x = ctx2d(out);
     x.globalAlpha = P.dead ? Math.max(0, 1 - Math.pow(P.dead, 1.6)) : 1;
     x.drawImage(cv, 0, 0);
     if (P.anim === 'hit' && P.frame === 0) {
       // white flash frame
       x.globalAlpha = 0.65; x.globalCompositeOperation = 'source-atop';
-      x.fillStyle = '#ffffff'; x.fillRect(0, 0, fw, fh);
+      x.fillStyle = '#ffffff'; x.fillRect(0, 0, out.width, out.height);
     }
-    cv = out;
+    cv = tagRes(out, r.K);
   }
   return cv;
 }

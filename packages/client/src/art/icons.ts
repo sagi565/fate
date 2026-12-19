@@ -5,6 +5,10 @@
 // ---------------------------------------------------------------------------
 import type { ItemDef } from '@fate/shared';
 import { Raster, makeCanvas, ctx2d } from './core/raster';
+import { tagRes } from './core/res';
+
+/** Icons are shown in the DOM UI at up to ~64 device px: paint them at 4×. */
+const ICON_RES = 4;
 import { hexToRgb, mix, ramp, RGB, rgba } from './core/color';
 import { hashStr, rng } from './core/rng';
 
@@ -31,8 +35,8 @@ function weaponOf(item: ItemDef): W {
 }
 
 export function renderIcon(item: ItemDef): HTMLCanvasElement {
-  const S = 32;
-  const r = new Raster(S, S);
+  const S = 32, Q = ICON_RES;
+  const r = new Raster(S, S, Q);
   const rar = hexToRgb(RARITY[item.rarity] ?? RARITY.common);
   const tier = tierOf(item);
   const seed = hashStr(item.id + item.name);
@@ -107,23 +111,35 @@ export function renderIcon(item: ItemDef): HTMLCanvasElement {
     }
   }
   const art = r.resolve({ rim: mix(rar, [255, 255, 255], 0.5), rimStrength: 0.35 });
-  // frame + background
-  const out = makeCanvas(S, S);
+  // rounded gem-cut frame + soft rarity backdrop
+  const out = tagRes(makeCanvas(S * Q, S * Q), Q);
   const x = ctx2d(out);
-  const g = x.createRadialGradient(16, 14, 2, 16, 16, 22);
-  g.addColorStop(0, rgba(mix(rar, [30, 24, 40], 0.45), 1)); g.addColorStop(1, rgba(mix(rar, [16, 12, 22], 0.82), 1));
-  x.fillStyle = g; x.fillRect(1, 1, S - 2, S - 2);
-  x.fillStyle = rgba(mix(rar, [10, 8, 14], 0.4), 1);
-  x.fillRect(1, 0, S - 2, 1); x.fillRect(1, S - 1, S - 2, 1); x.fillRect(0, 1, 1, S - 2); x.fillRect(S - 1, 1, 1, S - 2);
-  x.fillStyle = rgba(mix(rar, [255, 255, 255], 0.25), 0.9);
-  x.fillRect(2, 1, S - 4, 1); x.fillRect(1, 2, 1, S - 4);
+  x.scale(Q, Q);
+  const rr = (p: number, rad: number) => { x.beginPath(); x.roundRect(p, p, S - p * 2, S - p * 2, rad); };
+  rr(0.5, 5);
+  const g = x.createRadialGradient(13, 11, 1, 16, 16, 24);
+  g.addColorStop(0, rgba(mix(rar, [40, 32, 54], 0.4), 1)); g.addColorStop(0.65, rgba(mix(rar, [18, 14, 26], 0.78), 1)); g.addColorStop(1, rgba(mix(rar, [10, 8, 16], 0.86), 1));
+  x.fillStyle = g; x.fill();
+  x.lineWidth = 1; x.strokeStyle = rgba(mix(rar, [10, 8, 14], 0.35), 1); x.stroke();
+  rr(1.4, 4.2);
+  const sheen = x.createLinearGradient(0, 0, 0, S);
+  sheen.addColorStop(0, rgba(mix(rar, [255, 255, 255], 0.45), 0.85)); sheen.addColorStop(0.5, rgba(rar, 0.25)); sheen.addColorStop(1, rgba(mix(rar, [255, 255, 255], 0.2), 0.5));
+  x.lineWidth = 0.7; x.strokeStyle = sheen; x.stroke();
   if (item.rarity === 'legendary' || item.rarity === 'epic') {
-    const gg = x.createRadialGradient(16, 16, 0, 16, 16, 14);
-    gg.addColorStop(0, rgba(rar, 0.45)); gg.addColorStop(1, rgba(rar, 0));
+    const gg = x.createRadialGradient(16, 16, 0, 16, 16, 15);
+    gg.addColorStop(0, rgba(rar, 0.5)); gg.addColorStop(1, rgba(rar, 0));
     x.fillStyle = gg; x.fillRect(0, 0, S, S);
   }
-  x.drawImage(art, 0, 0);
-  if (item.rarity === 'legendary') { x.fillStyle = '#fff6d0'; for (const [a, b] of [[26, 5], [25, 6], [27, 6], [26, 7]]) x.fillRect(a, b, 1, 1); }
+  // soft contact shadow under the item
+  const sh = x.createRadialGradient(16, 26, 0, 16, 26, 10);
+  sh.addColorStop(0, 'rgba(0,0,0,0.35)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = sh; x.fillRect(4, 20, 24, 12);
+  x.drawImage(art, 0, 0, S, S);
+  if (item.rarity === 'legendary') {
+    // four-point glint
+    x.fillStyle = '#fff6d0';
+    x.beginPath(); x.moveTo(26, 2.6); x.quadraticCurveTo(26.4, 5.6, 29.4, 6); x.quadraticCurveTo(26.4, 6.4, 26, 9.4); x.quadraticCurveTo(25.6, 6.4, 22.6, 6); x.quadraticCurveTo(25.6, 5.6, 26, 2.6); x.fill();
+  }
   return out;
 }
 

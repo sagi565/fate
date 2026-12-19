@@ -7,25 +7,25 @@ import { RANK_CLASS_NAME, RANK_COLORS } from '@fate/shared';
 import type { ArtApi, AudioApi, ClientState, Store, UiApi } from '../../contracts';
 
 const CSS = `
-.fb-ui { position: fixed; inset: 0; font-family: 'Pixelify Sans', monospace; color: #efe6c8; pointer-events: none; }
+.fb-ui { position: fixed; inset: 0; font-family: 'Nunito', system-ui, sans-serif; color: #efe6c8; pointer-events: none; }
 .fb-ui * { box-sizing: border-box; }
 .fb-panel { pointer-events: auto; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   min-width: 340px; padding: 28px 32px; background: rgba(12,10,20,.86); border: 2px solid #3a3350;
   box-shadow: 0 0 0 2px #0a0810, 0 18px 60px rgba(0,0,0,.6); text-align: center; }
-.fb-title { font-family: Silkscreen, monospace; font-size: 44px; letter-spacing: .2em; color: #ffd84a; margin: 0 0 6px; }
+.fb-title { font-family: 'Fredoka', 'Nunito', sans-serif; font-size: 44px; letter-spacing: .2em; color: #ffd84a; margin: 0 0 6px; }
 .fb-sub { opacity: .7; margin: 0 0 20px; font-size: 15px; }
 .fb-row { display: flex; gap: 8px; }
-.fb-input { flex: 1; font: 20px 'Pixelify Sans', monospace; padding: 8px 10px; color: #fff; background: #07060c;
+.fb-input { flex: 1; font: 20px 'Nunito', system-ui, sans-serif; padding: 8px 10px; color: #fff; background: #07060c;
   border: 2px solid #3a3350; outline: none; }
 .fb-input:focus { border-color: #ffd84a; }
-.fb-btn { pointer-events: auto; font: 16px Silkscreen, monospace; padding: 8px 14px; color: #100c18; background: #ffd84a;
+.fb-btn { pointer-events: auto; font: 16px 'Fredoka', 'Nunito', sans-serif; padding: 8px 14px; color: #100c18; background: #ffd84a;
   border: 0; box-shadow: inset 0 -3px 0 #b08a20; cursor: pointer; }
 .fb-btn:disabled { opacity: .4; cursor: default; }
 .fb-hint { min-height: 20px; margin-top: 10px; font-size: 14px; opacity: .8; }
-.fb-rank { font-family: Silkscreen, monospace; font-size: 96px; line-height: 1; margin: 10px 0; }
-.fb-status { position: absolute; right: 12px; top: 10px; font: 12px Silkscreen, monospace; opacity: .75; }
+.fb-rank { font-family: 'Fredoka', 'Nunito', sans-serif; font-size: 96px; line-height: 1; margin: 10px 0; }
+.fb-status { position: absolute; right: 12px; top: 10px; font: 12px 'Fredoka', 'Nunito', sans-serif; opacity: .75; }
 .fb-hud { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 10px;
-  font: 12px Silkscreen, monospace; padding: 6px 10px; background: rgba(12,10,20,.7); border: 1px solid #3a3350; }
+  font: 12px 'Fredoka', 'Nunito', sans-serif; padding: 6px 10px; background: rgba(12,10,20,.7); border: 1px solid #3a3350; }
 .fb-bar { width: 140px; height: 10px; background: #1a1626; position: relative; }
 .fb-bar i { position: absolute; inset: 0 auto 0 0; }
 .fb-toasts { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); display: grid; gap: 6px; }

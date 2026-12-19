@@ -1,9 +1,7 @@
 /// <reference types="vite/client" />
 // FX & audio sandbox: a small dusk meadow, a caster, training dummies and buttons for every effect.
 import Phaser from 'phaser';
-import '@fontsource/pixelify-sans/400.css';
-import '@fontsource/pixelify-sans/700.css';
-import '@fontsource/silkscreen/400.css';
+import { fontsReady } from '../core/fonts';
 import type { ArtApi } from '../contracts';
 import type { DamageEvent, Element, Facing, NameGenome, Rank, S2C, WorldEventSnap } from '@fate/shared';
 import { fx } from './index';
@@ -336,10 +334,11 @@ function buildUi(): void {
 
 async function main(): Promise<void> {
   await loadSiblings();
+  await fontsReady();
   scene = new GalleryScene();
   new Phaser.Game({
-    type: Phaser.WEBGL, parent: 'stage', width: W * ZOOM, height: H * ZOOM, pixelArt: true, backgroundColor: '#0c0a14',
-    scene: [scene], fps: { target: 60 }, render: { antialias: false, roundPixels: false, preserveDrawingBuffer: new URLSearchParams(location.search).has('capture') },
+    type: Phaser.WEBGL, parent: 'stage', width: W * ZOOM, height: H * ZOOM, pixelArt: false, backgroundColor: '#0c0a14',
+    scene: [scene], fps: { target: 60 }, render: { antialias: true, roundPixels: false, preserveDrawingBuffer: new URLSearchParams(location.search).has('capture') },
   });
   buildUi();
   // automation hooks for screenshots

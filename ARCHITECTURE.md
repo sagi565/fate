@@ -46,6 +46,7 @@ The full spec (Hebrew) is the Claude Doc "Fate: אפיון משחק". Drafts per
 | packages/client/src/art/** | T7 procedural pixel art |
 | packages/client/src/ui/**, src/styles/** | T8 UI/UX |
 | packages/client/src/fx/**, src/audio/** | T9 VFX & audio |
+| packages/desktop (Electron shell, server bundle, Windows packaging) | desktop/release |
 | everything (wave 2) | T10 integration & QA |
 
 Contracts: packages/shared/src/*.ts, packages/server/src/core/system.ts, packages/client/src/contracts.ts.

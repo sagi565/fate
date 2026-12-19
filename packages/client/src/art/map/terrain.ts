@@ -1,13 +1,19 @@
 // ---------------------------------------------------------------------------
-// World-space terrain: main ground, floating/solid platforms, ropes/ladders.
-// Built on a 16px cell grid (each cell picks a variant) so it reads as tiles
-// without a visible grid. Rendered in vertical chunks for the GPU.
+// World-space terrain, painted at high resolution: the main ground strip,
+// floating / solid platforms and ropes / ladders / chains / vines.
+//
+// Ground materials are evaluated per texel from continuous functions (value
+// noise, rounded masonry, embedded pebbles, soft strata) so they read as
+// hand-painted texture, not pixels. Surfaces get a lit top edge, a soft drop
+// shadow under the cap, and vector grass blades / snow lips / crystal shards.
+// Platforms are cut out with an anti-aliased path and outlined like sprites.
 // ---------------------------------------------------------------------------
 import type { MapDef, Platform, Rope } from '@fate/shared';
 import { Theme } from './theme';
-import { PixBuf } from '../core/pixbuf';
-import { RGB, hexToRgb, mix, ramp } from "../core/color";
-import { noise2, rng, hashStr, bayer, fbm1 } from '../core/rng';
+import { makeCanvas, ctx2d } from '../core/raster';
+import { RGB, hexToRgb, mix, ramp, rgba, adjust } from '../core/color';
+import { noise2, rng, hashStr, fbm1 } from '../core/rng';
+import { tagRes } from '../core/res';
 
 export const CELL = 16;
 const MASONRY = new Set(['cobble', 'marble', 'stone']);
@@ -26,208 +32,400 @@ export function terrainPalette(t: Theme): TerrainPalette {
   };
 }
 
-/** Pixel color of solid ground material at world (x,y), d = depth below the surface. */
-function bodyColor(t: Theme, P: TerrainPalette, x: number, y: number, d: number, seed: number): RGB {
-  const masonry = MASONRY.has(t.cap);
-  if (masonry) {
+const sstep = (a: number, b: number, v: number) => { const t = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a); return t * t * (3 - 2 * t); };
+const lerpC = (a: RGB, b: RGB, t: number, o: number[]) => { o[0] = a[0] + (b[0] - a[0]) * t; o[1] = a[1] + (b[1] - a[1]) * t; o[2] = a[2] + (b[2] - a[2]) * t; };
+function hash3(a: number, b: number, s: number): number {
+  let h = Math.imul(a * 374761393 + b * 668265263 + s * 2246822519, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1103515245);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Rounded-rectangle signed distance (negative inside). */
+function rrect(px: number, py: number, w: number, h: number, r: number): number {
+  const qx = Math.abs(px - w / 2) - w / 2 + r, qy = Math.abs(py - h / 2) - h / 2 + r;
+  return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
+}
+
+/** Colour of solid ground at world (x,y); d = depth below the surface. Writes into `o`. */
+function bodyColor(t: Theme, P: TerrainPalette, x: number, y: number, d: number, seed: number, o: number[], fbx = fbm1(x * 0.015, seed)) {
+  const fade = Math.min(0.9, Math.pow(Math.max(0, d) / 115, 0.8));
+  if (MASONRY.has(t.cap)) {
     const bh = 8, bw = 16;
     const row = Math.floor(y / bh);
     const ox = row % 2 ? bw / 2 : 0;
     const bx = Math.floor((x + ox) / bw);
     const lx = (x + ox) - bx * bw, ly = y - row * bh;
-    const v = noise2(bx * 3.1, row * 2.7, seed);
-    const grain = noise2(x * 0.5, y * 0.5, seed + 7);
-    let c = mix(P.stone[2], P.stone[1], v * 0.55 + (grain > 0.75 ? 0.15 : 0));
-    if (lx === 0 || ly === 0) c = mix(P.stone[0], P.stone[1], 0.35);
-    else if (ly === 1 || lx === 1) c = mix(c, P.stone[3], 0.55);
-    else if (lx === bw - 1 || ly === bh - 1) c = mix(c, P.stone[1], 0.7);
-    if (v > 0.82 && lx > 3 && lx < 12 && ly === 4) c = mix(c, P.stone[1], 0.6); // crack
-    if (t.cap === 'marble' && (ly === 4 && lx > 3 && lx < 12) && v > 0.7) c = mix(c, [236, 196, 90], 0.6);
-    if (t.cap === 'stone' && noise2(x * 0.15, y * 0.15, seed + 3) > 0.72) c = mix(c, [90, 130, 70], 0.55); // moss creep
-    return mix(c, P.deep, Math.min(0.85, Math.pow(d / 120, 0.8)));
+    const v = hash3(bx, row, seed);
+    const grain = noise2(x * 0.45, y * 0.45, seed + 7);
+    lerpC(P.stone[2], P.stone[1], v * 0.5 + sstep(0.62, 0.9, grain) * 0.22, o);
+    // rounded stone with a bevel: lit top-left, shaded bottom-right, mortar between
+    const sd = rrect(lx - 0.5, ly - 0.5, bw - 1, bh - 1, 2);
+    if (sd > -1.2) {
+      const nx = (lx - bw / 2) / bw, ny = (ly - bh / 2) / bh;
+      const edge = sstep(-1.2, 0, sd);
+      const lit = -(nx + ny * 1.6);
+      const tgt = lit > 0 ? P.stone[3] : P.stone[1];
+      o[0] += (tgt[0] - o[0]) * edge * 0.6; o[1] += (tgt[1] - o[1]) * edge * 0.6; o[2] += (tgt[2] - o[2]) * edge * 0.6;
+    }
+    if (sd > 0) { const m = mix(P.stone[0], P.stone[1], 0.4); const k = sstep(0, 0.6, sd); o[0] += (m[0] - o[0]) * k; o[1] += (m[1] - o[1]) * k; o[2] += (m[2] - o[2]) * k; }
+    if (v > 0.84 && Math.abs(ly - 4 - Math.sin(lx) * 0.4) < 0.35 && lx > 4 && lx < 12) lerpC([o[0], o[1], o[2]], P.stone[1], 0.6, o); // hairline crack
+    if (t.cap === 'marble' && Math.abs(ly - 4) < 0.45 && lx > 3 && lx < 12 && v > 0.7) lerpC([o[0], o[1], o[2]], [236, 196, 90], 0.6, o);
+    if (t.cap === 'stone') { const mo = sstep(0.66, 0.8, noise2(x * 0.15, y * 0.15, seed + 3)); if (mo > 0) lerpC([o[0], o[1], o[2]], [90, 130, 70], mo * 0.55, o); }
+    lerpC([o[0], o[1], o[2]], P.deep, fade, o);
+    return;
   }
-  // natural soil: layered value noise -> 3 tones, embedded stones per 16px cell
+  // natural soil: soft value-noise tones, gentle strata, pebbles per 16-unit cell
   const n = noise2(x * 0.09, y * 0.12, seed) * 0.6 + noise2(x * 0.3, y * 0.3, seed + 1) * 0.4;
-  let c = n > 0.68 ? mix(P.soil[2], P.soil[3], 0.35) : n > 0.34 ? P.soil[2] : mix(P.soil[2], P.soil[1], 0.38);
-  // soft strata bands
-  const band = Math.sin(y * 0.22 + fbm1(x * 0.015, seed) * 5);
-  if (band > 0.93) c = mix(c, P.soil[1], 0.5);
-  const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-  const R = rng(hashStr(`${cx},${cy},${seed}`));
-  if (R() < 0.22) {
-    const sx = cx * CELL + 3 + R() * 10, sy = cy * CELL + 3 + R() * 10, rx = 1.5 + R() * 2.5, ry = 1.2 + R() * 1.6;
-    const dx = (x + 0.5 - sx) / rx, dy = (y + 0.5 - sy) / ry;
-    const q = dx * dx + dy * dy;
-    if (q <= 1) c = dx + dy < -0.6 ? P.stone[3] : dx + dy > 0.7 ? P.stone[1] : P.stone[2];
-    else if (q <= 1.35 && dx + dy > 0) c = P.soil[1];
+  const hi = sstep(0.64, 0.72, n), lo = 1 - sstep(0.3, 0.38, n);
+  const base = P.soil[2];
+  o[0] = base[0]; o[1] = base[1]; o[2] = base[2];
+  if (hi > 0) { const c = mix(P.soil[2], P.soil[3], 0.35); o[0] += (c[0] - o[0]) * hi; o[1] += (c[1] - o[1]) * hi; o[2] += (c[2] - o[2]) * hi; }
+  if (lo > 0) { const c = mix(P.soil[2], P.soil[1], 0.38); o[0] += (c[0] - o[0]) * lo; o[1] += (c[1] - o[1]) * lo; o[2] += (c[2] - o[2]) * lo; }
+  const band = Math.sin(y * 0.22 + fbx * 5);
+  const bk = sstep(0.9, 0.97, band) * 0.5;
+  if (bk > 0) { const c = P.soil[1]; o[0] += (c[0] - o[0]) * bk; o[1] += (c[1] - o[1]) * bk; o[2] += (c[2] - o[2]) * bk; }
+  if (d < 130) {
+    const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+    if (hash3(cx, cy, seed) < 0.24) {
+      const h1 = hash3(cx, cy, seed + 1), h2 = hash3(cx, cy, seed + 2), h3 = hash3(cx, cy, seed + 3), h4 = hash3(cx, cy, seed + 4);
+      const sx = cx * CELL + 3 + h1 * 10, sy = cy * CELL + 3 + h2 * 10, rx = 1.6 + h3 * 2.6, ry = 1.2 + h4 * 1.6;
+      const dx = (x - sx) / rx, dy = (y - sy) / ry;
+      const q = dx * dx + dy * dy;
+      if (q <= 1.45) {
+        // shadow ring, then a softly shaded pebble
+        if (q > 1) { const k = (1 - (q - 1) / 0.45) * (dx + dy > 0 ? 0.7 : 0.25); const c = P.soil[1]; o[0] += (c[0] - o[0]) * k; o[1] += (c[1] - o[1]) * k; o[2] += (c[2] - o[2]) * k; }
+        else {
+          const aa = sstep(1, 0.86, q);
+          const lit = -(dx + dy) * 0.5 + 0.5;
+          const c = lit > 0.6 ? mix(P.stone[2], P.stone[3], (lit - 0.6) / 0.4) : mix(P.stone[1], P.stone[2], lit / 0.6);
+          o[0] += (c[0] - o[0]) * aa; o[1] += (c[1] - o[1]) * aa; o[2] += (c[2] - o[2]) * aa;
+        }
+      }
+    }
   }
-  const fade = Math.min(0.9, Math.pow(d / 110, 0.8));
-  return mix(c, P.deep, Math.max(0, fade + (bayer(x, y) - 0.5) * 0.1));
+  const f = Math.max(0, fade + (noise2(x * 0.7, y * 0.7, seed + 13) - 0.5) * 0.08);
+  o[0] += (P.deep[0] - o[0]) * f; o[1] += (P.deep[1] - o[1]) * f; o[2] += (P.deep[2] - o[2]) * f;
 }
 
 /** cap thickness at world x */
 function capDepth(t: Theme, x: number, seed: number): number {
   const base = t.cap === 'snow' ? 7 : t.cap === 'cloud' ? 8 : t.cap === 'sand' ? 5 : MASONRY.has(t.cap) ? 5 : 6;
-  return base + Math.round(fbm1(x * 0.12, seed + 5, 3) * 3);
+  return base + fbm1(x * 0.12, seed + 5, 3) * 3;
 }
 
-function capColor(t: Theme, P: TerrainPalette, x: number, y: number, row: number, depth: number, seed: number): RGB {
-  if (row === 0) return P.capLight;
-  if (t.cap === 'crystal') {
-    const v = noise2(x * 0.3, y * 0.3, seed);
-    return v > 0.7 ? P.capLight : v > 0.4 ? P.cap[3] : P.cap[2];
-  }
+/** Colour of the surface cap at depth d (0 = surface) of thickness cd. Writes into `o`. */
+function capColor(t: Theme, P: TerrainPalette, x: number, y: number, d: number, cd: number, seed: number, o: number[]) {
+  const C = P.cap;
   if (t.cap === 'cobble') {
-    const off = row % 2 ? 3 : 0;
-    const cx = Math.floor((x + off) / 7), lx = (x + off) % 7, v = noise2(cx, row * 0.5, seed);
-    if (row === depth - 1) return P.cap[0];
-    if (lx === 0) return P.cap[1];
-    return lx === 1 || row === 1 ? P.cap[3] : v > 0.5 ? P.cap[2] : mix(P.cap[2], P.cap[1], 0.35);
-  }
-  if (t.cap === 'marble') return row === depth - 1 ? [150, 110, 50] : row === depth - 2 ? [226, 182, 80] : row === 1 ? P.cap[3] : P.cap[2];
-  if (t.cap === 'stone') {
+    // rounded cobblestones in staggered courses
+    const rowH = cd / 2;
+    const row = Math.floor(d / rowH);
+    const off = row % 2 ? 3.5 : 0;
+    const cx = Math.floor((x + off) / 7), lx = (x + off) - cx * 7, ly = d - row * rowH;
+    const v = hash3(cx, row, seed);
+    lerpC(C[2], C[1], v * 0.45, o);
+    const sd = rrect(lx, ly, 7, rowH, 1.3);
+    const lit = 1 - ly / rowH;
+    lerpC([o[0], o[1], o[2]], C[3], Math.max(0, lit - 0.45) * 0.9, o);
+    if (sd > -0.5) lerpC([o[0], o[1], o[2]], C[0], sstep(-0.5, 0.2, sd) * 0.85, o);
+  } else if (t.cap === 'marble') {
+    const c = d > cd - 1 ? [150, 110, 50] as RGB : d > cd - 2 ? [226, 182, 80] as RGB : d < 2 ? C[3] : C[2];
+    o[0] = c[0]; o[1] = c[1]; o[2] = c[2];
+    const vein = Math.abs(Math.sin(x * 0.11 + noise2(x * 0.08, d * 0.5, seed) * 6));
+    if (d < cd - 2 && vein < 0.05) lerpC(c, C[1], 0.35, o);
+  } else if (t.cap === 'stone') {
     const seg = Math.floor(x / 24), lx = x - seg * 24;
-    if (lx === 0) return P.cap[1];
-    if (row === depth - 1) return P.cap[0];
-    return row === 1 || lx === 1 ? P.cap[3] : noise2(seg, 0.5, seed) > 0.5 ? P.cap[2] : mix(P.cap[2], P.cap[1], 0.4);
+    lerpC(C[2], C[1], hash3(seg, 0, seed) > 0.5 ? 0 : 0.4, o);
+    if (d < 2) lerpC([o[0], o[1], o[2]], C[3], 1 - d / 2, o);
+    if (lx < 0.8 || lx > 23.6) lerpC([o[0], o[1], o[2]], C[0], 0.7, o);
+    if (d > cd - 1) lerpC([o[0], o[1], o[2]], C[0], 0.8, o);
+  } else if (t.cap === 'crystal') {
+    const v = noise2(x * 0.3, y * 0.3, seed);
+    const c = v > 0.7 ? P.capLight : v > 0.4 ? C[3] : C[2];
+    lerpC(c, C[2], 0, o);
+    const f = noise2(x * 0.6 + d, y * 0.2, seed + 3);
+    if (f > 0.75) lerpC([o[0], o[1], o[2]], P.capLight, 0.5, o);
+  } else {
+    // grass / moss / snow / sand / ash / cloud: soft painted gradient with speckle
+    const v = noise2(x * 0.5, y * 0.5, seed);
+    const k = d / cd;
+    if (k < 0.35) lerpC(C[3], C[2], k / 0.35, o);
+    else lerpC(C[2], C[1], sstep(0.55, 1, k), o);
+    if (v > 0.6) lerpC([o[0], o[1], o[2]], C[3], (v - 0.6) * 0.8, o);
+    if (v < 0.3) lerpC([o[0], o[1], o[2]], C[1], (0.3 - v) * 0.8, o);
+    if (t.cap === 'ash' && noise2(x * 0.9, y * 0.9, seed + 4) > 0.86) lerpC([o[0], o[1], o[2]], [255, 120, 50], 0.85, o);
   }
-  if (row >= depth - 1) return P.cap[1];
-  const v = noise2(x * 0.5, y * 0.5, seed);
-  if (t.cap === 'ash' && v > 0.86) return [255, 120, 50];
-  return row === 1 ? P.cap[3] : v > 0.55 ? P.cap[2] : mix(P.cap[2], P.cap[1], 0.5);
+  // lit lip along the very top
+  if (d < 1.1) lerpC([o[0], o[1], o[2]], P.capLight, (1 - d / 1.1) * 0.9, o);
 }
 
-export interface TerrainChunk { x0: number; w: number; canvas: HTMLCanvasElement }
+export interface TerrainPiece { x: number; y: number; w: number; h: number; canvas: HTMLCanvasElement }
 
-export function renderTerrain(map: MapDef, t: Theme, P: TerrainPalette, x0: number, w: number, seed: number, into?: PixBuf): PixBuf {
-  const H = map.height;
-  const b = into ?? new PixBuf(w, H);
-  const gy = map.groundY;
-  // ---- main ground
-  for (let lx = 0; lx < w; lx++) {
-    const x = x0 + lx;
-    const cd = capDepth(t, x, seed);
-    for (let y = gy; y < H; y++) {
-      const d = y - gy;
-      if (d < cd) b.set(lx, y, capColor(t, P, x, y, d, cd, seed));
-      else {
-        let c = bodyColor(t, P, x, y, d, seed);
-        // cap drips / scallops over the soil
-        if (d < cd + 3 && !MASONRY.has(t.cap) && noise2(x * 0.45, 0, seed + 9) > 0.55 + (d - cd) * 0.12) c = P.cap[1];
-        if (d === cd && !MASONRY.has(t.cap)) c = mix(c, P.outline, 0.35);
-        b.set(lx, y, c);
-      }
+/** Per-texel fill helper: fn(worldX, worldY, out) → rgb, alpha from optional mask fn. */
+function paintTexels(K: number, x0: number, y0: number, w: number, h: number, fn: (x: number, y: number, o: number[], tx: number) => number): HTMLCanvasElement {
+  const W = Math.ceil(w * K), H = Math.ceil(h * K);
+  const cv = makeCanvas(W, H);
+  const cx = cv.getContext('2d')!;
+  const img = cx.createImageData(W, H);
+  const d = img.data;
+  const o = [0, 0, 0];
+  for (let ty = 0; ty < H; ty++) {
+    const y = y0 + (ty + 0.5) / K;
+    for (let tx = 0; tx < W; tx++) {
+      const x = x0 + (tx + 0.5) / K;
+      const a = fn(x, y, o, tx);
+      if (a <= 0) continue;
+      const i = (ty * W + tx) * 4;
+      d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; d[i + 3] = a >= 1 ? 255 : Math.round(a * 255);
     }
-    surfaceDetail(b, t, P, lx, x, gy, seed);
   }
-  return b;
+  cx.putImageData(img, 0, 0);
+  return tagRes(cv, K);
 }
 
-/** grass blades, snow lumps, sand ripples, crystal shards above a surface */
-function surfaceDetail(b: PixBuf, t: Theme, P: TerrainPalette, lx: number, x: number, sy: number, seed: number) {
-  const v = noise2(x * 0.9, 0.3, seed + 11);
+/** The main ground strip for [x0, x0+w): from a little above groundY to the map bottom. */
+export function renderGround(map: MapDef, t: Theme, P: TerrainPalette, x0: number, w: number, seed: number, K: number): TerrainPiece {
+  const gy = map.groundY;
+  const top = gy - 8;
+  const h = map.height - top;
+  const masonry = MASONRY.has(t.cap);
+  // per-column terms, computed once per texel column
+  const TW = Math.ceil(w * K);
+  const CD = new Float32Array(TW), LIP = new Float32Array(TW), FB = new Float32Array(TW);
+  for (let tx = 0; tx < TW; tx++) {
+    const x = x0 + (tx + 0.5) / K;
+    CD[tx] = capDepth(t, x, seed);
+    LIP[tx] = CD[tx] + 1.2 + (noise2(x * 0.45, 0, seed + 9) - 0.5) * 3.2;
+    FB[tx] = fbm1(x * 0.015, seed);
+  }
+  const base = paintTexels(K, x0, top, w, h, (x, y, o, tx) => {
+    const d = y - gy;
+    if (d < 0) return 0;
+    const cd = CD[tx];
+    if (d < cd) { capColor(t, P, x, y, d, cd, seed, o); return 1; }
+    bodyColor(t, P, x, y, d, seed, o, FB[tx]);
+    if (!masonry) {
+      // scalloped cap lip hanging over the soil + a soft contact shadow beneath it
+      const lip = LIP[tx];
+      if (d < lip) { const k = sstep(lip, lip - 0.6, d); lerpC([o[0], o[1], o[2]], P.cap[1], k, o); }
+      const sh = sstep(lip + 3, lip, d) * 0.45;
+      if (sh > 0) lerpC([o[0], o[1], o[2]], P.outline, sh, o);
+    } else if (d < cd + 2.5) lerpC([o[0], o[1], o[2]], P.outline, sstep(cd + 2.5, cd, d) * 0.4, o);
+    return 1;
+  });
+  const x = ctx2d(base);
+  x.scale(K, K);
+  x.translate(-x0, -top);
+  surfaceDetail(x, t, P, x0 - 2, x0 + w + 2, gy, seed);
+  return { x: x0, y: top, w, h, canvas: base };
+}
+
+/** Grass blades, snow lips, sand ripples, crystal shards along a surface at y = sy (vector). */
+function surfaceDetail(x: CanvasRenderingContext2D, t: Theme, P: TerrainPalette, xa: number, xb: number, sy: number, seed: number) {
+  x.lineCap = 'round';
   switch (t.cap) {
     case 'grass': case 'moss': {
-      if (v > 0.45) b.set(lx, sy - 1, P.cap[3]);
-      if (v > 0.72) b.set(lx, sy - 2, P.cap[3]);
-      if (v > 0.88) b.set(lx, sy - 3, P.capLight);
+      for (let px = xa; px < xb; px += 0.85) {
+        const v = noise2(px * 0.9, 0.3, seed + 11);
+        if (v < 0.42) continue;
+        const hh = 0.8 + (v - 0.42) * 7 + hash3(Math.round(px * 10), 1, seed) * 0.8;
+        const lean = (noise2(px * 0.2, 5, seed) - 0.5) * 1.6;
+        const c = v > 0.8 ? P.capLight : v > 0.6 ? mix(P.cap[3], P.capLight, 0.4) : P.cap[3];
+        x.fillStyle = rgba(c);
+        x.beginPath(); x.moveTo(px - 0.5, sy + 0.6); x.quadraticCurveTo(px + lean * 0.3, sy - hh * 0.5, px + lean, sy - hh); x.quadraticCurveTo(px + lean * 0.2 + 0.2, sy - hh * 0.4, px + 0.55, sy + 0.6); x.fill();
+      }
+      // a few flowers
+      for (let px = xa; px < xb; px += 5) {
+        const v = hash3(Math.floor(px), 7, seed);
+        if (v > 0.06) continue;
+        const fc = [[255, 120, 150], [255, 220, 80], [180, 140, 255], [255, 255, 255]][Math.floor(hash3(Math.floor(px), 8, seed) * 4)] as RGB;
+        const fx = px + 2, fy = sy - 2.6;
+        x.strokeStyle = rgba(P.cap[2]); x.lineWidth = 0.4; x.beginPath(); x.moveTo(fx, sy); x.lineTo(fx, fy); x.stroke();
+        x.fillStyle = rgba(fc); for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; x.beginPath(); x.arc(fx + Math.cos(a) * 0.6, fy + Math.sin(a) * 0.6, 0.45, 0, Math.PI * 2); x.fill(); }
+        x.fillStyle = 'rgba(255,230,120,1)'; x.beginPath(); x.arc(fx, fy, 0.35, 0, Math.PI * 2); x.fill();
+      }
       break;
     }
     case 'snow': case 'cloud': {
-      if (v > 0.6) b.set(lx, sy - 1, P.capLight);
+      x.fillStyle = rgba(P.capLight);
+      for (let px = xa; px < xb; px += 2.5) {
+        const v = noise2(px * 0.35, 0.3, seed + 11);
+        if (v < 0.5) continue;
+        x.beginPath(); x.ellipse(px, sy + 0.4, 2 + v * 2, 0.6 + (v - 0.5) * 2, 0, Math.PI, 0); x.fill();
+      }
       break;
     }
     case 'crystal': {
-      if (v > 0.9) for (let k = 1; k < 5; k++) b.set(lx, sy - k, k > 3 ? P.capLight : P.cap[3]);
+      for (let px = xa; px < xb; px += 1.3) {
+        const v = noise2(px * 0.9, 0.3, seed + 11);
+        if (v < 0.86) continue;
+        const hh = 2 + (v - 0.86) * 30;
+        const g = x.createLinearGradient(0, sy - hh, 0, sy);
+        g.addColorStop(0, rgba(P.capLight)); g.addColorStop(1, rgba(P.cap[3]));
+        x.fillStyle = g;
+        x.beginPath(); x.moveTo(px - 0.9, sy + 0.5); x.lineTo(px - 0.2, sy - hh); x.lineTo(px + 0.9, sy + 0.5); x.fill();
+      }
       break;
     }
-    case 'sand': if (v > 0.8) b.set(lx, sy - 1, P.cap[2]); break;
+    case 'sand': {
+      x.strokeStyle = rgba(P.cap[3], 0.6); x.lineWidth = 0.5;
+      for (let px = xa; px < xb; px += 9) { if (hash3(Math.floor(px), 3, seed) < 0.5) continue; x.beginPath(); x.moveTo(px, sy + 2.2); x.quadraticCurveTo(px + 2, sy + 1.6, px + 4, sy + 2.2); x.stroke(); }
+      break;
+    }
   }
 }
 
-/** Floating / solid platforms drawn into the chunk buffer. */
-export function drawPlatform(b: PixBuf, t: Theme, P: TerrainPalette, p: Platform, x0: number, seed: number) {
+/** A floating (one-way) or solid platform as its own anti-aliased piece. */
+export function renderPlatform(t: Theme, P: TerrainPalette, p: Platform, seed: number, K: number): TerrainPiece {
   const solid = !p.oneWay;
   const thick = solid ? 24 : 12;
   const R = rng(hashStr(`${p.x},${p.y},${seed}`));
-  for (let x = Math.floor(p.x); x < p.x + p.w; x++) {
-    const lx = x - x0;
-    if (lx < -2 || lx >= b.w + 2) continue;
-    const fromL = x - p.x, fromR = p.x + p.w - 1 - x;
-    const edge = Math.min(fromL, fromR);
-    // rounded ends + irregular underside
-    const under = solid ? thick : thick - 2 + Math.round(fbm1(x * 0.15, seed + 21, 3) * 7);
-    const taper = edge < 6 ? Math.round((6 - edge) * (solid ? 0.4 : 1.1)) : 0;
-    const bottom = p.y + Math.max(4, under - taper);
-    const topY = p.y + (edge === 0 ? 1 : 0);
+  const pad = 6;
+  const x0 = p.x - pad, y0 = p.y - 6;
+  const w = p.w + pad * 2;
+  const bottomAt = (x: number) => {
+    const fromL = x - p.x, fromR = p.x + p.w - x;
+    const edge = Math.max(0, Math.min(fromL, fromR));
+    const under = solid ? thick : thick - 2 + fbm1(x * 0.15, seed + 21, 3) * 7;
+    const taper = edge < 6 ? (6 - edge) * (solid ? 0.4 : 1.1) : 0;
+    return p.y + Math.max(4, under - taper);
+  };
+  // hanging bits (icicles, vines, roots, crystals) under floating platforms
+  const hang: { x: number; len: number }[] = [];
+  if (!solid) for (let x = p.x + 4; x < p.x + p.w - 4; x += 1) if (R() < 0.07) hang.push({ x, len: 3 + R() * 9 });
+  const h = thick + 18;
+  // shape path (world coords)
+  const shape = (x: CanvasRenderingContext2D) => {
+    x.beginPath();
+    x.moveTo(p.x + 1.5, p.y);
+    x.lineTo(p.x + p.w - 1.5, p.y);
+    x.quadraticCurveTo(p.x + p.w, p.y, p.x + p.w, p.y + 1.5);
+    for (let px = p.x + p.w; px >= p.x; px -= 1) x.lineTo(px, bottomAt(px) - (px === p.x + p.w || px === p.x ? 0.5 : 0));
+    x.lineTo(p.x, p.y + 1.5);
+    x.quadraticCurveTo(p.x, p.y, p.x + 1.5, p.y);
+    x.closePath();
+  };
+  const cv = paintTexels(K, x0, y0, w, h, (x, y, o) => {
+    const d = y - p.y;
+    if (d < -0.5 || x < p.x - 1 || x > p.x + p.w + 1) return 0;
     const cd = Math.min(capDepth(t, x, seed), 5);
-    for (let y = topY; y < bottom; y++) {
-      const d = y - p.y;
-      let c: RGB;
-      if (d < cd) c = capColor(t, P, x, y, d, cd, seed);
-      else c = bodyColor(t, P, x, y, d * 2.2, seed);
-      if (y === bottom - 1 || edge === 0) c = mix(c, P.outline, 0.6);
-      else if (y === bottom - 2) c = mix(c, P.outline, 0.25);
-      if (edge === 1 && d >= cd) c = mix(c, P.light, 0.15);
-      b.set(lx, y, c);
+    if (d < cd) capColor(t, P, x, y, Math.max(0, d), cd, seed, o);
+    else bodyColor(t, P, x, y, d * 2.2, seed, o);
+    return 1;
+  });
+  const x = ctx2d(cv);
+  x.scale(K, K);
+  x.translate(-x0, -y0);
+  // cut the silhouette with an anti-aliased mask
+  x.globalCompositeOperation = 'destination-in';
+  shape(x); x.fillStyle = '#fff'; x.fill();
+  x.globalCompositeOperation = 'source-over';
+  // inner shading: darker underside, light end caps
+  x.save(); shape(x); x.clip();
+  const ug = x.createLinearGradient(0, p.y + 4, 0, p.y + thick);
+  ug.addColorStop(0, rgba(P.outline, 0)); ug.addColorStop(1, rgba(P.outline, 0.45));
+  x.fillStyle = ug; x.fillRect(p.x - 2, p.y + 4, p.w + 4, thick + 6);
+  x.restore();
+  // hanging bits
+  for (const hb of hang) {
+    const by = bottomAt(hb.x) - 0.5;
+    let c: RGB, len = hb.len;
+    if (t.cap === 'snow') { len *= 0.6; c = mix([200, 230, 255], [255, 255, 255], 0.3); }
+    else if (t.cap === 'crystal') c = P.cap[3];
+    else if (t.cap === 'grass' || t.cap === 'moss' || t.cap === 'stone') c = P.cap[2];
+    else c = P.soil[1];
+    if (t.cap === 'grass' || t.cap === 'moss' || t.cap === 'stone') {
+      // vine with a couple of leaves
+      x.strokeStyle = rgba(c); x.lineWidth = 0.7; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(hb.x, by); x.bezierCurveTo(hb.x + 1, by + len * 0.4, hb.x - 1, by + len * 0.7, hb.x + 0.3, by + len); x.stroke();
+      x.fillStyle = rgba(P.cap[3]);
+      for (let k = 1; k < len / 3; k++) { const ly = by + k * 3; x.beginPath(); x.ellipse(hb.x + (k % 2 ? 1 : -1), ly, 1, 0.5, (k % 2 ? 0.5 : -0.5), 0, Math.PI * 2); x.fill(); }
+    } else {
+      const g = x.createLinearGradient(0, by, 0, by + len);
+      g.addColorStop(0, rgba(c)); g.addColorStop(1, rgba(t.cap === 'snow' || t.cap === 'crystal' ? P.capLight : c, t.cap === 'snow' ? 0.9 : 1));
+      x.fillStyle = g;
+      x.beginPath(); x.moveTo(hb.x - 0.9, by - 0.5); x.lineTo(hb.x + 0.9, by - 0.5); x.lineTo(hb.x + 0.1, by + len); x.closePath(); x.fill();
     }
-    // hanging stuff under floating platforms
-    if (!solid && edge > 3 && R() < 0.07) {
-      const len = 3 + Math.floor(R() * 9);
-      for (let k = 0; k < len; k++) {
-        let c: RGB;
-        if (t.cap === 'snow') { if (k > len * 0.6) break; c = k === 0 ? P.capLight : mix([200, 230, 255], [255, 255, 255], 0.3); }
-        else if (t.cap === 'crystal') c = k === len - 1 ? P.capLight : P.cap[3];
-        else if (t.cap === 'grass' || t.cap === 'moss' || t.cap === 'stone') c = k % 3 === 2 ? P.cap[3] : P.cap[2];
-        else c = P.soil[1];
-        b.set(lx, bottom + k, c);
-      }
-    }
-    surfaceDetail(b, t, P, lx, x, p.y, seed);
   }
+  // outline (darker below, lighter on the lit top) — drawn behind the fill edge
+  x.save();
+  x.globalCompositeOperation = 'destination-over';
+  shape(x); x.strokeStyle = rgba(P.outline, 0.95); x.lineWidth = 1.5; x.lineJoin = 'round'; x.stroke();
+  x.restore();
+  // top lip highlight + grass
+  x.strokeStyle = rgba(P.capLight, 0.9); x.lineWidth = 0.7;
+  x.beginPath(); x.moveTo(p.x + 1.6, p.y + 0.35); x.lineTo(p.x + p.w - 1.6, p.y + 0.35); x.stroke();
+  surfaceDetail(x, t, P, p.x + 1.5, p.x + p.w - 1.5, p.y, seed);
+  return { x: x0, y: y0, w, h, canvas: cv };
 }
 
-export function drawRope(b: PixBuf, t: Theme, P: TerrainPalette, rp: Rope, x0: number) {
-  const x = Math.round(rp.x - x0);
-  const y1 = Math.round(Math.min(rp.y1, rp.y2)), y2 = Math.round(Math.max(rp.y1, rp.y2));
+/** Ropes, ladders, chains and vines as vector art. */
+export function renderRope(t: Theme, rp: Rope, K: number): TerrainPiece {
+  const y1 = Math.min(rp.y1, rp.y2), y2 = Math.max(rp.y1, rp.y2);
+  const w = 18, x0 = rp.x - w / 2, y0 = y1 - 4, h = y2 - y1 + 10;
+  const cv = tagRes(makeCanvas(w * K, h * K), K);
+  const x = ctx2d(cv);
+  x.scale(K, K);
+  x.translate(-x0, -y0);
+  const X = rp.x;
+  x.lineCap = 'round'; x.lineJoin = 'round';
   const wood = ramp('#9a6a3a', 0.9), rope = ramp('#c8a070', 0.8), metal = ramp('#9098a8', 1.1), vine = ramp(mix(hexToRgb(t.capColor), [60, 140, 60], 0.5), 0.9);
+  const rail = (cx: number, c: RGB[], width: number) => {
+    const g = x.createLinearGradient(cx - width / 2, 0, cx + width / 2, 0);
+    g.addColorStop(0, rgba(c[3])); g.addColorStop(0.5, rgba(c[2])); g.addColorStop(1, rgba(c[1]));
+    x.fillStyle = rgba(c[0]); x.beginPath(); x.roundRect(cx - width / 2 - 0.4, y1 - 0.4, width + 0.8, y2 - y1 + 0.8, width / 2); x.fill();
+    x.fillStyle = g; x.beginPath(); x.roundRect(cx - width / 2, y1, width, y2 - y1, width / 2); x.fill();
+  };
   switch (t.rope) {
     case 'ladder': {
-      for (let y = y1; y <= y2; y++) {
-        for (const rx of [x - 6, x + 5]) { b.set(rx, y, wood[3]); b.set(rx + 1, y, wood[2]); b.set(rx + 2, y, wood[0]); }
-        if ((y - y1) % 7 === 3) for (let k = x - 4; k <= x + 4; k++) { b.set(k, y, wood[3]); b.set(k, y + 1, wood[1]); }
+      for (let y = y1 + 3; y <= y2 - 1; y += 7) {
+        x.strokeStyle = rgba(wood[0]); x.lineWidth = 2.2; x.beginPath(); x.moveTo(X - 5, y + 0.3); x.lineTo(X + 5, y + 0.3); x.stroke();
+        x.strokeStyle = rgba(wood[3]); x.lineWidth = 1.4; x.beginPath(); x.moveTo(X - 5, y); x.lineTo(X + 5, y); x.stroke();
       }
+      rail(X - 5.5, wood, 2.2); rail(X + 5.5, wood, 2.2);
       break;
     }
     case 'chain': {
-      for (let y = y1; y <= y2; y++) {
-        const k = (y - y1) % 6;
-        if (k < 4) { b.set(x - 1, y, k === 0 || k === 3 ? metal[2] : metal[3]); b.set(x + 1, y, k === 0 || k === 3 ? metal[2] : metal[1]); if (k === 0 || k === 3) b.set(x, y, metal[3]); }
-        else { b.set(x, y, metal[4 - (k - 4)]); }
-        b.set(x - 2, y, metal[0], k < 4 ? 0.5 : 0); b.set(x + 2, y, metal[0], k < 4 ? 0.5 : 0);
+      for (let y = y1; y <= y2; y += 3.2) {
+        const vert = Math.round((y - y1) / 3.2) % 2 === 0;
+        x.strokeStyle = rgba(metal[0]); x.lineWidth = 1.5;
+        x.beginPath(); x.ellipse(X, y + 1.6, vert ? 1.4 : 0.6, 2.2, 0, 0, Math.PI * 2); x.stroke();
+        x.strokeStyle = rgba(vert ? metal[3] : metal[2]); x.lineWidth = 0.8;
+        x.beginPath(); x.ellipse(X, y + 1.6, vert ? 1.4 : 0.6, 2.2, 0, 0, Math.PI * 2); x.stroke();
       }
       break;
     }
     case 'vine': {
-      for (let y = y1; y <= y2; y++) {
-        const sx = x + Math.round(Math.sin(y * 0.25) * 1.2);
-        b.set(sx - 1, y, vine[3]); b.set(sx, y, vine[2]); b.set(sx + 1, y, vine[1]);
-        if ((y - y1) % 9 === 4) { const dir = (y >> 3) % 2 ? 1 : -1; b.set(sx + dir * 2, y, vine[3]); b.set(sx + dir * 3, y - 1, vine[3]); b.set(sx + dir * 3, y, vine[2]); }
+      x.strokeStyle = rgba(vine[0]); x.lineWidth = 3;
+      const path = () => { x.beginPath(); for (let y = y1; y <= y2; y += 1) { const sx = X + Math.sin(y * 0.25) * 1.2; if (y === y1) x.moveTo(sx, y); else x.lineTo(sx, y); } };
+      path(); x.stroke();
+      x.strokeStyle = rgba(vine[2]); x.lineWidth = 2; path(); x.stroke();
+      x.strokeStyle = rgba(vine[3], 0.8); x.lineWidth = 0.7; x.save(); x.translate(-0.5, 0); path(); x.stroke(); x.restore();
+      for (let y = y1 + 4; y < y2; y += 9) {
+        const dir = Math.floor(y / 8) % 2 ? 1 : -1, sx = X + Math.sin(y * 0.25) * 1.2;
+        x.fillStyle = rgba(vine[3]); x.beginPath(); x.ellipse(sx + dir * 2.6, y - 0.6, 2.2, 1.1, dir * 0.5, 0, Math.PI * 2); x.fill();
+        x.strokeStyle = rgba(vine[1], 0.8); x.lineWidth = 0.35; x.beginPath(); x.moveTo(sx, y); x.lineTo(sx + dir * 4, y - 1.2); x.stroke();
       }
       break;
     }
     default: {
-      for (let y = y1; y <= y2; y++) {
-        const k = (y - y1) % 4;
-        b.set(x - 1, y, k < 2 ? rope[3] : rope[2]); b.set(x, y, k === 1 || k === 2 ? rope[3] : rope[1]); b.set(x + 1, y, k < 2 ? rope[1] : rope[2]);
-        b.set(x - 2, y, rope[0], 0.6); b.set(x + 2, y, rope[0], 0.6);
-      }
-      // knot at the bottom
-      for (let k = 0; k < 3; k++) { b.set(x - 1, y2 + k, rope[2]); b.set(x, y2 + k, rope[3]); b.set(x + 1, y2 + k, rope[1]); }
+      x.strokeStyle = rgba(rope[0]); x.lineWidth = 3.4; x.beginPath(); x.moveTo(X, y1); x.lineTo(X, y2); x.stroke();
+      const g = x.createLinearGradient(X - 1.4, 0, X + 1.4, 0);
+      g.addColorStop(0, rgba(rope[3])); g.addColorStop(0.6, rgba(rope[2])); g.addColorStop(1, rgba(rope[1]));
+      x.strokeStyle = g; x.lineWidth = 2.6; x.beginPath(); x.moveTo(X, y1); x.lineTo(X, y2); x.stroke();
+      // twist
+      x.strokeStyle = rgba(rope[1], 0.75); x.lineWidth = 0.45;
+      for (let y = y1 + 1; y < y2; y += 2.2) { x.beginPath(); x.moveTo(X - 1.2, y); x.lineTo(X + 1.2, y + 1.4); x.stroke(); }
+      // knot
+      x.fillStyle = rgba(rope[2]); x.beginPath(); x.ellipse(X, y2 + 1.4, 1.9, 1.7, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = rgba(rope[3]); x.beginPath(); x.ellipse(X - 0.5, y2 + 0.9, 0.8, 0.6, 0, 0, Math.PI * 2); x.fill();
     }
   }
   // anchor peg at the top
-  for (let i = -3; i <= 3; i++) { b.set(x + i, y1 - 1, wood[2]); b.set(x + i, y1, wood[1]); }
-  b.set(x - 3, y1 - 1, wood[3]);
+  x.fillStyle = rgba(wood[0]); x.beginPath(); x.roundRect(X - 4, y1 - 2.2, 8, 3, 1.2); x.fill();
+  x.fillStyle = rgba(wood[2]); x.beginPath(); x.roundRect(X - 3.6, y1 - 1.9, 7.2, 2.3, 1); x.fill();
+  x.fillStyle = rgba(wood[3]); x.fillRect(X - 3, y1 - 1.7, 5, 0.6);
+  return { x: x0, y: y0, w, h, canvas: cv };
 }
 
+export { adjust };

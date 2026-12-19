@@ -5,20 +5,36 @@
 // ---------------------------------------------------------------------------
 import type { MapDef } from '@fate/shared';
 import { THEMES, Theme, PropKind } from './theme';
-import { renderTerrain, drawPlatform, drawRope, terrainPalette } from './terrain';
+import { renderGround, renderPlatform, renderRope, terrainPalette, TerrainPiece } from './terrain';
 import { renderProp, propSize, PropArt, PropLight } from './props';
-import { PixBuf } from '../core/pixbuf';
 import { rng, hashStr } from '../core/rng';
+import { artRes } from '../core/res';
 
-export const CHUNK_W = 1024;
+/** Ground strip chunk width (world units); keeps textures well under 4k texels. */
+export const CHUNK_W = 640;
 const BIG = new Set<PropKind>(['tree', 'pine', 'snowpine', 'palm', 'house', 'windmill', 'stall', 'statue', 'pillar', 'column', 'spire', 'banner', 'lamp', 'torch', 'brazier', 'well', 'crystal', 'icecrystal', 'snowman', 'sign', 'fence', 'bush', 'cactus', 'vines']);
 
-export interface PlacedProp { kind: PropKind; x: number; y: number; art: PropArt; front: boolean }
+export interface PlacedProp { kind: PropKind; x: number; y: number; art: PropArt; front: boolean; variant: string }
 export interface WorldLight extends PropLight { wx: number; wy: number }
 
 export interface MapPlan {
   theme: Theme; seed: number; props: PlacedProp[]; lights: WorldLight[];
-  chunks: { x0: number; w: number; canvas: HTMLCanvasElement }[];
+  /** ground strip chunks, platforms and ropes: each its own anti-aliased piece */
+  ground: TerrainPiece[]; platforms: TerrainPiece[]; ropes: TerrainPiece[];
+}
+
+const PLAN_CACHE = new Map<string, MapPlan>();
+
+/** Cached per map (maps are revisited often; painting the terrain takes a moment). */
+export function planMapCached(map: MapDef): MapPlan {
+  const key = `${map.id}|${map.width}x${map.height}|${map.platforms.length}|${artRes()}`;
+  let p = PLAN_CACHE.get(key);
+  if (!p) {
+    p = planMap(map);
+    PLAN_CACHE.set(key, p);
+    while (PLAN_CACHE.size > 4) PLAN_CACHE.delete(PLAN_CACHE.keys().next().value as string);
+  }
+  return p;
 }
 
 export function planMap(map: MapDef): MapPlan {
@@ -38,10 +54,12 @@ export function planMap(map: MapDef): MapPlan {
     return c;
   };
   const cache = new Map<string, PropArt>();
+  let lastVariant = '';
   const art = (k: PropKind) => {
     const v = Math.floor(R() * 3); // 3 variants per kind per map
     const key = `${k}:${v}`;
     if (!cache.has(key)) cache.set(key, renderProp(k, theme, rng(seed + hashStr(key))));
+    lastVariant = key;
     return cache.get(key)!;
   };
   // ---- ground props
@@ -55,16 +73,16 @@ export function planMap(map: MapDef): MapPlan {
     if (blocked(x0, x1) || clearance(x0, x1, map.groundY) < h || (kind === 'house' && blocked(x0, x1, npcOut))) {
       kind = R.pick(theme.smallProps);
       const [sw] = propSize(kind);
-      if (!blocked(x - sw / 2, x + sw / 2)) props.push({ kind, x, y: map.groundY, art: art(kind), front: true });
+      if (!blocked(x - sw / 2, x + sw / 2)) { const a = art(kind); props.push({ kind, x, y: map.groundY, art: a, front: true, variant: lastVariant }); }
       x += 24 + R() * 30;
       continue;
     }
-    props.push({ kind, x, y: map.groundY, art: art(kind), front: !BIG.has(kind) });
+    { const a = art(kind); props.push({ kind, x, y: map.groundY, art: a, front: !BIG.has(kind), variant: lastVariant }); }
     x += w * 0.6 + 26 + R() * (map.town ? 40 : 70);
     if (R() < 0.6) {
       const sk = R.pick(theme.smallProps);
       const sx = x - 10 - R() * 12;
-      if (!blocked(sx - 8, sx + 8)) props.push({ kind: sk, x: sx, y: map.groundY, art: art(sk), front: true });
+      if (!blocked(sx - 8, sx + 8)) { const a = art(sk); props.push({ kind: sk, x: sx, y: map.groundY, art: a, front: true, variant: lastVariant }); }
     }
   }
   // ---- platform props (small, away from the ends)
@@ -75,25 +93,18 @@ export function planMap(map: MapDef): MapPlan {
       const px = p.x + 18 + R() * Math.max(1, p.w - 36);
       if (blocked(px - 8, px + 8)) continue;
       const kind = R.pick(theme.smallProps);
-      props.push({ kind, x: px, y: p.y, art: art(kind), front: true });
+      { const a = art(kind); props.push({ kind, x: px, y: p.y, art: a, front: true, variant: lastVariant }); }
     }
   }
   const lights: WorldLight[] = [];
   for (const pp of props) for (const l of pp.art.lights) lights.push({ ...l, wx: pp.x + l.x, wy: pp.y + l.y });
 
-  // ---- terrain chunks
+  // ---- terrain pieces
   const P = terrainPalette(theme);
-  const chunks: MapPlan['chunks'] = [];
-  for (let x0 = 0; x0 < map.width; x0 += CHUNK_W) {
-    const w = Math.min(CHUNK_W, map.width - x0);
-    const b = new PixBuf(w, map.height);
-    const inChunk = (pp: PlacedProp) => pp.x + pp.art.w / 2 > x0 && pp.x - pp.art.w / 2 < x0 + w;
-    for (const pp of props) if (!pp.front && inChunk(pp)) b.blit(pp.art.canvas, pp.x - x0 - pp.art.w / 2, pp.y - pp.art.h + 2);
-    renderTerrain(map, theme, P, x0, w, seed, b);
-    for (const p of map.platforms) if (p.x + p.w > x0 - 4 && p.x < x0 + w + 4) drawPlatform(b, theme, P, p, x0, seed);
-    for (const r of map.ropes) if (r.x > x0 - 8 && r.x < x0 + w + 8) drawRope(b, theme, P, r, x0);
-    for (const pp of props) if (pp.front && inChunk(pp)) b.blit(pp.art.canvas, pp.x - x0 - pp.art.w / 2, pp.y - pp.art.h + 2);
-    chunks.push({ x0, w, canvas: b.toCanvas() });
-  }
-  return { theme, seed, props, lights, chunks };
+  const K = artRes();
+  const ground: TerrainPiece[] = [];
+  for (let x0 = 0; x0 < map.width; x0 += CHUNK_W) ground.push(renderGround(map, theme, P, x0, Math.min(CHUNK_W, map.width - x0), seed, K));
+  const platforms = map.platforms.map((p) => renderPlatform(theme, P, p, seed, K));
+  const ropes = map.ropes.map((r) => renderRope(theme, r, K));
+  return { theme, seed, props, lights, ground, platforms, ropes };
 }

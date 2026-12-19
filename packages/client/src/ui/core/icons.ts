@@ -1,8 +1,8 @@
 // ============================================================================
-// Procedural pixel glyphs for the UI (skill icons, element icons, small UI marks).
-// Shapes are drawn as vector paths on a 16x16 grid, binarized into pixel masks,
-// then auto-shaded (top-left light, bottom-right shade) and auto-outlined so every
-// glyph shares one consistent pixel-art style.
+// Procedural glyphs for the UI (skill icons, element icons, small UI marks).
+// Shapes are vector paths on a 16x16 grid, painted smoothly at 6× with a soft
+// top-left light, a rounded dark outline and (optionally) a lit rounded tile, so
+// every glyph shares one consistent, crisp style at any UI scale.
 // ============================================================================
 import type { Element, SkillDef } from '@fate/shared';
 import { ELEMENT_COLORS, RARITY_COLORS, skillPrimaryVisual } from './format';
@@ -90,31 +90,9 @@ const ALIAS: Record<string, string> = {
   weapon: 'sword', accessory: 'gem', consumable: 'potion', material: 'gem', cosmetic: 'star',
 };
 
-const maskCache = new Map<string, Uint8Array>();
-let scratch: CanvasRenderingContext2D | null = null;
-function ctx(): CanvasRenderingContext2D {
-  if (!scratch) { const c = document.createElement('canvas'); c.width = c.height = N; scratch = c.getContext('2d', { willReadFrequently: true })!; }
-  return scratch;
-}
-function mask(draw: Draw): Uint8Array {
-  const g = ctx();
-  g.clearRect(0, 0, N, N); g.fillStyle = '#000'; g.strokeStyle = '#000';
-  draw(g);
-  const d = g.getImageData(0, 0, N, N).data;
-  const m = new Uint8Array(N * N);
-  for (let i = 0; i < N * N; i++) m[i] = d[i * 4 + 3] > 110 ? 1 : 0;
-  return m;
-}
-function glyphMasks(name: string): { a: Uint8Array; b: Uint8Array } {
+function resolveGlyph(name: string): Glyph {
   const key = GLYPHS[name] ? name : (ALIAS[name] && GLYPHS[ALIAS[name]] ? ALIAS[name] : 'orb');
-  const cached = maskCache.get(key);
-  const gl = GLYPHS[key];
-  if (cached) return { a: cached, b: maskCache.get(key + ':b')! };
-  const a = mask(gl.a); const b = gl.b ? mask(gl.b) : new Uint8Array(N * N);
-  if (gl.cut) { const c = mask(gl.cut); for (let i = 0; i < a.length; i++) if (c[i]) { a[i] = 0; b[i] = 0; } }
-  for (let i = 0; i < a.length; i++) if (b[i]) a[i] = 1;
-  maskCache.set(key, a); maskCache.set(key + ':b', b);
-  return { a, b };
+  return GLYPHS[key];
 }
 
 // ---- color helpers -----------------------------------------------------------
@@ -133,42 +111,56 @@ export function rgba(hex: string, a: number): string { const [r, g, b] = hexToRg
 
 export interface GlyphPaint { primary: string; secondary?: string; outline?: string; bg?: string; bgEdge?: string; border?: string; scale?: number; pad?: number }
 
-/** Rasterize a glyph into an ImageData-backed canvas at 1 px per cell, optional framed background tile. */
+/** Texels per glyph cell: glyphs are drawn as smooth vector art at this resolution. */
+const Q = 6;
+
+/** Paints a glyph (optional framed background tile) as smooth, lit vector art. */
 function paint(name: string, p: GlyphPaint): HTMLCanvasElement {
-  const { a, b } = glyphMasks(name);
+  const gl = resolveGlyph(name);
   const pad = p.pad ?? 0;
   const S = N + pad * 2;
-  const c = document.createElement('canvas'); c.width = c.height = S;
+  const c = document.createElement('canvas'); c.width = c.height = S * Q;
   const g = c.getContext('2d')!;
-  const img = g.createImageData(S, S);
-  const put = (x: number, y: number, col: string, alpha = 255) => { const [r, gg, bb] = hexToRgb(col); const i = (y * S + x) * 4; img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = bb; img.data[i + 3] = alpha; };
+  g.imageSmoothingEnabled = true;
   if (p.bg) {
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const edge = x === 0 || y === 0 || x === S - 1 || y === S - 1;
-      const corner = (x === 0 || x === S - 1) && (y === 0 || y === S - 1);
-      if (corner) continue;
-      const t = (x + y) / (2 * S);
-      if (edge) put(x, y, p.border ?? p.bgEdge ?? darken(p.bg, 0.5));
-      else if (x === 1 || y === 1) put(x, y, lighten(p.bg, 0.12));
-      else put(x, y, mix(lighten(p.bg, 0.06), darken(p.bg, 0.35), t));
-    }
+    g.save(); g.scale(Q, Q);
+    const r = Math.min(4, S * 0.2);
+    const fill = g.createLinearGradient(0, 0, S, S);
+    fill.addColorStop(0, lighten(p.bg, 0.14)); fill.addColorStop(1, darken(p.bg, 0.38));
+    g.beginPath(); g.roundRect(0.5, 0.5, S - 1, S - 1, r);
+    g.fillStyle = fill; g.fill();
+    const sheen = g.createLinearGradient(0, 0, 0, S * 0.5);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.16)'); sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sheen; g.fill();
+    g.lineWidth = 1; g.strokeStyle = p.border ?? p.bgEdge ?? darken(p.bg, 0.5); g.stroke();
+    g.restore();
   }
-  const at = (m: Uint8Array, x: number, y: number) => x >= 0 && y >= 0 && x < N && y < N && m[y * N + x] === 1;
-  const outline = p.outline ?? '#0b0a12';
+  // the glyph body on its own layer
+  const sh = document.createElement('canvas'); sh.width = sh.height = N * Q;
+  const sg = sh.getContext('2d')!;
+  sg.scale(Q, Q);
   const sec = p.secondary ?? lighten(p.primary, 0.45);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const X = x + pad, Y = y + pad;
-    if (at(a, x, y)) {
-      const base = at(b, x, y) ? sec : p.primary;
-      let col = base;
-      if (!at(a, x - 1, y) || !at(a, x, y - 1)) col = lighten(base, 0.32);
-      else if (!at(a, x + 1, y) || !at(a, x, y + 1)) col = darken(base, 0.3);
-      put(X, Y, col);
-    } else if (at(a, x - 1, y) || at(a, x + 1, y) || at(a, x, y - 1) || at(a, x, y + 1)) {
-      put(X, Y, outline);
-    }
+  sg.fillStyle = sg.strokeStyle = p.primary; gl.a(sg);
+  if (gl.b) { sg.fillStyle = sg.strokeStyle = sec; gl.b(sg); }
+  if (gl.cut) { sg.globalCompositeOperation = 'destination-out'; sg.fillStyle = sg.strokeStyle = '#000'; gl.cut(sg); }
+  // soft top-left light / bottom-right shade
+  sg.globalCompositeOperation = 'source-atop';
+  const lit = sg.createLinearGradient(1, 1, N - 1, N - 1);
+  lit.addColorStop(0, 'rgba(255,255,255,0.38)'); lit.addColorStop(0.42, 'rgba(255,255,255,0)');
+  lit.addColorStop(0.62, 'rgba(0,0,0,0)'); lit.addColorStop(1, 'rgba(0,0,0,0.34)');
+  sg.fillStyle = lit; sg.fillRect(0, 0, N, N);
+  // outline: the silhouette, tinted, stamped around in a ring
+  const ol = document.createElement('canvas'); ol.width = ol.height = N * Q;
+  const og = ol.getContext('2d')!;
+  og.drawImage(sh, 0, 0);
+  og.globalCompositeOperation = 'source-in';
+  og.fillStyle = p.outline ?? '#0b0a12'; og.fillRect(0, 0, N * Q, N * Q);
+  const ow = 0.9 * Q;
+  for (let i = 0; i < 16; i++) {
+    const an = (i / 16) * Math.PI * 2;
+    g.drawImage(ol, pad * Q + Math.cos(an) * ow, pad * Q + Math.sin(an) * ow);
   }
-  g.putImageData(img, 0, 0);
+  g.drawImage(sh, pad * Q, pad * Q);
   return c;
 }
 
@@ -180,7 +172,7 @@ export function glyphUrl(name: string, p: GlyphPaint): string {
   return u;
 }
 
-/** <img> of a glyph, pixel-scaled by CSS. */
+/** <img> of a glyph, scaled by CSS. */
 export function glyphImg(name: string, color: string, cls = 'f-glyph', secondary?: string): HTMLImageElement {
   const img = document.createElement('img');
   img.className = cls; img.alt = ''; img.draggable = false;

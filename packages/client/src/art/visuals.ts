@@ -5,6 +5,7 @@
 // ---------------------------------------------------------------------------
 import type { VisualBase } from '@fate/shared';
 import { Raster, makeCanvas, ctx2d } from './core/raster';
+import { artRes, tagRes } from './core/res';
 import { hexToRgb, mix, ramp, RGB, adjust } from './core/color';
 import { rng } from './core/rng';
 
@@ -266,13 +267,14 @@ export interface VisualSheet { canvas: HTMLCanvasElement; frameW: number; frameH
 
 export function buildVisualSheet(v: VisualBase, color: string, secondary?: string): VisualSheet {
   const d = DEFS[v] ?? DEFS.orb;
-  const sheet = makeCanvas(d.w * d.frames, d.h);
+  const K = artRes();
+  const sheet = tagRes(makeCanvas(d.w * d.frames * K, d.h * K), K);
   const sx = ctx2d(sheet);
   for (let f = 0; f < d.frames; f++) {
-    const r = new Raster(d.w, d.h);
+    const r = new Raster(d.w, d.h, K);
     const m = mats(r, color, secondary);
     d.draw(r, m, f, d.frames);
-    sx.drawImage(r.resolve({ rim: null, glowAlpha: 0.9 }), f * d.w, 0);
+    sx.drawImage(r.resolve({ rim: null, glowAlpha: 0.9 }), f * d.w * K, 0);
   }
   return { canvas: sheet, frameW: d.w, frameH: d.h, frames: d.frames, fps: d.fps };
 }

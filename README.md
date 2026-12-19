@@ -93,6 +93,81 @@ With the client dev server running:
 - <http://localhost:5173/ui-gallery.html> — every screen and window against a mock store (T8)
 - <http://localhost:5173/fx-gallery.html> — skill VFX, damage numbers, moments (T9)
 
+## Desktop app (Windows EXE)
+
+`packages/desktop` wraps the game in an Electron app: one double-click starts a private game
+server inside the app and opens the game in a 1280×720 window. The same EXE can also join an
+online server.
+
+```bash
+npm run desktop      # dev: build the client + desktop bundles, launch Electron (embedded server)
+npm run dist:win     # Windows x64: NSIS installer, portable single .exe and a zip → release/
+npm run dist:linux   # Linux x64 unpacked build → release/linux-unpacked/
+npm -w @fate/desktop run smoke   # headless check of the bundled server (node and Electron-as-node)
+```
+
+Outputs in `release/` (gitignored):
+
+| File | What it is |
+|---|---|
+| `Fate-Setup-<version>-x64.exe` | Installer (per-user, choose folder, desktop + Start-menu shortcuts). |
+| `Fate-<version>-portable-x64.exe` | Single self-extracting EXE, no install. |
+| `Fate-<version>-win-x64.zip` | The `win-unpacked/` folder zipped (contains `Fate.exe`). |
+
+**How it works.** `packages/desktop/scripts/build.mjs` uses esbuild to compile the whole server
+(plus name engine, skill forge, systems and AI director) into one file,
+`dist/server/fate-server.mjs`; the packaged app needs neither tsx nor the TypeScript sources. On
+launch the Electron main process forks that file with Electron's own Node
+(`ELECTRON_RUN_AS_NODE`) on a free `127.0.0.1` port, waits for its `ready` message, then loads the
+built client from `fate://app/` (a stable origin, so your login token survives restarts) with
+`?server=ws://127.0.0.1:<port>/ws` — the websocket override the client already supports in
+`src/net/client.ts`. On quit the server saves every character before the app exits.
+
+**Where things live** (Windows: `%APPDATA%\Fate`, Linux: `~/.config/Fate`):
+
+- `data/` — the embedded server's accounts and characters (`FATE_DATA_DIR`).
+- `logs/server.log` — server log of the last session.
+- `settings.json` — created on first launch:
+
+```json
+{
+  "serverUrl": "",
+  "anthropicApiKey": "",
+  "fullscreen": false
+}
+```
+
+| Option | Command line | Environment | settings.json |
+|---|---|---|---|
+| Join a remote server instead of the embedded one (`play.example.com`, `ws://10.0.0.5:2567`, `wss://…/ws`) | `--server=<url>` (`--local` forces embedded) | `FATE_SERVER_URL` | `serverUrl` |
+| Live AI director (Claude) in the embedded server | — | `ANTHROPIC_API_KEY` | `anthropicApiKey` |
+| Save folder | `--data-dir=<path>` | `FATE_DATA_DIR` | `dataDir` |
+| Dev chat commands | `--dev` | `FATE_DEV=1` | `devCommands` |
+| Start fullscreen | `--fullscreen` | — | `fullscreen` |
+| Allow F12 developer tools in a packaged build | `--devtools` | `FATE_DEVTOOLS=1` | — |
+
+Precedence: command line > environment > settings.json. Each server gets its own browser storage,
+so a local character and an online one never overwrite each other's login. For a key in the
+settings file, edit `settings.json` while the game is closed; the environment variable wins if both
+are set.
+
+**Keys.** F11 or Alt+Enter toggles fullscreen (remembered), Ctrl+F5 reloads. The window has no
+menu bar, remembers its size and position, and a second launch just focuses the running game.
+
+**Building the installer.** On Windows just run `npm install` then `npm run dist:win`. On Linux
+electron-builder needs Wine (32-bit too) for the NSIS installer and portable targets:
+
+```bash
+sudo dpkg --add-architecture i386 && sudo apt-get update
+sudo apt-get install -y wine64 wine32:i386
+mkdir -p "/run/user/$(id -u)"   # Wine 9 aborts with "free(): invalid pointer" without XDG_RUNTIME_DIR
+npm run dist:win
+```
+
+The app icon (`packages/desktop/build/icon.{svg,png,ico}`) is drawn by
+`npm -w @fate/desktop run icon`. Builds are unsigned, so Windows SmartScreen shows "More info →
+Run anyway" until a code-signing certificate is configured in `electron-builder.yml`.
+
 ## Tests
 
 ```bash
@@ -118,6 +193,8 @@ packages/
   client/       Phaser 3 + Vite web client: world scene, prediction, camera (core/),
                 procedural pixel art (art/), DOM UI overlay (ui/, styles/),
                 VFX & audio (fx/, audio/), plus the three galleries.
+  desktop/      Electron shell: embedded server (one esbuild bundle), window, settings,
+                icon and electron-builder packaging (`npm run dist:win`).
 scripts/dev.mjs Starts server and client together (`npm run dev`).
 docs/spec/      Original design drafts (ARCHITECTURE.md overrides them).
 ```

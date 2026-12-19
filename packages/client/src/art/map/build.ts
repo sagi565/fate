@@ -5,8 +5,8 @@
 // ---------------------------------------------------------------------------
 import type Phaser from 'phaser';
 import type { MapDef } from '@fate/shared';
-import { planMap } from './plan';
-import { renderSky, renderClouds, renderLayer } from './background';
+import { planMapCached } from './plan';
+import { renderSky, renderClouds, renderLayer, LAYER_W } from './background';
 import { renderPortalSheet, PORTAL_W, PORTAL_H, PORTAL_FRAMES } from './portal';
 import { addSheet, addImage, addAnim, softLight } from '../phaser';
 import { ambientTextures, AmbientSystem } from './ambient';
@@ -22,8 +22,24 @@ export interface BuiltMap {
 
 const LAYER_FACTORS = [0.1, 0.25, 0.5];
 
+/** A horizontally repeating, screen-fixed strip made of two images (smooth, any size). */
+class Strip {
+  readonly a: Phaser.GameObjects.Image;
+  readonly b: Phaser.GameObjects.Image;
+  constructor(scene: Phaser.Scene, key: string, depth: number, readonly w: number) {
+    this.a = scene.add.image(0, 0, key).setOrigin(0, 0).setScrollFactor(0).setDepth(depth);
+    this.b = scene.add.image(0, 0, key).setOrigin(0, 0).setScrollFactor(0).setDepth(depth);
+  }
+  place(x: number, y: number, scroll: number): void {
+    const off = ((scroll % this.w) + this.w) % this.w;
+    this.a.setPosition(x - off, y);
+    this.b.setPosition(x - off + this.w, y);
+  }
+  objs(): Phaser.GameObjects.GameObject[] { return [this.a, this.b]; }
+}
+
 export function buildMap(scene: Phaser.Scene, map: MapDef): BuiltMap {
-  const plan = planMap(map);
+  const plan = planMapCached(map);
   const t = plan.theme;
   const k = `map_${map.id}_${plan.seed}`;
   const objs: Phaser.GameObjects.GameObject[] = [];
@@ -34,25 +50,38 @@ export function buildMap(scene: Phaser.Scene, map: MapDef): BuiltMap {
   const sky = scene.add.image(0, 0, `${k}_sky`).setOrigin(0, 0).setScrollFactor(0).setDepth(-1000);
   objs.push(sky);
   const clouds = renderClouds(t, plan.seed);
-  let cloudTs: Phaser.GameObjects.TileSprite | null = null;
+  let cloudStrip: Strip | null = null;
   if (clouds) {
     addImage(scene, `${k}_clouds`, clouds);
-    cloudTs = scene.add.tileSprite(0, 0, 640, clouds.height, `${k}_clouds`).setOrigin(0, 0).setScrollFactor(0).setDepth(-960);
-    objs.push(cloudTs);
+    cloudStrip = new Strip(scene, `${k}_clouds`, -960, LAYER_W);
+    objs.push(...cloudStrip.objs());
   }
   const layers = t.layers.map((L, i) => {
     const cv = renderLayer(t, i, plan.seed);
     addImage(scene, `${k}_L${i}`, cv);
-    const ts = scene.add.tileSprite(0, 0, 640, cv.height, `${k}_L${i}`).setOrigin(0, 0).setScrollFactor(0).setDepth(-940 + i * 10);
-    objs.push(ts);
-    return { ts, f: L.factor ?? LAYER_FACTORS[i] ?? 0.3, h: 360 };
+    const strip = new Strip(scene, `${k}_L${i}`, -940 + i * 10, LAYER_W);
+    objs.push(...strip.objs());
+    return { strip, f: L.factor ?? LAYER_FACTORS[i] ?? 0.3, h: 360 };
   });
 
-  // --- terrain chunks (world space)
-  plan.chunks.forEach((c, i) => {
-    addImage(scene, `${k}_T${i}`, c.canvas);
-    objs.push(scene.add.image(c.x0, 0, `${k}_T${i}`).setOrigin(0, 0).setDepth(-100));
+  // --- terrain pieces + props (world space)
+  plan.ground.forEach((g, i) => {
+    addImage(scene, `${k}_G${i}`, g.canvas);
+    objs.push(scene.add.image(g.x, g.y, `${k}_G${i}`).setOrigin(0, 0).setDepth(-100));
   });
+  plan.platforms.forEach((g, i) => {
+    addImage(scene, `${k}_Pf${i}`, g.canvas);
+    objs.push(scene.add.image(g.x, g.y, `${k}_Pf${i}`).setOrigin(0, 0).setDepth(-100));
+  });
+  plan.ropes.forEach((g, i) => {
+    addImage(scene, `${k}_R${i}`, g.canvas);
+    objs.push(scene.add.image(g.x, g.y, `${k}_R${i}`).setOrigin(0, 0).setDepth(-99.5));
+  });
+  for (const pp of plan.props) {
+    const key = `${k}_prop_${pp.variant}`;
+    addImage(scene, key, pp.art.canvas);
+    objs.push(scene.add.image(pp.x, pp.y + 2, key).setOrigin(0.5, 1).setDepth(pp.front ? -99 : -101));
+  }
 
   // --- lights (additive, flickering)
   const lightKey = softLight(scene);
@@ -92,19 +121,14 @@ export function buildMap(scene: Phaser.Scene, map: MapDef): BuiltMap {
       const viewL = camX + ox, viewT = camY + oy;
       sky.setPosition(ox, oy).setDisplaySize(vw, vh);
       const groundV = map.groundY - viewT; // ground line in view units
-      const place = (ts: Phaser.GameObjects.TileSprite, f: number, texH: number, drift = 0) => {
-        const bottomV = f * groundV + (1 - f) * vh * 0.8;
-        ts.setPosition(ox, oy + bottomV - texH);
-        if (ts.width !== Math.ceil(vw)) ts.width = Math.ceil(vw);
-        ts.tilePositionX = viewL * f + drift;
-      };
-      if (cloudTs) {
+      if (cloudStrip) {
         const cy = oy + vh * 0.0 - (viewT - (map.groundY - vh * 0.8)) * 0.03;
-        cloudTs.setPosition(ox, cy);
-        if (cloudTs.width !== Math.ceil(vw)) cloudTs.width = Math.ceil(vw);
-        cloudTs.tilePositionX = viewL * 0.05 + time * 0.004;
+        cloudStrip.place(ox, cy, viewL * 0.05 + time * 0.004);
       }
-      for (const L of layers) place(L.ts, L.f, L.h);
+      for (const L of layers) {
+        const bottomV = L.f * groundV + (1 - L.f) * vh * 0.8;
+        L.strip.place(ox, oy + bottomV - L.h, viewL * L.f);
+      }
       // light flicker
       for (const L of lights) {
         const fl = 1 + Math.sin(time * 0.008 + L.seed) * L.l.flicker * 0.5 + Math.sin(time * 0.021 + L.seed * 3) * L.l.flicker * 0.3;

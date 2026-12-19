@@ -257,40 +257,48 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
     const map = s.map; if (!map) return;
     const u = ctx.unit();
     const W = 116; const H = Math.round(Math.max(36, Math.min(64, (W * map.height) / map.width)));
-    if (mmCanvas.width !== W || mmCanvas.height !== H) { mmCanvas.width = W; mmCanvas.height = H; mmCanvas.style.width = `${W}rem`; mmCanvas.style.height = `${H}rem`; }
+    const R = 4; // texels per UI unit: drawn as smooth vector shapes, never pixel-scaled
+    if (mmCanvas.width !== W * R || mmCanvas.height !== H * R) { mmCanvas.width = W * R; mmCanvas.height = H * R; mmCanvas.style.width = `${W}rem`; mmCanvas.style.height = `${H}rem`; }
     void u;
     const g = mmCanvas.getContext('2d')!;
+    g.setTransform(R, 0, 0, R, 0, 0);
     const sx = (W - 4) / map.width, sy = (H - 4) / map.height;
-    const X = (x: number) => Math.round(2 + x * sx), Y = (y: number) => Math.round(2 + y * sy);
+    const X = (x: number) => 2 + x * sx, Y = (y: number) => 2 + y * sy;
+    const pill = (x: number, y: number, w: number, h: number) => { g.beginPath(); g.roundRect(x, y, w, h, Math.min(w, h) / 2); g.fill(); };
+    const dot = (x: number, y: number, r: number) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
     g.clearRect(0, 0, W, H);
-    g.fillStyle = 'rgba(40,34,64,0.55)'; g.fillRect(0, 0, W, H);
-    g.fillStyle = 'rgba(255,255,255,0.03)'; for (let y = 0; y < H; y += 2) g.fillRect(0, y, W, 1);
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, 'rgba(52,44,84,0.55)'); bg.addColorStop(1, 'rgba(26,22,42,0.6)');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
     for (const p of map.platforms) {
       const ground = p.y >= map.groundY - 2;
-      g.fillStyle = ground ? '#6a6090' : '#9a90c0';
-      g.fillRect(X(p.x), Y(p.y), Math.max(2, Math.round(p.w * sx)), ground ? 2 : 1);
-      if (ground) { g.fillStyle = '#2a2440'; g.fillRect(X(p.x), Y(p.y) + 2, Math.max(2, Math.round(p.w * sx)), H); }
+      const w = Math.max(2, p.w * sx);
+      if (ground) { g.fillStyle = '#2a2440'; g.fillRect(X(p.x), Y(p.y) + 1, w, H); }
+      g.fillStyle = ground ? '#7a70a4' : '#a89ed0';
+      pill(X(p.x), Y(p.y) - 0.5, w, ground ? 1.8 : 1.3);
     }
-    g.fillStyle = '#c0a070';
-    for (const r of map.ropes) g.fillRect(X(r.x), Y(r.y1), 1, Math.max(1, Y(r.y2) - Y(r.y1)));
+    g.strokeStyle = '#c0a070'; g.lineWidth = 0.8; g.lineCap = 'round';
+    for (const r of map.ropes) { g.beginPath(); g.moveTo(X(r.x), Y(r.y1)); g.lineTo(X(r.x), Math.max(Y(r.y1) + 1, Y(r.y2))); g.stroke(); }
     for (const p of map.portals) {
-      g.fillStyle = p.rankReq ? RANK_COLORS[p.rankReq] : '#7fd4ff';
-      g.fillRect(X(p.x) - 1, Y(p.y) - 4, 3, 4);
-      g.fillStyle = '#ffffff'; g.fillRect(X(p.x), Y(p.y) - 3, 1, 1);
+      const c = p.rankReq ? RANK_COLORS[p.rankReq] : '#7fd4ff';
+      g.fillStyle = c; g.globalAlpha = 0.35; dot(X(p.x), Y(p.y) - 2.2, 3); g.globalAlpha = 1;
+      g.beginPath(); g.ellipse(X(p.x), Y(p.y) - 2.2, 1.4, 2.1, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff'; dot(X(p.x), Y(p.y) - 2.4, 0.6);
     }
     g.fillStyle = '#ffd84a';
-    for (const n of map.npcs) { g.fillRect(X(n.x) - 1, Y(n.y) - 3, 2, 2); }
+    for (const n of map.npcs) dot(X(n.x), Y(n.y) - 2, 1.15);
     const partyIds = new Set(s.party?.members.map((m) => m.id) ?? []);
     for (const p of players) {
       if (p.id === s.myId) continue;
       g.fillStyle = partyIds.has(p.id) ? '#6fd466' : 'rgba(255,255,255,0.85)';
-      g.fillRect(X(p.x) - 1, Y(p.y) - 3, 2, 3);
+      dot(X(p.x), Y(p.y) - 2, 1.3);
     }
     const me = players.find((p) => p.id === s.myId);
     if (me) {
       const t = (performance.now() / 400) % 2 < 1;
-      g.fillStyle = '#07060c'; g.fillRect(X(me.x) - 2, Y(me.y) - 5, 5, 6);
-      g.fillStyle = t ? '#ffe68a' : '#ffc23a'; g.fillRect(X(me.x) - 1, Y(me.y) - 4, 3, 4);
+      g.fillStyle = 'rgba(255,214,90,0.3)'; dot(X(me.x), Y(me.y) - 2.5, t ? 4 : 3.2);
+      g.fillStyle = '#07060c'; dot(X(me.x), Y(me.y) - 2.5, 2.4);
+      g.fillStyle = t ? '#ffe68a' : '#ffc23a'; dot(X(me.x), Y(me.y) - 2.5, 1.7);
     }
   };
   scope.raf((now) => {

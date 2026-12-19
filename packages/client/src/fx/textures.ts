@@ -1,41 +1,54 @@
-// Procedural FX texture atlases.
-//   fx-soft : smooth, LINEAR-filtered light (glows, smoke, slashes, shafts)  -> the "HD" layer
-//   fx-px   : NEAREST pixel particles + pixel font glyphs                   -> the "pixel" layer
+// Procedural FX texture atlases, painted at high resolution (world-unit frames).
+//   fx-soft : soft light (glows, smoke, slashes, shafts)
+//   fx-px   : small crisp particles (sparks, flakes, leaves, notes...) + the
+//             damage-number glyphs, lettered in a bold rounded game face
 // Everything is drawn white/grey so it can be tinted per skill / element at runtime.
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { GLYPHS } from './font';
+import { addCanvasTexture } from '../art/phaser';
+import { tagRes } from '../art/core/res';
+import { FONT_LABEL } from '../core/fonts';
 
 export const SOFT = 'fx-soft';
 export const PX = 'fx-px';
 
-type Painter = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+/** Painters work in WORLD units: the context is pre-scaled by the atlas resolution `f`. */
+type Painter = (ctx: CanvasRenderingContext2D, w: number, h: number, f: number) => void;
 interface FrameDef { name: string; w: number; h: number; paint: Painter }
 
-/** Simple shelf packer + painter. */
-function buildAtlas(scene: Phaser.Scene, key: string, width: number, frames: FrameDef[], linear: boolean): void {
+/**
+ * Shelf packer + painter. Frames are laid out in world units and painted at
+ * `f` texels per unit; the texture source reports world size (see
+ * art/phaser.ts) so sprites keep their world dimensions while the GPU samples
+ * the hi-res painting with linear filtering.
+ */
+function buildAtlas(scene: Phaser.Scene, key: string, width: number, frames: FrameDef[], f: number): void {
   if (scene.textures.exists(key)) return;
   const pad = 2;
   let x = pad, y = pad, rowH = 0;
   const placed: { f: FrameDef; x: number; y: number }[] = [];
-  for (const f of frames) {
-    if (x + f.w + pad > width) { x = pad; y += rowH + pad; rowH = 0; }
-    placed.push({ f, x, y });
-    x += f.w + pad; rowH = Math.max(rowH, f.h);
+  for (const fr of frames) {
+    if (x + fr.w + pad > width) { x = pad; y += rowH + pad; rowH = 0; }
+    placed.push({ f: fr, x, y });
+    x += fr.w + pad; rowH = Math.max(rowH, fr.h);
   }
-  const height = Phaser.Math.Pow2.GetNext(y + rowH + pad);
+  const height = Math.ceil(y + rowH + pad);
   const canvas = document.createElement('canvas');
-  canvas.width = width; canvas.height = height;
+  canvas.width = Math.ceil(width * f); canvas.height = Math.ceil(height * f);
   const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   for (const p of placed) {
     ctx.save();
+    ctx.scale(f, f);
     ctx.translate(p.x, p.y);
     ctx.beginPath(); ctx.rect(0, 0, p.f.w, p.f.h); ctx.clip();
-    p.f.paint(ctx, p.f.w, p.f.h);
+    p.f.paint(ctx, p.f.w, p.f.h, f);
     ctx.restore();
   }
-  const tex = scene.textures.addCanvas(key, canvas)!;
+  tagRes(canvas, f);
+  const tex = addCanvasTexture(scene, key, canvas);
+  if (!tex) return;
   for (const p of placed) tex.add(p.f.name, 0, p.x, p.y, p.f.w, p.f.h);
-  tex.setFilter(linear ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
 }
 
 // ------------------------------------------------------------------ soft frames
@@ -61,8 +74,9 @@ const smoke = (seed: number): Painter => (ctx, w, h) => {
 };
 
 /** Crescent smear used by melee slashes. `thick` = relative thickness of the blade arc. */
-const crescent = (thick: number): Painter => (ctx, w, h) => {
-  const cx = w / 2, cy = h / 2, R = w / 2 - 2;
+const crescent = (thick: number): Painter => (ctx, W, H, f) => {
+  const w = Math.round(W * f), h = Math.round(H * f);
+  const cx = w / 2, cy = h / 2, R = w / 2 - 2 * f;
   const img = ctx.createImageData(w, h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
@@ -84,7 +98,7 @@ const crescent = (thick: number): Painter => (ctx, w, h) => {
   // putImageData ignores transforms/clips, so stage through a scratch canvas
   const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
   tmp.getContext('2d')!.putImageData(img, 0, 0);
-  ctx.drawImage(tmp, 0, 0);
+  ctx.drawImage(tmp, 0, 0, W, H);
 };
 
 const SOFT_FRAMES: FrameDef[] = [
@@ -130,8 +144,8 @@ const SOFT_FRAMES: FrameDef[] = [
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.15, 'rgba(0,0,0,1)'); v.addColorStop(0.7, 'rgba(0,0,0,0.6)'); v.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
   } },
-  { name: 'flare', w: 64, h: 64, paint: (ctx, w, h) => {
-    radial([[0, 0.9], [0.15, 0.5], [0.4, 0.08], [1, 0]])(ctx, w, h);
+  { name: 'flare', w: 64, h: 64, paint: (ctx, w, h, f) => {
+    radial([[0, 0.9], [0.15, 0.5], [0.4, 0.08], [1, 0]])(ctx, w, h, f);
     ctx.globalCompositeOperation = 'lighter';
     for (const [sx, sy] of [[1, 0.09], [0.09, 1]]) {
       const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
@@ -173,95 +187,206 @@ const SOFT_FRAMES: FrameDef[] = [
     for (let i = 0; i <= 6; i++) { const a = (i * 2 * Math.PI * 2) / 6 - Math.PI / 2; const px = cx + Math.cos(a) * (w / 2 - 12), py = cy + Math.sin(a) * (w / 2 - 12); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
     ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    for (let i = 0; i < 12; i++) { const a = (i * Math.PI * 2) / 12; ctx.fillRect(cx + Math.cos(a) * (w / 2 - 7.5) - 1.5, cy + Math.sin(a) * (w / 2 - 7.5) - 1.5, 3, 3); }
+    for (let i = 0; i < 12; i++) { const a = (i * Math.PI * 2) / 12; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (w / 2 - 7.5), cy + Math.sin(a) * (w / 2 - 7.5), 1.6, 0, Math.PI * 2); ctx.fill(); }
   } },
 ];
 
-// ------------------------------------------------------------------ pixel frames
-const grid = (rows: string, shades: Record<string, string> = { '#': '#ffffff', '+': '#d8d8d8', '-': '#a8a8a8', 'o': '#ffffff' }): FrameDef['paint'] => (ctx) => {
-  rows.split('|').forEach((r, y) => r.split('').forEach((c, x) => {
-    const col = shades[c]; if (!col) return;
-    ctx.fillStyle = col; ctx.fillRect(x, y, 1, 1);
-  }));
-};
-const gridFrame = (name: string, rows: string, shades?: Record<string, string>): FrameDef => {
-  const r = rows.split('|');
-  return { name, w: r[0].length, h: r.length, paint: grid(rows, shades) };
-};
+// ------------------------------------------------------------------ small particles
+// Same names and world sizes as the old pixel sprites, now drawn as smooth
+// vector shapes (white / light grey facets so per-element tints still read).
+const W1 = '#ffffff', W2 = '#dcdcdc', W3 = '#a9a9a9';
+const TAU = Math.PI * 2;
+
+function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, core = 1, soft = 0.35): void {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(255,255,255,${core})`);
+  g.addColorStop(Math.max(0.05, 1 - soft), `rgba(255,255,255,${core * 0.9})`);
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+}
+function star(ctx: CanvasRenderingContext2D, cx: number, cy: number, R: number, r: number, n = 4, rot = -Math.PI / 2): void {
+  ctx.beginPath();
+  for (let i = 0; i < n * 2; i++) {
+    const a = rot + (i * Math.PI) / n, rad = i % 2 ? r : R;
+    const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+    if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+  }
+  ctx.closePath();
+}
+function leaf(rot: number, shade = W2): Painter {
+  return (ctx, w, h) => {
+    ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(rot);
+    const L = Math.max(w, h) * 0.5, Wd = Math.min(w, h) * 0.42;
+    ctx.beginPath(); ctx.moveTo(-L, 0);
+    ctx.quadraticCurveTo(0, -Wd * 1.5, L, 0); ctx.quadraticCurveTo(0, Wd * 1.5, -L, 0); ctx.closePath();
+    const g = ctx.createLinearGradient(0, -Wd, 0, Wd);
+    g.addColorStop(0, W1); g.addColorStop(1, shade);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = W3; ctx.lineWidth = 0.28; ctx.beginPath(); ctx.moveTo(-L * 0.8, 0); ctx.lineTo(L * 0.85, 0); ctx.stroke();
+    ctx.restore();
+  };
+}
+function petalShape(rot: number): Painter {
+  return (ctx, w, h) => {
+    ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(rot);
+    const r = Math.min(w, h) * 0.48;
+    ctx.beginPath(); ctx.moveTo(0, r);
+    ctx.bezierCurveTo(-r * 1.25, r * 0.2, -r * 0.7, -r * 1.05, 0, -r * 0.55);
+    ctx.bezierCurveTo(r * 0.7, -r * 1.05, r * 1.25, r * 0.2, 0, r); ctx.closePath();
+    const g = ctx.createRadialGradient(0, -r * 0.3, 0, 0, 0, r * 1.1);
+    g.addColorStop(0, W1); g.addColorStop(1, W2);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.restore();
+  };
+}
 
 const PX_FRAMES: FrameDef[] = [
-  gridFrame('p1', '#'),
-  gridFrame('p2', '##|##'),
-  gridFrame('p3', '+#+|###|+#+'),
-  gridFrame('ember', '.+.|+#+|.+.'),
-  gridFrame('spark', '+###+'),
-  gridFrame('rain', '+|#|#|#|#|+'),
-  gridFrame('drop', '.+.|+#+|###|+#+'),
-  gridFrame('snow', '.+.|+#+|.+.'),
-  gridFrame('snowBig', '..#..|.+#+.|##o##|.+#+.|..#..'),
-  gridFrame('star4', '..#..|..#..|##o##|..#..|..#..'),
-  gridFrame('star7', '...#...|...#...|..+#+..|###o###|..+#+..|...#...|...#...'),
-  gridFrame('leaf0', '..++#|.+###|+###.|##+..'),
-  gridFrame('leaf1', '.##..|+###+|.+###|...+#'),
-  gridFrame('petal', '.##.|####|+##+|.++.'),
-  gridFrame('petal1', '.#+|###|+#.'),
-  gridFrame('bit', '##|#+'),
-  gridFrame('confetti', '###|+++'),
-  gridFrame('plus', '.#.|###|.#.'),
-  gridFrame('plusBig', '..##..|..##..|######|######|..##..|..##..'),
-  gridFrame('note', '..##|..#+|..#.|..#.|###.|###.'),
-  gridFrame('ash', '+#|#+|.+'),
-  gridFrame('shardPx', '.#.|+#+|###|+#+|.#.|.+.'),
-  gridFrame('dust', '.++.|+##+|+##+|.++.'),
-  gridFrame('chip', '##+|+#.'),
+  { name: 'p1', w: 1, h: 1, paint: (c) => dot(c, 0.5, 0.5, 0.62, 1, 0.45) },
+  { name: 'p2', w: 2, h: 2, paint: (c) => dot(c, 1, 1, 1, 1, 0.35) },
+  { name: 'p3', w: 3, h: 3, paint: (c) => dot(c, 1.5, 1.5, 1.5, 1, 0.5) },
+  { name: 'ember', w: 3, h: 3, paint: (c) => { dot(c, 1.5, 1.5, 1.5, 0.75, 0.85); dot(c, 1.5, 1.5, 0.8, 1, 0.3); } },
+  { name: 'spark', w: 5, h: 1, paint: (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0.2)'); g.addColorStop(0.5, W1); g.addColorStop(1, 'rgba(255,255,255,0.2)');
+    c.fillStyle = g; c.beginPath(); c.ellipse(w / 2, h / 2, w / 2, h * 0.45, 0, 0, TAU); c.fill();
+  } },
+  { name: 'rain', w: 1, h: 6, paint: (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(255,255,255,0.1)'); g.addColorStop(0.75, W1); g.addColorStop(1, W2);
+    c.fillStyle = g; c.beginPath(); c.ellipse(w / 2, h / 2, w * 0.38, h / 2, 0, 0, TAU); c.fill();
+  } },
+  { name: 'drop', w: 3, h: 4, paint: (c, w, h) => {
+    c.beginPath(); c.moveTo(w / 2, 0.1);
+    c.bezierCurveTo(w * 0.62, h * 0.35, w, h * 0.5, w, h * 0.68);
+    c.arc(w / 2, h * 0.68, w / 2, 0, Math.PI); c.bezierCurveTo(0, h * 0.5, w * 0.38, h * 0.35, w / 2, 0.1); c.closePath();
+    const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, W1); g.addColorStop(1, W3);
+    c.fillStyle = g; c.fill(); dot(c, w * 0.35, h * 0.6, 0.45, 1, 0.2);
+  } },
+  { name: 'snow', w: 3, h: 3, paint: (c) => { dot(c, 1.5, 1.5, 1.45, 0.9, 0.6); dot(c, 1.5, 1.5, 0.85, 1, 0.3); } },
+  { name: 'snowBig', w: 5, h: 5, paint: (c, w, h) => {
+    c.strokeStyle = W1; c.lineCap = 'round'; c.lineWidth = 0.55;
+    for (let i = 0; i < 3; i++) { const a = (i * Math.PI) / 3 + Math.PI / 2; c.beginPath(); c.moveTo(w / 2 - Math.cos(a) * 2.1, h / 2 - Math.sin(a) * 2.1); c.lineTo(w / 2 + Math.cos(a) * 2.1, h / 2 + Math.sin(a) * 2.1); c.stroke(); }
+    dot(c, w / 2, h / 2, 1, 1, 0.3);
+  } },
+  { name: 'star4', w: 5, h: 5, paint: (c, w, h) => { dot(c, w / 2, h / 2, 1.6, 0.5, 0.9); star(c, w / 2, h / 2, 2.45, 0.6); c.fillStyle = W1; c.fill(); } },
+  { name: 'star7', w: 7, h: 7, paint: (c, w, h) => {
+    dot(c, w / 2, h / 2, 2.4, 0.55, 0.9);
+    star(c, w / 2, h / 2, 2.2, 0.45, 4, -Math.PI / 4); c.fillStyle = W2; c.fill();
+    star(c, w / 2, h / 2, 3.45, 0.62); c.fillStyle = W1; c.fill();
+  } },
+  { name: 'leaf0', w: 5, h: 4, paint: leaf(-0.6) },
+  { name: 'leaf1', w: 5, h: 4, paint: leaf(0.55, W3) },
+  { name: 'petal', w: 4, h: 4, paint: petalShape(0.3) },
+  { name: 'petal1', w: 3, h: 3, paint: petalShape(-0.7) },
+  { name: 'bit', w: 2, h: 2, paint: (c, w, h) => {
+    c.beginPath(); c.roundRect(0.1, 0.1, w - 0.2, h - 0.2, 0.55);
+    const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, W1); g.addColorStop(1, W3); c.fillStyle = g; c.fill();
+  } },
+  { name: 'confetti', w: 3, h: 2, paint: (c, w, h) => {
+    c.beginPath(); c.roundRect(0.1, 0.15, w - 0.2, h - 0.3, 0.35);
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0.45, W1); g.addColorStop(0.55, W2); c.fillStyle = g; c.fill();
+  } },
+  { name: 'plus', w: 3, h: 3, paint: (c, w, h) => {
+    c.fillStyle = W1; c.beginPath(); c.roundRect(w / 2 - 0.55, 0.1, 1.1, h - 0.2, 0.5); c.roundRect(0.1, h / 2 - 0.55, w - 0.2, 1.1, 0.5); c.fill();
+  } },
+  { name: 'plusBig', w: 6, h: 6, paint: (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, W1); g.addColorStop(1, W2);
+    c.fillStyle = g; c.beginPath(); c.roundRect(w / 2 - 1.1, 0.2, 2.2, h - 0.4, 0.9); c.roundRect(0.2, h / 2 - 1.1, w - 0.4, 2.2, 0.9); c.fill();
+  } },
+  { name: 'note', w: 4, h: 6, paint: (c, w, h) => {
+    c.fillStyle = W1;
+    c.beginPath(); c.ellipse(1.35, h - 1.05, 1.25, 0.9, -0.35, 0, TAU); c.fill();
+    c.fillRect(2.15, 0.4, 0.55, h - 1.4);
+    c.beginPath(); c.moveTo(2.4, 0.3); c.quadraticCurveTo(4.1, 1.1, 3.5, 2.9); c.quadraticCurveTo(3.3, 1.7, 2.4, 1.6); c.closePath(); c.fill();
+  } },
+  { name: 'ash', w: 2, h: 3, paint: (c) => {
+    c.beginPath(); c.moveTo(0.3, 0.5); c.lineTo(1.7, 0.2); c.lineTo(1.8, 1.6); c.lineTo(1.1, 2.8); c.lineTo(0.2, 1.8); c.closePath();
+    const g = c.createLinearGradient(0, 0, 2, 3); g.addColorStop(0, W1); g.addColorStop(1, W3); c.fillStyle = g; c.fill();
+  } },
+  { name: 'shardPx', w: 3, h: 6, paint: (c, w, h) => {
+    c.beginPath(); c.moveTo(w / 2, 0.1); c.lineTo(w - 0.15, h * 0.42); c.lineTo(w / 2, h - 0.1); c.lineTo(0.15, h * 0.42); c.closePath();
+    c.fillStyle = W2; c.fill();
+    c.beginPath(); c.moveTo(w / 2, 0.1); c.lineTo(w - 0.15, h * 0.42); c.lineTo(w / 2, h - 0.1); c.closePath(); c.fillStyle = W1; c.fill();
+  } },
+  { name: 'dust', w: 4, h: 4, paint: (c, w, h) => dot(c, w / 2, h / 2, 1.95, 0.85, 0.75) },
+  { name: 'chip', w: 3, h: 2, paint: (c) => {
+    c.beginPath(); c.moveTo(0.15, 0.4); c.lineTo(2.2, 0.15); c.lineTo(2.85, 1.0); c.lineTo(1.4, 1.85); c.lineTo(0.3, 1.5); c.closePath();
+    const g = c.createLinearGradient(0, 0, 0, 2); g.addColorStop(0.3, W1); g.addColorStop(1, W3); c.fillStyle = g; c.fill();
+  } },
 ];
 
-// Glyph frames: three sizes. s = small labels (cell 1), n = normal numbers (cell 2), c = crits (cell 3).
-function glyphFrame(set: 's' | 'n' | 'c', ch: string): FrameDef {
-  const g = GLYPHS[ch];
-  const cell = set === 's' ? 1 : set === 'n' ? 2 : 3;
-  const o = 1; // outline texels
-  const w = g.w * cell + o * 2, h = g.h * cell + o * 2 + 1; // +1 drop shadow
+// ------------------------------------------------------------------ number glyphs
+// Three sizes: s = small labels, n = normal numbers, c = crits / banners.
+// Bold rounded face, dark rounded outline, soft drop shadow, light-to-grey
+// vertical gradient (runtime tint turns it into a lit coloured gradient).
+type GlyphSet = 's' | 'n' | 'c';
+const GLYPH_SIZE: Record<GlyphSet, { size: number; outline: number; shadow: number }> = {
+  s: { size: 10, outline: 1.5, shadow: 0.9 },
+  n: { size: 19, outline: 2.4, shadow: 1.4 },
+  c: { size: 28, outline: 3.2, shadow: 2 },
+};
+const ADV = new Map<string, number>();
+let measureCtx: CanvasRenderingContext2D | null = null;
+function glyphFont(set: GlyphSet): string { return `700 ${GLYPH_SIZE[set].size}px ${FONT_LABEL}`; }
+function measure(set: GlyphSet, ch: string): { w: number; asc: number } {
+  measureCtx ??= document.createElement('canvas').getContext('2d')!;
+  measureCtx.font = glyphFont(set);
+  const m = measureCtx.measureText(ch === ' ' ? 'n' : ch);
+  const cap = measureCtx.measureText('H').actualBoundingBoxAscent || GLYPH_SIZE[set].size * 0.7;
+  return { w: ch === ' ' ? m.width * 0.55 : m.width, asc: cap };
+}
+
+function glyphFrame(set: GlyphSet, ch: string): FrameDef {
+  const { size, outline, shadow } = GLYPH_SIZE[set];
+  const { w: tw, asc } = measure(set, ch);
+  const pad = outline + 0.6;
+  const desc = size * 0.08;
+  const w = Math.ceil(tw + pad * 2), h = Math.ceil(asc + desc + pad * 2 + shadow);
+  ADV.set(`${set}:${ch}`, tw + outline * 0.7);
   return {
     name: `${set}:${ch}`, w, h,
     paint: (ctx) => {
-      const ink = (x: number, y: number) => {
-        const gx = Math.floor((x - o) / cell), gy = Math.floor((y - o) / cell);
-        return gx >= 0 && gy >= 0 && gx < g.w && gy < g.h && g.rows[gy][gx];
-      };
-      // drop shadow + outline (8-neighbourhood dilation of ink)
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        if (ink(x, y)) continue;
-        let near = false, shadow = false;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (ink(x + dx, y + dy)) near = true;
-        if (!near && ink(x, y - 2)) shadow = true;
-        if (near) { ctx.fillStyle = '#1b1026'; ctx.fillRect(x, y, 1, 1); }
-        else if (shadow) { ctx.fillStyle = 'rgba(27,16,38,0.55)'; ctx.fillRect(x, y, 1, 1); }
-      }
-      const innerH = g.h * cell;
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        if (!ink(x, y)) continue;
-        const t = (y - o) / Math.max(1, innerH - 1);
-        // top highlight band, warm-white body, darker base: tint turns this into a lit gradient
-        const v = t < 0.2 ? 255 : t < 0.55 ? 238 : t < 0.8 ? 205 : 172;
-        ctx.fillStyle = `rgb(${v},${v},${v})`; ctx.fillRect(x, y, 1, 1);
-      }
+      if (ch === ' ') return;
+      const bx = pad, by = pad + asc;
+      ctx.font = glyphFont(set);
+      ctx.textBaseline = 'alphabetic';
+      ctx.lineJoin = 'round'; ctx.miterLimit = 2;
+      // soft drop shadow, then the dark rounded outline
+      ctx.strokeStyle = 'rgba(20,10,32,0.5)'; ctx.fillStyle = 'rgba(20,10,32,0.5)';
+      ctx.lineWidth = outline * 2;
+      ctx.strokeText(ch, bx, by + shadow); ctx.fillText(ch, bx, by + shadow);
+      ctx.strokeStyle = '#1b1026';
+      ctx.strokeText(ch, bx, by);
+      const g = ctx.createLinearGradient(0, by - asc, 0, by);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.42, '#f4f4f4'); g.addColorStop(0.58, '#d6d6d6'); g.addColorStop(1, '#a8a8a8');
+      ctx.fillStyle = g;
+      ctx.fillText(ch, bx, by);
+      // glossy top edge
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, w, by - asc * 0.62); ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(ch, bx, by);
+      ctx.restore();
     },
   };
 }
 
+/** Atlas resolution: soft light needs little, small sprites and glyphs need a lot. */
+const SOFT_RES = 2;
+const PX_RES = 6;
+
 export function ensureFxTextures(scene: Phaser.Scene): void {
-  buildAtlas(scene, SOFT, 512, SOFT_FRAMES, true);
+  buildAtlas(scene, SOFT, 512, SOFT_FRAMES, SOFT_RES);
   const glyphs: FrameDef[] = [];
   for (const ch of Object.keys(GLYPHS)) for (const set of ['s', 'n', 'c'] as const) glyphs.push(glyphFrame(set, ch));
-  buildAtlas(scene, PX, 256, [...PX_FRAMES, ...glyphs], false);
+  buildAtlas(scene, PX, 320, [...PX_FRAMES, ...glyphs], PX_RES);
 }
 
 export const SMOKE_FRAMES = ['smoke0', 'smoke1', 'smoke2'];
 
-/** Glyph metrics for layout (texel width of a frame, minus outline overlap). */
-export function glyphAdvance(set: 's' | 'n' | 'c', ch: string): number {
-  const g = GLYPHS[ch] ?? GLYPHS[' '];
-  const cell = set === 's' ? 1 : set === 'n' ? 2 : 3;
-  return g.w * cell + 2 - 1 + (set === 's' ? 0 : 0);
+/** Pen advance (world units) after a glyph frame, including a little outline overlap. */
+export function glyphAdvance(set: GlyphSet, ch: string): number {
+  const a = ADV.get(`${set}:${ch}`);
+  if (a !== undefined) return a;
+  const m = measure(set, ch);
+  return m.w + GLYPH_SIZE[set].outline * 0.7;
 }

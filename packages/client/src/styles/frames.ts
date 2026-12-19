@@ -1,7 +1,8 @@
 // ============================================================================
-// Pixel 9-slice frames, generated at runtime into PNG data URLs and exposed as
-// CSS custom properties (--fr-<name>) for `border-image`. One source pixel maps to
-// one UI pixel (1rem), so every frame stays razor-crisp at any integer UI scale.
+// 9-slice UI frames, generated at runtime as SVG data URLs and exposed as CSS
+// custom properties (--fr-<name>) for `border-image`. The SVG's user unit is one
+// UI pixel (1rem), so the CSS slice numbers stay small integers while the
+// browser rasterises the rounded, gradient-lit trim smoothly at any UI scale.
 // ============================================================================
 import type { Rank } from '@fate/shared';
 import { RANK_COLORS } from '@fate/shared';
@@ -9,52 +10,53 @@ import { RANK_COLORS } from '@fate/shared';
 interface Ring { c: string; hl?: string; sh?: string }
 interface FrameSpec { rings: Ring[]; fill: string; fillHl?: string; chamfer?: number; gem?: string; studs?: string; inner?: number }
 
-function hex(c: string): [number, number, number, number] {
-  if (c === 'transparent') return [0, 0, 0, 0];
-  const m = c.match(/^rgba?\(([^)]+)\)$/);
-  if (m) { const p = m[1].split(',').map((s) => parseFloat(s)); return [p[0], p[1], p[2], Math.round((p[3] ?? 1) * 255)]; }
-  const v = parseInt(c.slice(1), 16);
-  return [(v >> 16) & 255, (v >> 8) & 255, v & 255, 255];
-}
-
-/** Draws concentric rings around a fill. Returns { url, slice }. */
+let gid = 0;
+/** Draws concentric rounded rings around a fill. Returns { url, slice }. */
 function frame(spec: FrameSpec): { url: string; slice: number } {
   const R = spec.rings.length;
   const slice = R + (spec.inner ?? 1);
   const S = slice * 2 + 2;
-  const c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d')!;
-  const img = g.createImageData(S, S);
-  const put = (x: number, y: number, col: string) => {
-    const [r, gg, b, a] = hex(col); const i = (y * S + x) * 4;
-    img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = a;
+  // corner radius grows with the old chamfer, clamped inside the slice
+  const rad = Math.min(slice - 0.25, 1.2 + (spec.chamfer ?? 1) * 1.15);
+  const defs: string[] = [];
+  const body: string[] = [];
+  const rr = (i: number, fill: string) => {
+    const r = Math.max(0.3, rad - i * 0.85);
+    body.push(`<rect x="${i}" y="${i}" width="${S - i * 2}" height="${S - i * 2}" rx="${r.toFixed(2)}" fill="${fill}"/>`);
   };
-  const ch = spec.chamfer ?? 1;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const dx = Math.min(x, S - 1 - x), dy = Math.min(y, S - 1 - y);
-    const d = Math.min(dx, dy);
-    // chamfered corners: pixels whose (dx+dy) is below the chamfer are cut / pushed inward
-    const cornerD = dx + dy - ch;
-    if (cornerD < 0) continue;
-    const ringIdx = Math.min(d, cornerD);
-    if (ringIdx < R) {
-      const ring = spec.rings[ringIdx];
-      const topLeft = (y < S / 2 && dy === ringIdx) || (x < S / 2 && dx === ringIdx);
-      const botRight = (y >= S / 2 && dy === ringIdx) || (x >= S / 2 && dx === ringIdx);
-      put(x, y, topLeft && ring.hl ? ring.hl : botRight && ring.sh ? ring.sh : ring.c);
-    } else {
-      put(x, y, spec.fillHl && (dy === R && y < S / 2) ? spec.fillHl : spec.fill);
-    }
+  spec.rings.forEach((ring, i) => {
+    if (ring.hl || ring.sh) {
+      const id = `g${gid++}`;
+      defs.push(`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">`
+        + `<stop offset="0" stop-color="${ring.hl ?? ring.c}"/><stop offset=".45" stop-color="${ring.c}"/>`
+        + `<stop offset=".55" stop-color="${ring.c}"/><stop offset="1" stop-color="${ring.sh ?? ring.c}"/></linearGradient>`);
+      rr(i, `url(#${id})`);
+    } else rr(i, ring.c);
+  });
+  // the fill punches through the rings' inner area (clear first so translucent fills stay translucent)
+  const inner = Math.max(0.3, rad - R * 0.85);
+  const holeId = `m${gid++}`;
+  defs.push(`<mask id="${holeId}"><rect width="${S}" height="${S}" fill="#fff"/>`
+    + `<rect x="${R}" y="${R}" width="${S - R * 2}" height="${S - R * 2}" rx="${inner.toFixed(2)}" fill="#000"/></mask>`);
+  const rings = body.join('');
+  const fillParts = [`<rect x="${R}" y="${R}" width="${S - R * 2}" height="${S - R * 2}" rx="${inner.toFixed(2)}" fill="${spec.fill}"/>`];
+  if (spec.fillHl) {
+    const id = `h${gid++}`;
+    defs.push(`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${spec.fillHl}" stop-opacity=".9"/>`
+      + `<stop offset="1" stop-color="${spec.fillHl}" stop-opacity="0"/></linearGradient>`);
+    fillParts.push(`<rect x="${R}" y="${R}" width="${S - R * 2}" height="1.1" rx="${Math.min(inner, 0.55).toFixed(2)}" fill="url(#${id})"/>`);
   }
+  const gems: string[] = [];
   if (spec.gem) {
-    // tiny diamond gems sitting on each corner of the trim
-    const o = Math.max(1, R - 2);
-    for (const [cx, cy] of [[o + 1, o + 1], [S - 2 - o, o + 1], [o + 1, S - 2 - o], [S - 2 - o, S - 2 - o]]) {
-      put(cx, cy, spec.gem);
+    const o = Math.max(1, R - 2) + 1.5;
+    for (const [cx, cy] of [[o, o], [S - o, o], [o, S - o], [S - o, S - o]]) {
+      gems.push(`<circle cx="${cx}" cy="${cy}" r="1.2" fill="${spec.gem}" opacity=".35"/>`
+        + `<path d="M${cx} ${cy - 0.85}L${cx + 0.85} ${cy}L${cx} ${cy + 0.85}L${cx - 0.85} ${cy}Z" fill="${spec.gem}"/>`);
     }
   }
-  g.putImageData(img, 0, 0);
-  return { url: c.toDataURL(), slice };
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">`
+    + `<defs>${defs.join('')}</defs><g mask="url(#${holeId})">${rings}</g>${fillParts.join('')}${gems.join('')}</svg>`;
+  return { url: `data:image/svg+xml,${encodeURIComponent(svg)}`, slice };
 }
 
 const INK = '#07060c';

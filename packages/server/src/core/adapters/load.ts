@@ -14,10 +14,30 @@ function isNotFound(err: unknown, spec: string): boolean {
   return missing === target || missing.includes(`${target}/`) || missing === target.replace(/\.ts$/, '');
 }
 
+/**
+ * Modules linked statically into a single-file build (the desktop app bundles the
+ * server with esbuild, where file-URL dynamic imports cannot be resolved). Keys are
+ * package names ('@fate/name-engine') or paths relative to packages/server/src
+ * ('content/items.ts'), matched against the specifiers passed to tryImport.
+ */
+const BUNDLED = new Map<string, unknown>();
+export function registerBundledModules(mods: Record<string, unknown>): void {
+  for (const [key, mod] of Object.entries(mods)) BUNDLED.set(key.replace(/\\/g, '/'), mod);
+}
+function bundled(spec: string): unknown {
+  if (BUNDLED.size === 0) return undefined;
+  if (BUNDLED.has(spec)) return BUNDLED.get(spec);
+  const path = spec.replace(/\\/g, '/');
+  for (const [key, mod] of BUNDLED) if (path.endsWith(`/${key}`)) return mod;
+  return undefined;
+}
+
 /** Try each specifier in order; returns the first module that loads. */
 export async function tryImport<T>(specifiers: string[], log?: (...a: unknown[]) => void): Promise<LoadResult<T>> {
   let lastError: string | undefined;
   for (const spec of specifiers) {
+    const linked = bundled(spec);
+    if (linked) return { mod: linked as T, from: `bundled:${spec}` };
     try {
       const mod = (await import(/* @vite-ignore */ spec)) as T;
       return { mod, from: spec };

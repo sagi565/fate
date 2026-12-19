@@ -36,7 +36,7 @@ export function createFallbackFx(): FxApi {
   function floatText(x: number, y: number, text: string, fill: string, size: number): void {
     if (!scene) return;
     const t = scene.add.text(x, y, text, {
-      fontFamily: 'Silkscreen, monospace', fontSize: `${size}px`, color: fill, stroke: '#140e1c', strokeThickness: 3,
+      fontFamily: '"Fredoka", "Nunito", sans-serif', fontStyle: '700', fontSize: `${size}px`, color: fill, stroke: '#140e1c', strokeThickness: 3,
     }).setOrigin(0.5, 1).setDepth(900).setResolution(scene.cameras.main.zoom);
     scene.tweens.add({ targets: t, y: y - 26, alpha: { from: 1, to: 0 }, ease: 'Cubic.easeOut', duration: 900, onComplete: () => t.destroy() });
   }

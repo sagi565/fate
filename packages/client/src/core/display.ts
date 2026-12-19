@@ -1,24 +1,31 @@
 // ============================================================================
-// Pixel-perfect display. The world is authored at 640×360 (VIEW_W×VIEW_H).
-// The canvas backbuffer is that size times an integer factor S (chosen from
-// the window size in *device* pixels), and every camera zooms by S. Sprites
-// therefore stay perfectly crisp, while motion and text get S× finer steps
-// than the chunky 640×360 grid ("pixel, but not too much").
-// The canvas is letterboxed in the window; the layout is published as CSS
-// variables (--game-scale/left/top/w/h) so the DOM UI can align to it.
+// High-resolution display. The world is authored at 640×360 (VIEW_W×VIEW_H)
+// world units. The canvas backbuffer covers the letterboxed 16:9 game rect at
+// full device resolution, and every world camera zooms by
+//   zoom = backbuffer px per world unit   (fractional: 1280×720 → 2, 1080p → 3,
+//                                           1366×768 → 2.13, 4K → 6)
+// Textures are painted at matching resolution (src/art/core/res.ts) and drawn
+// with smooth filtering + antialiasing, so nothing looks pixelated at any size.
+// The layout is published as CSS variables (--game-scale/left/top/w/h) so the
+// DOM UI can align to it.
 // ============================================================================
 import { VIEW_H, VIEW_W } from '@fate/shared';
 
 export interface DisplayInfo {
-  /** Integer zoom applied to world cameras (backbuffer px per world px). */
+  /** Camera zoom: backbuffer px per world unit (may be fractional). */
   zoom: number;
+  /** Backbuffer size in device px. */
+  bufferW: number; bufferH: number;
   /** CSS px of the letterboxed game rect. */
   left: number; top: number; width: number; height: number;
-  /** CSS px per world px (may be fractional on HiDPI). */
+  /** CSS px per world unit. */
   cssScale: number;
 }
 
-let current: DisplayInfo = { zoom: 1, left: 0, top: 0, width: VIEW_W, height: VIEW_H, cssScale: 1 };
+/** Backbuffers above this many device px wide are capped (perf); CSS still scales up. */
+const MAX_BUFFER_W = 3840;
+
+let current: DisplayInfo = { zoom: 1, bufferW: VIEW_W, bufferH: VIEW_H, left: 0, top: 0, width: VIEW_W, height: VIEW_H, cssScale: 1 };
 const listeners = new Set<(d: DisplayInfo) => void>();
 
 export function display(): DisplayInfo { return current; }
@@ -29,21 +36,19 @@ export function onDisplayChange(fn: (d: DisplayInfo) => void): () => void {
 
 export function computeDisplay(): DisplayInfo {
   const dpr = Math.max(1, Math.min(4, window.devicePixelRatio || 1));
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  // Largest integer multiple that fits in device pixels; never below 1.
-  const zoom = Math.max(1, Math.floor(Math.min((vw * dpr) / VIEW_W, (vh * dpr) / VIEW_H)));
-  let width = (VIEW_W * zoom) / dpr;
-  let height = (VIEW_H * zoom) / dpr;
-  // Tiny windows: shrink to fit (fractional, still nearest-neighbour).
-  if (width > vw || height > vh) {
-    const f = Math.min(vw / width, vh / height);
-    width *= f; height *= f;
-  }
-  // Snap the offset to whole device pixels so the integer grid lines up with the screen.
+  const vw = Math.max(1, window.innerWidth);
+  const vh = Math.max(1, window.innerHeight);
+  // Largest 16:9 rect that fits the window (CSS px).
+  const f = Math.min(vw / VIEW_W, vh / VIEW_H);
+  const width = VIEW_W * f, height = VIEW_H * f;
+  // Backbuffer: full device resolution of that rect.
+  const bufferW = Math.max(VIEW_W / 2, Math.min(MAX_BUFFER_W, Math.round(width * dpr)));
+  const zoom = bufferW / VIEW_W;
+  const bufferH = Math.round(VIEW_H * zoom);
+  // Snap the offset to whole device pixels so the canvas maps 1:1 onto the screen.
   const left = Math.round(((vw - width) / 2) * dpr) / dpr;
   const top = Math.round(((vh - height) / 2) * dpr) / dpr;
-  return { zoom, left, top, width, height, cssScale: width / VIEW_W };
+  return { zoom, bufferW, bufferH, left, top, width, height, cssScale: width / VIEW_W };
 }
 
 export function applyDisplay(d: DisplayInfo): void {
@@ -58,8 +63,13 @@ export function applyDisplay(d: DisplayInfo): void {
   for (const fn of listeners) fn(d);
 }
 
-/** Rounds a world coordinate to the backbuffer pixel grid (1/zoom world px). */
+/** Rounds a world coordinate to the backbuffer pixel grid (1/zoom world units): no sub-pixel shimmer. */
 export function snap(v: number): number {
   const z = current.zoom;
   return Math.round(v * z) / z;
+}
+
+/** Text resolution for in-world Phaser text: crisp at the current zoom. */
+export function textResolution(): number {
+  return Math.min(6, Math.max(1, Math.ceil(current.zoom * 1.0)));
 }

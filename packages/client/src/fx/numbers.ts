@@ -1,4 +1,4 @@
-// Pixel damage numbers: pop with squash, arc upward, stack per target, crit/heal/element styles.
+// Damage numbers: pop with squash, arc upward, stack per target, crit/heal/element styles.
 import Phaser from 'phaser';
 import type { StatusId } from '@fate/shared';
 import { PX, glyphAdvance } from './textures';
@@ -69,7 +69,7 @@ export class DamageNumbers {
       const g = this.glyphPool.pop() ?? this.scene.make.image({ key: PX, frame: `${set}:0` }, false);
       g.setTexture(PX, `${set}:${ch}`).setOrigin(0, 1).setVisible(true).setAlpha(1);
       // a slight per-glyph baseline wave makes long numbers feel hand-set
-      g.setPosition(Math.round(x), spec.kind === 'crit' ? Math.round(Math.sin(i * 1.7) * 1) : 0);
+      g.setPosition(x, spec.kind === 'crit' ? Math.sin(i * 1.7) * 1.2 : 0);
       g.setTint(top, top, bottom, bottom);
       x += glyphAdvance(set, ch);
       c.add(g);
@@ -135,7 +135,7 @@ export class DamageNumbers {
     let jx = 0, jy = 0;
     if (p.kind === 'crit' && ms < 260) { jx = (Math.random() - 0.5) * 2; jy = (Math.random() - 0.5) * 2; }
     const a = t < 0.72 ? 1 : 1 - (t - 0.72) / 0.28;
-    p.c.setPosition(Math.round(p.x + jx), Math.round(p.y + jy)).setScale(sx * p.baseScale, sy * p.baseScale).setAlpha(a);
+    p.c.setPosition(p.x + jx, p.y + jy).setScale(sx * p.baseScale, sy * p.baseScale).setAlpha(a);
   }
 
   update(dtMs: number): void {

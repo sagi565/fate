@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="disc" cx="50%" cy="38%" r="70%">
+      <stop offset="0" stop-color="#2a2140"/>
+      <stop offset="0.55" stop-color="#14101f"/>
+      <stop offset="1" stop-color="#07060c"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe9a3"/>
+      <stop offset="0.45" stop-color="#e0a838"/>
+      <stop offset="1" stop-color="#7a4a12"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#fff6cf"/>
+      <stop offset="0.35" stop-color="#ffd84a"/>
+      <stop offset="0.7" stop-color="#e39b22"/>
+      <stop offset="1" stop-color="#9c5a10"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffcf5a" stop-opacity="0.55"/>
+      <stop offset="0.6" stop-color="#ff9e2c" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#ff9e2c" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <circle cx="128" cy="128" r="122" fill="url(#rim)"/>
+  <circle cx="128" cy="128" r="112" fill="url(#disc)"/>
+  <circle cx="128" cy="128" r="100" fill="none" stroke="#e0a838" stroke-opacity="0.35" stroke-width="2"/>
+  <g fill="#ffd84a" fill-opacity="0.55">
+    <circle cx="234.0" cy="128.0" r="3.2"/><circle cx="219.8" cy="181.0" r="1.8"/><circle cx="181.0" cy="219.8" r="1.8"/><circle cx="128.0" cy="234.0" r="3.2"/><circle cx="75.0" cy="219.8" r="1.8"/><circle cx="36.2" cy="181.0" r="1.8"/><circle cx="22.0" cy="128.0" r="3.2"/><circle cx="36.2" cy="75.0" r="1.8"/><circle cx="75.0" cy="36.2" r="1.8"/><circle cx="128.0" cy="22.0" r="3.2"/><circle cx="181.0" cy="36.2" r="1.8"/><circle cx="219.8" cy="75.0" r="1.8"/>
+  </g>
+  <circle cx="128" cy="124" r="78" fill="url(#halo)"/>
+  <g filter="url(#glow)">
+    <path id="rune" fill="#5a3108" stroke="#5a3108" stroke-width="6" stroke-linejoin="round" d="M 98 46 L 118 40 L 118 214 L 98 206 Z M 112 60 L 176 34 L 186 52 L 112 88 Z M 112 108 L 168 82 L 176 100 L 112 134 Z"/>
+    <path fill="url(#gold)" d="M 98 46 L 118 40 L 118 214 L 98 206 Z M 112 60 L 176 34 L 186 52 L 112 88 Z M 112 108 L 168 82 L 176 100 L 112 134 Z"/>
+    <path fill="#fff6cf" stroke="#5a3108" stroke-width="2" d="M 156 146 L 168 160 L 156 174 L 144 160 Z"/>
+  </g>
+</svg>

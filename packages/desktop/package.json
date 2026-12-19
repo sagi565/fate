@@ -1,0 +1,23 @@
+{
+  "name": "@fate/desktop",
+  "productName": "Fate",
+  "version": "0.1.0",
+  "description": "Fate — your name is your destiny. Desktop client with an embedded game server.",
+  "author": "Fate",
+  "private": true,
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:prod": "node scripts/build.mjs --minify",
+    "icon": "node scripts/make-icon.mjs",
+    "start": "electron .",
+    "smoke": "node scripts/smoke.mjs && node scripts/smoke.mjs --electron",
+    "dist:win": "node scripts/build.mjs --minify && electron-builder --win --x64 --publish never",
+    "dist:linux": "node scripts/build.mjs --minify && electron-builder --linux --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  }
+}

@@ -1,14 +1,20 @@
 // ---------------------------------------------------------------------------
-// Raster: a tiny "3D-to-pixel" painter.
+// Raster: a tiny "3D-to-paint" renderer for Fate's procedural sprites.
 //
-// Every primitive writes a MATERIAL id plus a lighting value computed from an
-// implied surface normal (spheres, cylinders, cloth tubes). On resolve the
-// lighting is quantized into the material's 5-step hue-shifted ramp, then a
-// selective outline, internal contour lines and a back rim light are added.
-// The result reads like hand-shaded pixel art while staying fully procedural.
+// Shapes are authored in WORLD units (a character frame is 48×64) and painted
+// at `res` texels per unit (see ./res.ts), so a 48×64 frame is really a
+// 144×192 (res 3) or 192×256 (res 4) painting.
+//
+// Every primitive writes a MATERIAL id, an analytic edge COVERAGE (signed
+// distance → anti-aliased edges) and a lighting value from an implied surface
+// normal (spheres, cylinders, cloth tubes). On resolve the lighting runs
+// through the material's hue-shifted 5-tone ramp as soft cel shading (smooth
+// band transitions plus a gentle painterly gradient), then a soft ink outline,
+// thin internal contour lines between parts, a back rim light and an
+// emissive bloom are added — a crisp, hand-painted look at any zoom.
 // ---------------------------------------------------------------------------
-import { RGB, mix, ramp as mkRamp, clamp01 } from './color';
-import { bayer } from './rng';
+import { RGB, ramp as mkRamp, clamp01 } from './color';
+import { artRes, tagRes } from './res';
 
 export interface Mat {
   ramp: RGB[];          // [outline, shadow, base, light, highlight]
@@ -17,7 +23,7 @@ export interface Mat {
   rim?: boolean;        // receives back rim light (default true)
   outline?: boolean;    // gets the outer outline (default true)
   alpha?: number;       // 0..1
-  dither?: boolean;     // ordered-dither the band edges
+  dither?: boolean;     // legacy (pixel era): adds a faint painterly grain
   flatten?: number;     // 0..1 compress lighting toward base (soft fabric)
 }
 
@@ -31,30 +37,67 @@ export interface ShapeOpts {
   clip?: number;         // only paint where the existing material === clip
   clipAny?: boolean;     // only paint over existing pixels
   under?: boolean;       // only paint empty pixels (draws "behind")
-  raw?: boolean;         // ignore transform (pixel coordinates)
+  raw?: boolean;         // ignore transform (frame coordinates)
   keep?: (lx: number, ly: number) => boolean; // extra mask in LOCAL coordinates
 }
 
 const LX = -0.55, LY = -0.62, LZ = 0.56;
 
+const sstep = (a: number, b: number, v: number) => {
+  const t = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a);
+  return t * t * (3 - 2 * t);
+};
+
+// Scratch buffers shared by every commit (no per-shape garbage).
+let SC_V = new Float32Array(4096), SC_C = new Float32Array(4096), SC_D = new Float32Array(4096);
+let SC_L = new Uint8Array(4096);
+function scratch(n: number) {
+  if (SC_V.length < n) {
+    const m = Math.ceil(n * 1.25);
+    SC_V = new Float32Array(m); SC_C = new Float32Array(m); SC_D = new Float32Array(m); SC_L = new Uint8Array(m);
+  }
+  SC_C.fill(0, 0, n); SC_L.fill(0, 0, n);
+}
+
 export class Raster {
+  /** world-unit size */
   readonly w: number;
   readonly h: number;
+  /** texels per world unit */
+  readonly K: number;
+  /** texel size */
+  readonly W: number;
+  readonly H: number;
+  // top layer
   readonly mat: Uint8Array;
   readonly shade: Float32Array;
   readonly force: Int8Array;
   readonly group: Uint16Array;
+  readonly cov: Float32Array;
+  // what shows through a partially covered (anti-aliased) top texel
+  readonly mat2: Uint8Array;
+  readonly shade2: Float32Array;
+  readonly force2: Int8Array;
+  readonly cov2: Float32Array;
   mats: (Mat | null)[] = [null];
   T: Transform = { ox: 0, oy: 0, sx: 1, sy: 1, shear: 0 };
   private nextGroup = 1;
+  /** signed distance (texels, + inside) written by shape tests */
+  private sd = 0;
 
-  constructor(w: number, h: number) {
-    this.w = w; this.h = h;
-    const n = w * h;
+  constructor(w: number, h: number, res = artRes()) {
+    this.w = w; this.h = h; this.K = res;
+    this.W = Math.ceil(w * res); this.H = Math.ceil(h * res);
+    const n = this.W * this.H;
     this.mat = new Uint8Array(n);
     this.shade = new Float32Array(n);
     this.force = new Int8Array(n).fill(-1);
     this.group = new Uint16Array(n);
+    this.cov = new Float32Array(n);
+    this.mat2 = new Uint8Array(n);
+    this.shade2 = new Float32Array(n);
+    this.force2 = new Int8Array(n).fill(-1);
+    this.cov2 = new Float32Array(n);
   }
 
   addMat(m: Mat): number { this.mats.push(m); return this.mats.length - 1; }
@@ -67,114 +110,159 @@ export class Raster {
   setT(t: Partial<Transform>) { this.T = { ...this.T, ...t }; }
   resetT() { this.T = { ox: 0, oy: 0, sx: 1, sy: 1, shear: 0 }; }
 
-  // local -> pixel
+  /** local -> frame (world-unit) coordinates */
   tx(x: number, y: number): [number, number] {
     const T = this.T;
     return [T.ox + T.sx * (x - T.shear * y), T.oy + T.sy * y];
   }
+  /** local (or raw frame) -> texel coordinates */
+  private tt(x: number, y: number, raw?: boolean): [number, number] {
+    const K = this.K;
+    if (raw) return [x * K, y * K];
+    const T = this.T;
+    return [(T.ox + T.sx * (x - T.shear * y)) * K, (T.oy + T.sy * y) * K];
+  }
+  private scl(raw?: boolean): number { return raw ? this.K : this.K * (Math.abs(this.T.sx) + Math.abs(this.T.sy)) / 2; }
 
   // ------------------------------------------------------------------ core
   private commit(
     x0: number, y0: number, x1: number, y1: number,
     m: number, o: ShapeOpts,
-    test: (px: number, py: number) => number | null, // returns lighting value or null (outside)
+    test: (px: number, py: number) => number | null, // lighting value or null (outside); sets this.sd
   ) {
-    const W = this.w, H = this.h;
-    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
-    x1 = Math.min(W - 1, Math.ceil(x1)); y1 = Math.min(H - 1, Math.ceil(y1));
+    const W = this.W, H = this.H, K = this.K;
+    x0 = Math.max(0, Math.floor(x0) - 1); y0 = Math.max(0, Math.floor(y0) - 1);
+    x1 = Math.min(W - 1, Math.ceil(x1) + 1); y1 = Math.min(H - 1, Math.ceil(y1) + 1);
     if (x1 < x0 || y1 < y0) return;
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-    const mask = new Float32Array(bw * bh).fill(NaN);
+    scratch(bw * bh);
+    const V = SC_V, C = SC_C, D = SC_D, L = SC_L;
+    const T = this.T;
+    let any = false;
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const i = y * W + x;
-        if (o.clip !== undefined && this.mat[i] !== o.clip) continue;
-        if (o.clipAny && this.mat[i] === 0) continue;
-        if (o.under && this.mat[i] !== 0) continue;
+        const mi = this.mat[i];
+        if (o.clip !== undefined && mi !== o.clip) continue;
+        if (o.clipAny && mi === 0) continue;
+        if (o.under && mi !== 0 && !(this.cov[i] < 0.999 && this.mat2[i] === 0)) continue;
         if (o.keep) {
-          const ly = (y + 0.5 - this.T.oy) / this.T.sy;
-          const lx = (x + 0.5 - this.T.ox) / this.T.sx + this.T.shear * ly;
+          const ly = ((y + 0.5) / K - T.oy) / T.sy;
+          const lx = ((x + 0.5) / K - T.ox) / T.sx + T.shear * ly;
           if (!o.keep(lx, ly)) continue;
         }
         const v = test(x + 0.5, y + 0.5);
         if (v === null) continue;
-        mask[(y - y0) * bw + (x - x0)] = v;
+        const c = this.sd + 0.5;
+        if (c <= 0) continue;
+        const k = (y - y0) * bw + (x - x0);
+        V[k] = v; C[k] = c > 1 ? 1 : c; D[k] = this.sd;
+        any = true;
       }
     }
+    if (!any) return;
     const g = o.g ?? 0;
     const lineLv = o.line ?? 0;
-    const inMask = (x: number, y: number) =>
-      x >= x0 && x <= x1 && y >= y0 && y <= y1 && !Number.isNaN(mask[(y - y0) * bw + (x - x0)]);
-    const lines: number[] = [];
+    // ---- internal contour lines: the shape's rim where it borders another part
     if (lineLv >= 0 && !o.under && o.clip === undefined) {
+      const lw = Math.max(1, K * 0.42);
+      const probe = Math.ceil(lw) + 1;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        if (!inMask(x, y)) continue;
-        const nb = [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
-        for (const [nx, ny] of nb) {
+        const k = (y - y0) * bw + (x - x0);
+        if (C[k] <= 0 || D[k] >= lw) continue;
+        for (let dir = 0; dir < 4; dir++) {
+          const nx = x + (dir === 0 ? probe : dir === 1 ? -probe : 0);
+          const ny = y + (dir === 2 ? probe : dir === 3 ? -probe : 0);
           if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-          if (inMask(nx, ny)) continue;
+          if (nx >= x0 && nx <= x1 && ny >= y0 && ny <= y1 && C[(ny - y0) * bw + (nx - x0)] > 0) continue;
           const j = ny * W + nx;
-          if (this.mat[j] !== 0 && (g === 0 || this.group[j] !== g)) { lines.push(y * W + x); break; }
+          if (this.mat[j] !== 0 && this.cov[j] > 0.5 && (g === 0 || this.group[j] !== g)) { L[k] = 1; break; }
         }
       }
     }
+    const bias = o.bias ?? 0, lvl = o.level ?? -1;
+    const clipping = o.clip !== undefined || !!o.clipAny;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const v = mask[(y - y0) * bw + (x - x0)];
-      if (Number.isNaN(v)) continue;
+      const k = (y - y0) * bw + (x - x0);
+      const c = C[k];
+      if (c <= 0) continue;
       const i = y * W + x;
-      this.mat[i] = m;
-      this.shade[i] = v + (o.bias ?? 0);
-      this.force[i] = o.level ?? -1;
-      this.group[i] = g;
+      const s = V[k] + bias;
+      const f = L[k] ? lineLv : lvl;
+      if (o.under && this.mat[i] !== 0) {
+        this.mat2[i] = m; this.shade2[i] = s; this.force2[i] = f; this.cov2[i] = c;
+        continue;
+      }
+      const top = this.mat[i];
+      if (c >= 0.999) {
+        this.mat2[i] = 0; this.cov2[i] = 0; this.cov[i] = 1;
+      } else if (clipping && this.cov[i] < 0.999) {
+        if (c < 0.5) continue; // inside an existing soft edge: keep its coverage
+      } else if (top !== 0) {
+        // soft edge over existing paint: the old top shows through
+        const oc = this.cov[i];
+        this.mat2[i] = top; this.shade2[i] = this.shade[i]; this.force2[i] = this.force[i];
+        this.cov2[i] = oc >= 0.999 ? 1 : oc + (1 - oc) * this.cov2[i];
+        this.cov[i] = c;
+      } else {
+        this.mat2[i] = 0; this.cov2[i] = 0; this.cov[i] = c;
+      }
+      this.mat[i] = m; this.shade[i] = s; this.force[i] = f; this.group[i] = g;
     }
-    for (const i of lines) this.force[i] = lineLv;
   }
 
   // ------------------------------------------------------------ primitives
   ellipse(cx: number, cy: number, rx: number, ry: number, m: number, o: ShapeOpts = {}) {
-    let X = cx, Y = cy, RX = rx, RY = ry;
-    if (!o.raw) { [X, Y] = this.tx(cx, cy); RX = Math.abs(rx * this.T.sx); RY = Math.abs(ry * this.T.sy); }
-    if (RX <= 0 || RY <= 0) return;
-    this.commit(X - RX - 1, Y - RY - 1, X + RX + 1, Y + RY + 1, m, o, (px, py) => {
+    const [X, Y] = this.tt(cx, cy, o.raw);
+    const RX = Math.abs(rx * (o.raw ? this.K : this.K * this.T.sx)), RY = Math.abs(ry * (o.raw ? this.K : this.K * this.T.sy));
+    if (RX <= 0.05 || RY <= 0.05) return;
+    this.commit(X - RX, Y - RY, X + RX, Y + RY, m, o, (px, py) => {
       const nx = (px - X) / RX, ny = (py - Y) / RY;
       const d = nx * nx + ny * ny;
-      if (d > 1) return null;
-      const nz = Math.sqrt(1 - d);
-      return 0.5 + 0.5 * (nx * LX + ny * LY + nz * LZ);
+      const q = Math.sqrt(d);
+      const gx = nx / RX, gy = ny / RY;
+      const gl = Math.sqrt(gx * gx + gy * gy);
+      this.sd = gl > 1e-6 ? ((1 - q) * q) / gl : Math.min(RX, RY);
+      if (this.sd < -0.5) return null;
+      const dd = d > 1 ? 1 : d;
+      const nz = Math.sqrt(1 - dd);
+      const k = d > 1 ? 1 / q : 1;
+      return 0.5 + 0.5 * (nx * k * LX + ny * k * LY + nz * LZ);
     });
   }
 
   /** Tapered capsule (limbs, tails, strands). */
   capsule(x1: number, y1: number, x2: number, y2: number, r1: number, r2: number, m: number, o: ShapeOpts = {}) {
-    let A = [x1, y1], B = [x2, y2], R1 = r1, R2 = r2;
-    if (!o.raw) {
-      A = this.tx(x1, y1); B = this.tx(x2, y2);
-      const s = (Math.abs(this.T.sx) + Math.abs(this.T.sy)) / 2; R1 *= s; R2 *= s;
-    }
-    const [ax, ay] = A, [bx, by] = B;
+    const [ax, ay] = this.tt(x1, y1, o.raw), [bx, by] = this.tt(x2, y2, o.raw);
+    const s = this.scl(o.raw);
+    const R1 = r1 * s, R2 = r2 * s;
     const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-6;
     const R = Math.max(R1, R2);
-    this.commit(Math.min(ax, bx) - R - 1, Math.min(ay, by) - R - 1, Math.max(ax, bx) + R + 1, Math.max(ay, by) + R + 1, m, o, (px, py) => {
+    if (R <= 0.05) return;
+    this.commit(Math.min(ax, bx) - R, Math.min(ay, by) - R, Math.max(ax, bx) + R, Math.max(ay, by) + R, m, o, (px, py) => {
       let t = ((px - ax) * dx + (py - ay) * dy) / L2;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const cx = ax + dx * t, cy = ay + dy * t;
       const r = R1 + (R2 - R1) * t;
+      if (r <= 0) return null;
       const ex = px - cx, ey = py - cy;
-      const d2 = (ex * ex + ey * ey) / (r * r);
-      if (d2 > 1 || r <= 0) return null;
-      const d = Math.sqrt(d2);
-      const nx = d > 0 ? (ex / Math.sqrt(ex * ex + ey * ey)) * d : 0;
-      const ny = d > 0 ? (ey / Math.sqrt(ex * ex + ey * ey)) * d : 0;
-      const nz = Math.sqrt(Math.max(0, 1 - d2));
+      const e = Math.sqrt(ex * ex + ey * ey);
+      this.sd = r - e;
+      if (this.sd < -0.5) return null;
+      const d = Math.min(1, e / r);
+      const nx = e > 0 ? (ex / e) * d : 0;
+      const ny = e > 0 ? (ey / e) * d : 0;
+      const nz = Math.sqrt(Math.max(0, 1 - d * d));
       return 0.5 + 0.5 * (nx * LX + ny * LY + nz * LZ);
     });
   }
 
   /** Filled polygon shaded like a vertical cloth tube. pts = [x0,y0,x1,y1,...] */
   poly(pts: number[], m: number, o: ShapeOpts & { cx?: number; hw?: number; flat?: boolean } = {}) {
+    const K = this.K;
     const P: number[] = [];
     for (let i = 0; i < pts.length; i += 2) {
-      const [x, y] = o.raw ? [pts[i], pts[i + 1]] : this.tx(pts[i], pts[i + 1]);
+      const [x, y] = this.tt(pts[i], pts[i + 1], o.raw);
       P.push(x, y);
     }
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -182,17 +270,28 @@ export class Raster {
       minX = Math.min(minX, P[i]); maxX = Math.max(maxX, P[i]);
       minY = Math.min(minY, P[i + 1]); maxY = Math.max(maxY, P[i + 1]);
     }
-    const cx = o.cx !== undefined ? (o.raw ? o.cx : this.tx(o.cx, 0)[0] + this.T.shear * this.T.sx * 0) : (minX + maxX) / 2;
-    const hw = (o.hw ?? (maxX - minX) / 2 + 1) * (o.raw ? 1 : Math.abs(this.T.sx));
-    const cy = (minY + maxY) / 2, hh = (maxY - minY) / 2 + 1;
+    const cx = o.cx !== undefined ? (o.raw ? o.cx * K : this.tt(o.cx, 0)[0]) : (minX + maxX) / 2;
+    const hw = (o.hw !== undefined ? o.hw * K * (o.raw ? 1 : Math.abs(this.T.sx)) : (maxX - minX) / 2 + K);
+    const cy = (minY + maxY) / 2, hh = (maxY - minY) / 2 + K;
     const n = P.length / 2;
-    this.commit(minX - 1, minY - 1, maxX + 1, maxY + 1, m, o, (px, py) => {
+    this.commit(minX, minY, maxX, maxY, m, o, (px, py) => {
       let inside = false;
+      let best = Infinity;
       for (let i = 0, j = n - 1; i < n; j = i++) {
         const xi = P[i * 2], yi = P[i * 2 + 1], xj = P[j * 2], yj = P[j * 2 + 1];
         if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+        // distance to edge
+        const ex = xj - xi, ey = yj - yi;
+        const l2 = ex * ex + ey * ey || 1e-6;
+        let t = ((px - xi) * ex + (py - yi) * ey) / l2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const qx = xi + ex * t - px, qy = yi + ey * t - py;
+        const d2 = qx * qx + qy * qy;
+        if (d2 < best) best = d2;
       }
-      if (!inside) return null;
+      const dist = Math.sqrt(best);
+      this.sd = inside ? dist : -dist;
+      if (this.sd < -0.5) return null;
       if (o.flat) return 0.62;
       const nx = Math.max(-1, Math.min(1, (px - cx) / hw));
       const ny = ((py - cy) / hh) * 0.35;
@@ -205,166 +304,233 @@ export class Raster {
     this.poly([x, y, x + w, y, x + w, y + h, x, y + h], m, o);
   }
 
-  /** Single pixel at local coords with an explicit ramp index. */
-  px(x: number, y: number, m: number, level: number, o: { raw?: boolean; g?: number; under?: boolean } = {}) {
-    const [X, Y] = o.raw ? [x, y] : this.tx(x, y);
-    const xi = Math.floor(X), yi = Math.floor(Y);
-    if (xi < 0 || yi < 0 || xi >= this.w || yi >= this.h) return;
-    const i = yi * this.w + xi;
-    if (o.under && this.mat[i] !== 0) return;
-    this.mat[i] = m; this.force[i] = level; this.shade[i] = 0.6;
-    if (o.g !== undefined) this.group[i] = o.g;
+  /** A small round dot (the hi-res successor of a single pixel), explicit ramp index. */
+  px(x: number, y: number, m: number, level: number, o: { raw?: boolean; g?: number; under?: boolean; r?: number } = {}) {
+    const [X0, Y0] = this.tt(x, y, o.raw);
+    const X = X0 + this.K * 0.5, Y = Y0 + this.K * 0.5; // centre of the old pixel cell
+    const R = (o.r ?? 0.62) * this.K;
+    this.commit(X - R, Y - R, X + R, Y + R, m, { g: o.g, under: o.under, line: -1, level }, (px, py) => {
+      const dx = px - X, dy = py - Y;
+      this.sd = R - Math.sqrt(dx * dx + dy * dy);
+      return this.sd < -0.5 ? null : 0.6;
+    });
   }
 
-  /** Bresenham line in local coords. */
-  line(x1: number, y1: number, x2: number, y2: number, m: number, level: number, o: { raw?: boolean; g?: number; under?: boolean } = {}) {
-    let [ax, ay] = o.raw ? [x1, y1] : this.tx(x1, y1);
-    let [bx, by] = o.raw ? [x2, y2] : this.tx(x2, y2);
-    ax = Math.floor(ax); ay = Math.floor(ay); bx = Math.floor(bx); by = Math.floor(by);
-    const dx = Math.abs(bx - ax), dy = -Math.abs(by - ay);
-    const sx = ax < bx ? 1 : -1, sy = ay < by ? 1 : -1;
-    let err = dx + dy;
-    for (let k = 0; k < 400; k++) {
-      this.px(ax, ay, m, level, { ...o, raw: true });
-      if (ax === bx && ay === by) break;
-      const e2 = 2 * err;
-      if (e2 >= dy) { err += dy; ax += sx; }
-      if (e2 <= dx) { err += dx; ay += sy; }
-    }
+  /** Thin stroke (1 world unit wide) in local coords with an explicit ramp index. */
+  line(x1: number, y1: number, x2: number, y2: number, m: number, level: number, o: { raw?: boolean; g?: number; under?: boolean; w?: number } = {}) {
+    const [ax, ay] = this.tt(x1, y1, o.raw), [bx, by] = this.tt(x2, y2, o.raw);
+    const h = this.K * 0.5;
+    const ox = h, oy = h; // centre of the old pixel cells
+    const R = ((o.w ?? 1) * this.K) / 2;
+    const Ax = ax + ox, Ay = ay + oy, Bx = bx + ox, By = by + oy;
+    const dx = Bx - Ax, dy = By - Ay, L2 = dx * dx + dy * dy || 1e-6;
+    this.commit(Math.min(Ax, Bx) - R, Math.min(Ay, By) - R, Math.max(Ax, Bx) + R, Math.max(Ay, By) + R, m, { g: o.g, under: o.under, line: -1, level }, (px, py) => {
+      let t = ((px - Ax) * dx + (py - Ay) * dy) / L2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = px - (Ax + dx * t), ey = py - (Ay + dy * t);
+      this.sd = R - Math.sqrt(ex * ex + ey * ey);
+      return this.sd < -0.5 ? null : 0.6;
+    });
   }
 
-  /** Clears pixels inside an ellipse (cutouts, mouths, gaps). */
+  /** Clears texels inside an ellipse (cutouts, mouths, gaps), soft-edged. */
   eraseEllipse(cx: number, cy: number, rx: number, ry: number) {
-    const [X, Y] = this.tx(cx, cy);
-    const RX = rx * Math.abs(this.T.sx), RY = ry * Math.abs(this.T.sy);
-    for (let y = Math.floor(Y - RY); y <= Math.ceil(Y + RY); y++) for (let x = Math.floor(X - RX); x <= Math.ceil(X + RX); x++) {
-      if (x < 0 || y < 0 || x >= this.w || y >= this.h) continue;
-      const nx = (x + 0.5 - X) / RX, ny = (y + 0.5 - Y) / RY;
-      if (nx * nx + ny * ny <= 1) this.mat[y * this.w + x] = 0;
+    const [X, Y] = this.tt(cx, cy);
+    const RX = Math.abs(rx * this.T.sx) * this.K, RY = Math.abs(ry * this.T.sy) * this.K;
+    if (RX <= 0 || RY <= 0) return;
+    for (let y = Math.max(0, Math.floor(Y - RY - 1)); y <= Math.min(this.H - 1, Math.ceil(Y + RY + 1)); y++) {
+      for (let x = Math.max(0, Math.floor(X - RX - 1)); x <= Math.min(this.W - 1, Math.ceil(X + RX + 1)); x++) {
+        const nx = (x + 0.5 - X) / RX, ny = (y + 0.5 - Y) / RY;
+        const q = Math.sqrt(nx * nx + ny * ny);
+        const gl = Math.sqrt((nx / RX) ** 2 + (ny / RY) ** 2);
+        const sd = gl > 1e-6 ? ((1 - q) * q) / gl : RX;
+        const e = clamp01(sd + 0.5);
+        if (e <= 0) continue;
+        const i = y * this.W + x;
+        if (e >= 0.999) { this.mat[i] = 0; this.cov[i] = 0; this.mat2[i] = 0; this.cov2[i] = 0; }
+        else { this.cov[i] *= 1 - e; this.cov2[i] *= 1 - e; }
+      }
     }
   }
 
-  /** Darken (delta<0) or lighten existing pixels inside an ellipse (cast shadows, AO). */
+  /** Darken (delta<0) or lighten existing texels inside an ellipse (cast shadows, AO). */
   shadeEllipse(cx: number, cy: number, rx: number, ry: number, delta: number, groups?: number[]) {
-    const [X, Y] = this.tx(cx, cy);
-    const RX = rx * Math.abs(this.T.sx), RY = ry * Math.abs(this.T.sy);
-    for (let y = Math.floor(Y - RY); y <= Math.ceil(Y + RY); y++) for (let x = Math.floor(X - RX); x <= Math.ceil(X + RX); x++) {
-      if (x < 0 || y < 0 || x >= this.w || y >= this.h) continue;
-      const i = y * this.w + x;
-      if (!this.mat[i]) continue;
-      if (groups && !groups.includes(this.group[i])) continue;
-      const nx = (x + 0.5 - X) / RX, ny = (y + 0.5 - Y) / RY;
-      if (nx * nx + ny * ny > 1) continue;
-      if (this.force[i] > 0) this.force[i] = Math.max(1, Math.min(4, this.force[i] + Math.sign(delta)));
-      else if (this.force[i] < 0) this.shade[i] += delta;
+    const [X, Y] = this.tt(cx, cy);
+    const RX = Math.abs(rx * this.T.sx) * this.K, RY = Math.abs(ry * this.T.sy) * this.K;
+    if (RX <= 0 || RY <= 0) return;
+    for (let y = Math.max(0, Math.floor(Y - RY)); y <= Math.min(this.H - 1, Math.ceil(Y + RY)); y++) {
+      for (let x = Math.max(0, Math.floor(X - RX)); x <= Math.min(this.W - 1, Math.ceil(X + RX)); x++) {
+        const i = y * this.W + x;
+        if (!this.mat[i]) continue;
+        if (groups && !groups.includes(this.group[i])) continue;
+        const nx = (x + 0.5 - X) / RX, ny = (y + 0.5 - Y) / RY;
+        const d = nx * nx + ny * ny;
+        if (d > 1) continue;
+        // soft falloff toward the rim of the shadow
+        const k = 1 - sstep(0.55, 1, d);
+        if (this.force[i] > 0) { if (k > 0.5) this.force[i] = Math.max(1, Math.min(4, this.force[i] + Math.sign(delta))); }
+        else if (this.force[i] < 0) this.shade[i] += delta * k;
+      }
     }
   }
 
+  /** Material at frame (world-unit) coordinates. */
   get(x: number, y: number): number {
-    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return 0;
-    return this.mat[y * this.w + x];
+    const X = Math.floor((x + 0.5) * this.K), Y = Math.floor((y + 0.5) * this.K);
+    if (X < 0 || Y < 0 || X >= this.W || Y >= this.H) return 0;
+    return this.mat[Y * this.W + X];
   }
 
   // --------------------------------------------------------------- resolve
+  /** Continuous ramp position for a material at a lighting value. */
+  private level(M: Mat, s: number, x: number, y: number): number {
+    if (M.emissive) return 2 + sstep(0.46, 0.54, s) + sstep(0.82, 0.9, s);
+    if (M.flatten) s = 0.66 + (s - 0.66) * (1 - M.flatten);
+    if (M.dither) s += (hash2(x >> 1, y >> 1) - 0.5) * 0.05;
+    const w = 0.035;
+    let lv = 1 + sstep(0.45 - w, 0.45 + w, s) + sstep(0.82 - w, 0.82 + w, s) + (M.spec ? sstep(0.935, 0.965, s) : 0);
+    lv += (s - 0.62) * 0.42; // painterly gradient inside the cel bands
+    const hi = M.spec ? 4 : 3.2;
+    return lv < 0.78 ? 0.78 : lv > hi ? hi : lv;
+  }
+
+  private colorAt(M: Mat, s: number, f: number, x: number, y: number, out: number[]): number {
+    const rp = M.ramp;
+    let lv: number;
+    if (f >= 0) lv = f;
+    else lv = this.level(M, s, x, y);
+    const n = rp.length - 1;
+    if (lv > n) lv = n;
+    const a = Math.floor(lv), t = lv - a;
+    const c0 = rp[a], c1 = rp[Math.min(n, a + 1)];
+    out[0] = c0[0] + (c1[0] - c0[0]) * t;
+    out[1] = c0[1] + (c1[1] - c0[1]) * t;
+    out[2] = c0[2] + (c1[2] - c0[2]) * t;
+    return lv;
+  }
+
   /**
-   * Quantize to colors, add outline / rim / glow. Returns a canvas.
+   * Paint to a canvas (W×H texels, tagged with its resolution): soft cel
+   * shading, rim light, soft ink outline and emissive bloom.
    */
-  resolve(opts: { outline?: boolean; rim?: RGB | null; rimStrength?: number; glow?: RGB | null; glowAlpha?: number; scale?: number } = {}): HTMLCanvasElement {
-    const { w, h } = this;
-    const cv = makeCanvas(w, h);
+  resolve(opts: { outline?: boolean; rim?: RGB | null; rimStrength?: number; glow?: RGB | null; glowAlpha?: number; outlineWidth?: number } = {}): HTMLCanvasElement {
+    const { W, H, K } = this;
+    const cv = makeCanvas(W, H);
     const ctx = cv.getContext('2d')!;
-    const img = ctx.createImageData(w, h);
+    const img = ctx.createImageData(W, H);
     const d = img.data;
     const outline = opts.outline !== false;
     const rim = opts.rim ?? null;
     const rimS = opts.rimStrength ?? 0.5;
+    const rimW = Math.max(1, Math.round(K * 0.8));
     let hasEmissive = false;
+    const ct = [0, 0, 0], cu = [0, 0, 0];
+    // outline source (per-material ink, alpha = coverage) and its lit variant
+    const ol = outline ? new Uint8ClampedArray(W * H * 4) : null;
+    const emi = new Uint8Array(W * H);
 
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
       const mi = this.mat[i];
       if (mi === 0) continue;
       const M = this.mats[mi]!;
-      let lv: number;
       const f = this.force[i];
-      if (f >= 0) lv = f;
-      else if (M.emissive) { const sh = this.shade[i]; lv = sh > 0.86 ? 4 : sh > 0.5 ? 3 : 2; hasEmissive = true; }
-      else {
-        let s = this.shade[i];
-        if (M.flatten) s = 0.66 + (s - 0.66) * (1 - M.flatten);
-        if (M.dither) s += (bayer(x, y) - 0.5) * 0.08;
-        lv = s < 0.45 ? 1 : s < 0.82 ? 2 : s < 0.95 || !M.spec ? 3 : 4;
+      const lv = this.colorAt(M, this.shade[i], f, x, y, ct);
+      if (M.emissive) { hasEmissive = true; emi[i] = 1; }
+      if (rim && M.rim !== false && lv < 2.05 && f !== 0) {
+        let hit = 0;
+        for (let k = 1; k <= rimW && !hit; k++) {
+          const xr = x + k;
+          if (xr >= W || this.mat[i + k] === 0 || this.cov[i + k] < 0.5) hit = k;
+        }
+        if (hit) {
+          let up = false;
+          for (let k = 1; k <= rimW && !up; k++) if (y - k < 0 || this.mat[i - k * W] === 0) up = true;
+          const fall = 1 - ((hit - 1) / rimW) * 0.6;
+          const t = Math.min(1, (up ? rimS * 1.1 : rimS) * fall * (lv < 1.5 ? 1 : (2.05 - lv) / 0.55));
+          ct[0] += (rim[0] - ct[0]) * t; ct[1] += (rim[1] - ct[1]) * t; ct[2] += (rim[2] - ct[2]) * t;
+        }
       }
-      let c = M.ramp[Math.max(0, Math.min(M.ramp.length - 1, lv))];
-      if (rim && M.rim !== false && lv === 1 && f !== 0) {
-        const r = x + 1 >= w || this.mat[i + 1] === 0;
-        const up = y - 1 < 0 || this.mat[i - w] === 0;
-        if (r) c = mix(c, rim, up ? rimS * 1.1 : rimS);
+      const aT = clamp01(M.alpha ?? 1) * this.cov[i];
+      let r = ct[0], g = ct[1], b = ct[2], a = aT;
+      const m2 = this.mat2[i];
+      if (aT < 0.999 && m2 !== 0 && this.cov2[i] > 0) {
+        const M2 = this.mats[m2]!;
+        this.colorAt(M2, this.shade2[i], this.force2[i], x, y, cu);
+        const aU = clamp01(M2.alpha ?? 1) * this.cov2[i] * (1 - aT);
+        a = aT + aU;
+        if (a > 0) { r = (ct[0] * aT + cu[0] * aU) / a; g = (ct[1] * aT + cu[1] * aU) / a; b = (ct[2] * aT + cu[2] * aU) / a; }
       }
       const o = i * 4;
-      d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2];
-      d[o + 3] = Math.round(255 * clamp01(M.alpha ?? 1));
-    }
-
-    if (outline) {
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const i = y * w + x;
-        if (this.mat[i] !== 0) continue;
-        let best: Mat | null = null, bestL = 9, litSide = true;
-        const check = (nx: number, ny: number, lit: boolean) => {
-          if (nx < 0 || ny < 0 || nx >= w || ny >= h) return;
-          const mi = this.mat[ny * w + nx];
-          if (!mi) return;
-          const M = this.mats[mi]!;
-          if (M.outline === false) return;
-          const c = M.ramp[0];
-          const L = c[0] + c[1] + c[2];
-          if (L < bestL * 1000 || best === null) { best = M; bestL = L / 1000; }
-          if (!lit) litSide = false;
-        };
-        check(x, y + 1, true); check(x + 1, y, true); check(x, y - 1, false); check(x - 1, y, false);
-        if (!best) continue;
-        const B = best as Mat;
-        const c = litSide ? mix(B.ramp[0], B.ramp[1], 0.35) : B.ramp[0];
-        const o = i * 4;
-        d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = Math.round(255 * clamp01(B.alpha ?? 1));
+      d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = Math.round(255 * clamp01(a));
+      if (ol) {
+        // ink of whichever outlined material owns the edge
+        const Mo = M.outline === false ? (m2 ? this.mats[m2]! : null) : M;
+        if (Mo && Mo.outline !== false) {
+          const c = Mo.ramp[0];
+          ol[o] = c[0]; ol[o + 1] = c[1]; ol[o + 2] = c[2];
+          ol[o + 3] = Math.round(255 * clamp01(M.outline === false ? this.cov2[i] * (Mo.alpha ?? 1) : a));
+        }
       }
     }
     ctx.putImageData(img, 0, 0);
+    let result = cv;
+
+    if (ol) {
+      const ow = (opts.outlineWidth ?? 0.62) * K;
+      const src = makeCanvas(W, H);
+      src.getContext('2d')!.putImageData(new ImageData(ol, W, H), 0, 0);
+      const out = makeCanvas(W, H);
+      const ox = ctx2d(out);
+      const dirs = 16;
+      for (let k = 0; k < dirs; k++) {
+        const a = (k / dirs) * Math.PI * 2;
+        ox.drawImage(src, Math.cos(a) * ow, Math.sin(a) * ow);
+        if (k % 2 === 0) ox.drawImage(src, Math.cos(a) * ow * 0.5, Math.sin(a) * ow * 0.5);
+      }
+      // the lit (top-left) side of the outline is a touch softer
+      ox.globalCompositeOperation = 'source-atop';
+      const lg = ox.createLinearGradient(0, 0, W, H);
+      lg.addColorStop(0, 'rgba(255,255,255,0.10)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
+      ox.fillStyle = lg; ox.fillRect(0, 0, W, H);
+      ox.globalCompositeOperation = 'source-over';
+      ox.drawImage(cv, 0, 0);
+      result = out;
+    }
 
     if (hasEmissive && opts.glow !== null) {
-      // soft bloom from emissive pixels: "pixel, but not too much"
-      const g = makeCanvas(w, h);
+      const g = makeCanvas(W, H);
       const gx = g.getContext('2d')!;
-      const gi = gx.createImageData(w, h);
-      for (let i = 0; i < w * h; i++) {
-        const mi = this.mat[i];
-        if (!mi || !this.mats[mi]!.emissive) continue;
-        const c = this.mats[mi]!.ramp[3];
-        gi.data[i * 4] = c[0]; gi.data[i * 4 + 1] = c[1]; gi.data[i * 4 + 2] = c[2]; gi.data[i * 4 + 3] = 255;
+      const gi = gx.createImageData(W, H);
+      for (let i = 0; i < W * H; i++) {
+        if (!emi[i]) continue;
+        const c = this.mats[this.mat[i]]!.ramp[3];
+        gi.data[i * 4] = c[0]; gi.data[i * 4 + 1] = c[1]; gi.data[i * 4 + 2] = c[2]; gi.data[i * 4 + 3] = Math.round(255 * this.cov[i]);
       }
       gx.putImageData(gi, 0, 0);
-      const out = makeCanvas(w, h);
-      const ox = out.getContext('2d')!;
-      ox.filter = 'blur(2px)';
-      ox.globalAlpha = opts.glowAlpha ?? 0.8;
-      ox.drawImage(g, 0, 0);
-      ox.filter = 'none';
-      ox.globalAlpha = 1;
-      ox.globalCompositeOperation = 'destination-over';
-      ox.globalCompositeOperation = 'source-over';
-      // composite: glow behind and slightly over
-      const fin = makeCanvas(w, h);
-      const fx = fin.getContext('2d')!;
-      fx.drawImage(out, 0, 0);
-      fx.drawImage(cv, 0, 0);
+      const fin = makeCanvas(W, H);
+      const fx = ctx2d(fin);
+      fx.filter = `blur(${(1.8 * K).toFixed(1)}px)`;
+      fx.globalAlpha = opts.glowAlpha ?? 0.8;
+      fx.drawImage(g, 0, 0);
+      fx.filter = 'none';
+      fx.globalAlpha = 1;
+      fx.drawImage(result, 0, 0);
       fx.globalCompositeOperation = 'lighter';
-      fx.globalAlpha = 0.35;
-      fx.drawImage(out, 0, 0);
-      return fin;
+      fx.globalAlpha = 0.3;
+      fx.filter = `blur(${(0.9 * K).toFixed(1)}px)`;
+      fx.drawImage(g, 0, 0);
+      fx.filter = 'none';
+      result = fin;
     }
-    return cv;
+    return tagRes(result, K);
   }
+}
+
+function hash2(x: number, y: number): number {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
 
 export function makeCanvas(w: number, h: number): HTMLCanvasElement {
@@ -375,6 +541,7 @@ export function makeCanvas(w: number, h: number): HTMLCanvasElement {
 
 export function ctx2d(c: HTMLCanvasElement): CanvasRenderingContext2D {
   const x = c.getContext('2d', { willReadFrequently: false })!;
-  x.imageSmoothingEnabled = false;
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = 'high';
   return x;
 }

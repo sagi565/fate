@@ -1,21 +1,17 @@
 // ============================================================================
 // Fate web client entry.
-//   canvas (Phaser, integer-scaled 640×360 world)  ← src/core
+//   canvas (Phaser, 640×360 world units at full device resolution) ← src/core
 //   #ui DOM overlay above it                        ← src/ui (T8)
 //   store + websocket                               ← src/state, src/net
 // ============================================================================
-import '@fontsource/pixelify-sans/400.css';
-import '@fontsource/pixelify-sans/700.css';
-import '@fontsource/silkscreen/400.css';
-import '@fontsource/silkscreen/700.css';
-import '@fontsource/vt323/400.css';
+import './core/fonts';
 
 import Phaser from 'phaser';
-import { VIEW_H, VIEW_W } from '@fate/shared';
 import { createStore } from './state/store';
 import { createNet } from './net/client';
 import { loadModules } from './core/modules';
 import { applyDisplay, computeDisplay, display } from './core/display';
+import { setArtRes } from './art/core/res';
 import { provideContext, type GameContext } from './core/context';
 import { BootScene } from './core/scenes/BootScene';
 import { WorldScene } from './core/scenes/WorldScene';
@@ -32,17 +28,21 @@ async function start(): Promise<void> {
 
   applyDisplay(computeDisplay());
   const d = display();
+  // Paint procedural textures at (about) the screen's texel density: 2× for 720p,
+  // 3× for 1080p, 4× for 1440p and up. Kept for the session (textures are cached).
+  setArtRes(Math.max(2, Math.min(4, Math.ceil(d.zoom - 0.15))));
 
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game',
-    width: VIEW_W * d.zoom,
-    height: VIEW_H * d.zoom,
+    width: d.bufferW,
+    height: d.bufferH,
     backgroundColor: '#07060c',
-    pixelArt: true,
-    antialias: false,
-    antialiasGL: false,
-    roundPixels: false, // positions are snapped to the zoomed grid by core/display.snap
+    // Hand-painted HD look: smooth texture filtering + antialiased geometry.
+    pixelArt: false,
+    antialias: true,
+    antialiasGL: true,
+    roundPixels: false, // positions are snapped to the device-pixel grid by core/display.snap
     disableContextMenu: true,
     banner: false,
     // No delta smoothing: Phaser's smoothing clamps delta to 1/60 s, which would slow the
@@ -58,13 +58,13 @@ async function start(): Promise<void> {
   const ctx: GameContext = { store, net, mods };
   provideContext(game, ctx);
 
-  // ---- integer scaling with letterboxing -----------------------------------
-  let lastZoom = d.zoom;
+  // ---- full-resolution backbuffer with letterboxing --------------------------
+  let lastW = d.bufferW, lastH = d.bufferH;
   const relayout = () => {
     const next = computeDisplay();
-    if (next.zoom !== lastZoom) {
-      lastZoom = next.zoom;
-      game.scale.resize(VIEW_W * next.zoom, VIEW_H * next.zoom);
+    if (next.bufferW !== lastW || next.bufferH !== lastH) {
+      lastW = next.bufferW; lastH = next.bufferH;
+      game.scale.resize(next.bufferW, next.bufferH);
     }
     applyDisplay(next);
     game.scale.refresh(); // pointer mapping follows the new CSS size

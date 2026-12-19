@@ -11,11 +11,11 @@
 import type Phaser from 'phaser';
 import type { ItemDef, MapDef, MobDef, NpcDef, Rank, VisualBase } from '@fate/shared';
 import type { ArtApi, CharacterLook } from '../contracts';
-import { buildCharacterSheet, lookSeed, ANIM_ORDER, renderPose, LookInput } from './character/sheet';
+import { lookSeed, ANIM_ORDER, renderPose, LookInput, planCharacterSheet, SHEET_COLS } from './character/sheet';
 import { makeKit } from './character/kit';
 import { buildAnims } from './character/pose';
 import { FRAME_W, FRAME_H } from './character/draw';
-import { buildMobSheet, MOB_ANIMS } from './mobs';
+import { planMobSheet, MOB_ANIMS } from './mobs';
 import { npcLook } from './npc';
 import { buildMap as buildMapImpl } from './map/build';
 import { buildVisualSheet } from './visuals';
@@ -25,7 +25,9 @@ import { renderBadge } from './badge';
 import { renderAuraSheet, AURA_W, AURA_H, AURA_FRAMES } from './aura';
 import { addSheet, addAnim } from './phaser';
 import { hashStr } from './core/rng';
-import { makeCanvas, ctx2d } from './core/raster';
+import { artRes } from './core/res';
+import { addProgressiveSheet } from './progressive';
+import type { AnimName } from './character/pose';
 
 export const CHARACTER_FEET_Y = 61;
 export const mobFeetOffset = 3;
@@ -37,14 +39,24 @@ function toLook(look: CharacterLook): LookInput {
   return { appearance: look.appearance, palette: look.palette, elements: look.elements, rank: look.rank, rankPower: look.rankPower, flags: look.flags };
 }
 
+/** Paint priority: what a player sees first. */
+const CHAR_PRIORITY: AnimName[] = ['idle', 'walk', 'jump', 'fall', 'attack', 'cast', 'hit', 'dash', 'climb', 'dead'];
+
 function ensureCharacter(scene: Phaser.Scene, look: CharacterLook): string {
   const L = toLook(look);
   const key = `ch_${hashStr(lookSeed(L)).toString(36)}`;
   if (!scene.textures.exists(key)) {
-    const sheet = buildCharacterSheet(L);
-    addSheet(scene, key, sheet.canvas, sheet.frameW, sheet.frameH);
+    const P = planCharacterSheet(L);
+    const K = artRes();
+    const starts = P.poses.map((p) => P.anims[p.anim].start);
+    addProgressiveSheet(scene, key, {
+      fw: FRAME_W, fh: FRAME_H, K, cols: SHEET_COLS, total: P.total,
+      paint: (i) => renderPose(P.kit, L, P.poses[i].pose, P.seed, K),
+      groupStart: (i) => starts[i],
+      order: CHAR_PRIORITY.flatMap((a) => Array.from({ length: P.anims[a].count }, (_, k) => P.anims[a].start + k)),
+    }, [P.anims.idle.start]);
     for (const a of ANIM_ORDER) {
-      const s = sheet.anims[a];
+      const s = P.anims[a];
       addAnim(scene, `${key}:${a}`, key, s.start, s.count, s.fps, s.loop);
     }
     const aura = renderAuraSheet(L.appearance.auraStyle, L.palette.glow, L.elements[0] ?? 'none', L.rank, L.rankPower);
@@ -61,9 +73,11 @@ function ensureCharacter(scene: Phaser.Scene, look: CharacterLook): string {
 function ensureMob(scene: Phaser.Scene, mob: MobDef): string {
   const key = `mob_${mob.id}_${hashStr(JSON.stringify(mob.look) + mob.element + mob.boss).toString(36)}`;
   if (!scene.textures.exists(key)) {
-    const sh = buildMobSheet(mob);
-    addSheet(scene, key, sh.canvas, sh.frameW, sh.frameH);
-    for (const a of MOB_ANIMS) { const s = sh.anims[a]; addAnim(scene, `${key}:${a}`, key, s.start, s.count, s.fps, s.loop); }
+    const P = planMobSheet(mob);
+    const starts: number[] = [];
+    for (const a of MOB_ANIMS) for (let k = 0; k < P.anims[a].count; k++) starts.push(P.anims[a].start);
+    addProgressiveSheet(scene, key, { fw: P.fw, fh: P.fh, K: P.K, cols: P.cols, total: P.total, paint: P.paint, groupStart: (i) => starts[i] }, [0, P.anims.walk.start]);
+    for (const a of MOB_ANIMS) { const s = P.anims[a]; addAnim(scene, `${key}:${a}`, key, s.start, s.count, s.fps, s.loop); }
   }
   return key;
 }
@@ -76,10 +90,12 @@ function ensureNpc(scene: Phaser.Scene, npc: NpcDef): string {
     const seed = hashStr(seedStr);
     const kit = makeKit(L.appearance, L.palette, L.elements, seedStr);
     const idle = buildAnims(L.appearance, seed % 3).idle;
-    const cv = makeCanvas(FRAME_W * idle.frames.length, FRAME_H);
-    const x = ctx2d(cv);
-    idle.frames.forEach((p, i) => x.drawImage(renderPose(kit, L, p, seed), i * FRAME_W, 0));
-    addSheet(scene, key, cv, FRAME_W, FRAME_H, idle.frames.length);
+    const K = artRes();
+    addProgressiveSheet(scene, key, {
+      fw: FRAME_W, fh: FRAME_H, K, cols: idle.frames.length, total: idle.frames.length,
+      paint: (i) => renderPose(kit, L, idle.frames[i], seed, K),
+      groupStart: () => 0,
+    }, [0]);
     addAnim(scene, `${key}:idle`, key, 0, idle.frames.length, 6, true);
   }
   return key;
@@ -96,6 +112,11 @@ function ensureVisual(scene: Phaser.Scene, visual: VisualBase, color: string, se
 }
 
 const iconCache = new Map<string, string>();
+/** DOM images are shown at up to ~2.5× their nominal size (UI scale × device pixels): paint them big. */
+function domScale(): number {
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  return Math.max(2, Math.min(4, Math.ceil(dpr * 2)));
+}
 const portraitCache = new Map<string, string>();
 const badgeCache = new Map<string, string>();
 
@@ -115,13 +136,13 @@ export const art: ArtApi = {
     const L = toLook(look);
     const k = `${lookSeed(L)}|${size}`;
     let v = portraitCache.get(k);
-    if (!v) { v = renderPortrait(L, size).toDataURL(); portraitCache.set(k, v); }
+    if (!v) { v = renderPortrait(L, Math.round(size * domScale())).toDataURL(); portraitCache.set(k, v); }
     return v;
   },
   rankBadge(rank: Rank, size = 32): string {
     const k = `${rank}|${size}`;
     let v = badgeCache.get(k);
-    if (!v) { v = renderBadge(rank, size).toDataURL(); badgeCache.set(k, v); }
+    if (!v) { v = renderBadge(rank, Math.round(size * domScale())).toDataURL(); badgeCache.set(k, v); }
     return v;
   },
 };

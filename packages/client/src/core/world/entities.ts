@@ -9,7 +9,7 @@ import type { AnimState, DropSnap, Facing, ItemDef, MobDef, MobSnap, NpcDef, Pla
 import type { ArtApi, CharacterLook, FxApi } from '../../contracts';
 import type { NameGenome } from '@fate/shared';
 import { snap } from '../display';
-import { HpBar, Nameplate, hex } from './nameplate';
+import { FONT_LABEL, HpBar, Nameplate, hex } from './nameplate';
 import { lootTexture } from './loot';
 import { SampleTrack } from './interp';
 
@@ -297,7 +297,7 @@ export class NpcEntity extends Actor {
     this.sprite.on('pointerdown', (p: Phaser.Input.Pointer) => { if (p.leftButtonDown()) onClick(def); });
     const m = ROLE_MARK[def.role];
     if (m) {
-      this.mark = scene.add.text(0, 0, m.glyph, { fontFamily: '"Pixelify Sans", monospace', fontSize: '12px', color: m.color, stroke: '#140e1c', strokeThickness: 3 })
+      this.mark = scene.add.text(0, 0, m.glyph, { fontFamily: FONT_LABEL, fontStyle: '700', fontSize: '12px', color: m.color, stroke: '#140e1c', strokeThickness: 3 })
         .setOrigin(0.5, 1).setDepth(DEPTH.npc + 1).setResolution(scene.cameras.main.zoom);
     }
   }

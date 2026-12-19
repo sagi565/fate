@@ -23,6 +23,7 @@ import { Keyboard, type Action } from '../world/input';
 import { SnapshotClock } from '../world/interp';
 import { Predictor } from '../world/prediction';
 import { FONT_LABEL, FONT_UI } from '../world/nameplate';
+import { FONT_TITLE } from '../fonts';
 
 type Snapshot = Extract<S2C, { t: 'snapshot' }>;
 
@@ -770,7 +771,7 @@ export class WorldScene extends Phaser.Scene {
     }
     if (!this.respawnHint) {
       this.respawnHint = this.add.text(VIEW_W / 2, VIEW_H - 92, '', {
-        fontFamily: FONT_UI, fontSize: '16px', color: '#efe6c8', align: 'center', stroke: '#0c0a14', strokeThickness: 4,
+        fontFamily: FONT_UI, fontStyle: '800', fontSize: '16px', color: '#efe6c8', align: 'center', stroke: '#0c0a14', strokeThickness: 4,
       }).setOrigin(0.5).setResolution(display().zoom);
       this.pinned.push(this.add.container(0, 0, [this.respawnHint]).setScrollFactor(0).setDepth(2000));
     }
@@ -792,14 +793,14 @@ export class WorldScene extends Phaser.Scene {
     this.banner?.destroy();
     const z = display().zoom;
     const title = this.add.text(0, 0, map.name, {
-      fontFamily: FONT_UI, fontSize: '20px', color: '#f4ead0', stroke: '#0c0a14', strokeThickness: 3,
-      shadow: { offsetX: 0, offsetY: 2, color: '#0c0a14', blur: 0, fill: true, stroke: true },
+      fontFamily: FONT_TITLE, fontStyle: '700', fontSize: '20px', color: '#f4ead0', stroke: '#0c0a14', strokeThickness: 3,
+      shadow: { offsetX: 0, offsetY: 1.5, color: 'rgba(12,10,20,0.8)', blur: 3, fill: true, stroke: true },
     }).setOrigin(0.5).setResolution(z);
     const lv = map.levelRange ? `LV ${map.levelRange[0]}–${map.levelRange[1]}` : '';
     const subtitle = [map.town ? 'TOWN' : map.biome.toUpperCase(), lv, map.pvp !== 'none' ? (map.pvp === 'arena' ? 'ARENA' : 'CONTESTED · PVP') : '']
       .filter(Boolean).join('  ·  ');
     const sub = this.add.text(0, 16, subtitle, {
-      fontFamily: FONT_LABEL, fontSize: '8px', color: map.pvp !== 'none' ? '#ff9a7a' : '#cfc6e0', stroke: '#0c0a14', strokeThickness: 3,
+      fontFamily: FONT_LABEL, fontStyle: '600', fontSize: '8px', color: map.pvp !== 'none' ? '#ff9a7a' : '#cfc6e0', stroke: '#0c0a14', strokeThickness: 3,
     }).setOrigin(0.5).setResolution(z);
     const line = this.add.graphics();
     const w = Math.max(title.width, sub.width) + 40;

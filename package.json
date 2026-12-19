@@ -11,7 +11,10 @@
     "dev:client": "npm -w @fate/client run dev",
     "build": "npm -w @fate/client run build",
     "test": "vitest run",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "desktop": "npm run build && npm -w @fate/desktop run build && npm -w @fate/desktop start",
+    "dist:win": "npm run build && npm -w @fate/desktop run dist:win",
+    "dist:linux": "npm run build && npm -w @fate/desktop run dist:linux"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

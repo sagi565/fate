@@ -14,6 +14,7 @@ import { renderAuraSheet, AURA_W, AURA_H } from './aura';
 import { art } from './index';
 import { npcLook } from './npc';
 import Phaser from 'phaser';
+import { resOf } from './core/res';
 
 const root = document.getElementById('root')!;
 
@@ -30,8 +31,9 @@ function card(row: HTMLElement, el: HTMLElement, label: string) {
 }
 function scaled(src: HTMLCanvasElement, s: number, cls = ''): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = src.width * s; c.height = src.height * s; c.className = cls;
-  const x = c.getContext('2d')!; x.imageSmoothingEnabled = false;
+  const k = resOf(src);
+  c.width = Math.round(src.width / k * s); c.height = Math.round(src.height / k * s); c.className = cls;
+  const x = c.getContext('2d')!; x.imageSmoothingEnabled = true;
   x.drawImage(src, 0, 0, c.width, c.height);
   return c;
 }
@@ -66,9 +68,9 @@ function charactersSection() {
     const sheet = buildCharacterSheet(s.look);
     const c = document.createElement('canvas');
     c.width = 48 * 4; c.height = 64 * 4; c.className = 'stage';
-    const x = c.getContext('2d')!; x.imageSmoothingEnabled = false;
+    const x = c.getContext('2d')!; x.imageSmoothingEnabled = true;
     const [sx, sy, w, h] = frameRect(sheet.anims.idle.start);
-    x.drawImage(sheet.canvas, sx, sy, w, h, 0, 0, w * 4, h * 4);
+    x.drawImage(sheet.canvas, (sx) * resOf(sheet.canvas), (sy) * resOf(sheet.canvas), (w) * resOf(sheet.canvas), (h) * resOf(sheet.canvas), 0, 0, w * 4, h * 4);
     card(row, c, s.name);
   }
   const rowN = section('NPCs from partial looks (x4, idle)');
@@ -77,9 +79,9 @@ function charactersSection() {
     const look = npcLook({ id: `npc_${role}`, name: `Npc${i}`, x: 0, y: 0, role, lines: [], look: i === 6 ? { headwear: 'strawhat', palette: { primary: '#2a8a6a' } } : {} });
     const sheet = buildCharacterSheet(look);
     const c = document.createElement('canvas'); c.width = 48 * 4; c.height = 64 * 4; c.className = 'stage';
-    const x = c.getContext('2d')!; x.imageSmoothingEnabled = false;
+    const x = c.getContext('2d')!; x.imageSmoothingEnabled = true;
     const [sx, sy, w, h] = frameRect(sheet.anims.idle.start);
-    x.drawImage(sheet.canvas, sx, sy, w, h, 0, 0, w * 4, h * 4);
+    x.drawImage(sheet.canvas, (sx) * resOf(sheet.canvas), (sy) * resOf(sheet.canvas), (w) * resOf(sheet.canvas), (h) * resOf(sheet.canvas), 0, 0, w * 4, h * 4);
     card(rowN, c, role);
   });
   const row2 = section('Spritesheets — all animations (x2)');
@@ -100,10 +102,10 @@ function animInspector() {
       const an = sheet.anims[a];
       const c = document.createElement('canvas');
       c.width = an.count * 48 * 4; c.height = 64 * 4; c.className = 'sheet';
-      const x = c.getContext('2d')!; x.imageSmoothingEnabled = false;
+      const x = c.getContext('2d')!; x.imageSmoothingEnabled = true;
       for (let k = 0; k < an.count; k++) {
         const [sx, sy, w, h] = frameRect(an.start + k);
-        x.drawImage(sheet.canvas, sx, sy, w, h, k * w * 4, 0, w * 4, h * 4);
+        x.drawImage(sheet.canvas, (sx) * resOf(sheet.canvas), (sy) * resOf(sheet.canvas), (w) * resOf(sheet.canvas), (h) * resOf(sheet.canvas), k * w * 4, 0, w * 4, h * 4);
       }
       card(row, c, `${a} (${an.count}f @${an.fps}fps)`);
     }
@@ -121,9 +123,9 @@ function heroSection() {
     for (const [a, k] of [['idle', 0], ['attack', 2]] as const) {
       const c = document.createElement('canvas');
       c.width = 48 * 8; c.height = 64 * 8; c.className = 'stage';
-      const x = c.getContext('2d')!; x.imageSmoothingEnabled = false;
+      const x = c.getContext('2d')!; x.imageSmoothingEnabled = true;
       const [sx, sy, w, h] = frameRect(sheet.anims[a].start + k);
-      x.drawImage(sheet.canvas, sx, sy, w, h, 0, 0, w * 8, h * 8);
+      x.drawImage(sheet.canvas, (sx) * resOf(sheet.canvas), (sy) * resOf(sheet.canvas), (w) * resOf(sheet.canvas), (h) * resOf(sheet.canvas), 0, 0, w * 8, h * 8);
       card(row, c, `${s.name} ${a}`);
     }
   }
@@ -148,10 +150,10 @@ function mobsSection() {
       const c = document.createElement('canvas');
       const picks: [string, number][] = [['idle', 0], ['walk', 1], ['walk', 4], ['attack', 1], ['attack', 2], ['hit', 0], ['dead', 2]];
       c.width = picks.length * sh.frameW * z; c.height = sh.frameH * z; c.className = 'stage';
-      const x = c.getContext('2d')!; x.imageSmoothingEnabled = false;
+      const x = c.getContext('2d')!; x.imageSmoothingEnabled = true;
       picks.forEach(([a, k], pi) => {
         const i = sh.anims[a as 'idle'].start + k;
-        x.drawImage(sh.canvas, (i % 6) * sh.frameW, Math.floor(i / 6) * sh.frameH, sh.frameW, sh.frameH, pi * sh.frameW * z, 0, sh.frameW * z, sh.frameH * z);
+        x.drawImage(sh.canvas, ((i % 6) * sh.frameW) * resOf(sh.canvas), (Math.floor(i / 6) * sh.frameH) * resOf(sh.canvas), (sh.frameW) * resOf(sh.canvas), (sh.frameH) * resOf(sh.canvas), pi * sh.frameW * z, 0, sh.frameW * z, sh.frameH * z);
       });
       card(row, c, `${shape} (${el})`);
     }
@@ -162,14 +164,14 @@ function mobsSection() {
       if (vi === 0) continue;
       const sh = buildMobSheet(sampleMob(shape, vi, false, el, pal));
       const c = document.createElement('canvas'); c.width = sh.frameW * z; c.height = sh.frameH * z; c.className = 'stage';
-      const x = c.getContext('2d')!; x.imageSmoothingEnabled = false;
-      x.drawImage(sh.canvas, 0, 0, sh.frameW, sh.frameH, 0, 0, sh.frameW * z, sh.frameH * z);
+      const x = c.getContext('2d')!; x.imageSmoothingEnabled = true;
+      x.drawImage(sh.canvas, (0) * resOf(sh.canvas), (0) * resOf(sh.canvas), (sh.frameW) * resOf(sh.canvas), (sh.frameH) * resOf(sh.canvas), 0, 0, sh.frameW * z, sh.frameH * z);
       card(row2, c, `${shape} ${el}`);
     }
     const sh = buildMobSheet(sampleMob(shape, 9, true, 'dark', {}));
     const c = document.createElement('canvas'); c.width = sh.frameW * 2; c.height = sh.frameH * 2; c.className = 'stage';
-    const x = c.getContext('2d')!; x.imageSmoothingEnabled = false;
-    x.drawImage(sh.canvas, 0, 0, sh.frameW, sh.frameH, 0, 0, sh.frameW * 2, sh.frameH * 2);
+    const x = c.getContext('2d')!; x.imageSmoothingEnabled = true;
+    x.drawImage(sh.canvas, (0) * resOf(sh.canvas), (0) * resOf(sh.canvas), (sh.frameW) * resOf(sh.canvas), (sh.frameH) * resOf(sh.canvas), 0, 0, sh.frameW * 2, sh.frameH * 2);
     card(row2, c, `${shape} BOSS (x2)`);
   }
 }
@@ -204,12 +206,12 @@ function mapsSection() {
     // stage some actors for cohesion checks
     heroes.forEach((h, i) => {
       const [sx, sy, w, hh] = frameRect(h.anims[i % 2 ? 'walk' : 'idle'].start + i);
-      x.drawImage(h.canvas, sx, sy, w, hh, 300 + i * 56 - camX + 24 - 24, map.groundY - camY - 61, w, hh);
+      x.drawImage(h.canvas, (sx) * resOf(h.canvas), (sy) * resOf(h.canvas), (w) * resOf(h.canvas), (hh) * resOf(h.canvas), 300 + i * 56 - camX + 24 - 24, map.groundY - camY - 61, w, hh);
     });
     const mob = buildMobSheet(sampleMob(BIOME_MOB[b], 0, false, 'none'));
-    x.drawImage(mob.canvas, 0, 0, mob.frameW, mob.frameH, 700 - camX, map.groundY - camY - mob.frameH + 3, mob.frameW, mob.frameH);
+    x.drawImage(mob.canvas, (0) * resOf(mob.canvas), (0) * resOf(mob.canvas), (mob.frameW) * resOf(mob.canvas), (mob.frameH) * resOf(mob.canvas), 700 - camX, map.groundY - camY - mob.frameH + 3, mob.frameW, mob.frameH);
     const mob2 = buildMobSheet(sampleMob(BIOME_MOB[b], 1, false, 'none'));
-    x.drawImage(mob2.canvas, mob2.frameW, 0, mob2.frameW, mob2.frameH, 560 - camX, 450 - camY - mob2.frameH + 3, mob2.frameW, mob2.frameH);
+    x.drawImage(mob2.canvas, (mob2.frameW) * resOf(mob2.canvas), (0) * resOf(mob2.canvas), (mob2.frameW) * resOf(mob2.canvas), (mob2.frameH) * resOf(mob2.canvas), 560 - camX, 450 - camY - mob2.frameH + 3, mob2.frameW, mob2.frameH);
     card(row, scaled(canvas, z), b);
   }
 }
@@ -254,13 +256,13 @@ function badgesSection() {
     if (!a) continue;
     const sheet = buildCharacterSheet(s.look);
     const c = document.createElement('canvas'); c.width = AURA_W * 4 * 3; c.height = AURA_H * 3; c.style.background = '#0c0a14';
-    const x = c.getContext('2d')!; x.imageSmoothingEnabled = false;
+    const x = c.getContext('2d')!; x.imageSmoothingEnabled = true;
     for (let f = 0; f < 4; f++) {
       x.globalCompositeOperation = 'lighter';
-      x.drawImage(a, f * 2 * AURA_W, 0, AURA_W, AURA_H, f * AURA_W * 3, 0, AURA_W * 3, AURA_H * 3);
+      x.drawImage(a, (f * 2 * AURA_W) * resOf(a), (0) * resOf(a), (AURA_W) * resOf(a), (AURA_H) * resOf(a), f * AURA_W * 3, 0, AURA_W * 3, AURA_H * 3);
       x.globalCompositeOperation = 'source-over';
       const [sx, sy, w, h] = frameRect(sheet.anims.idle.start + f);
-      x.drawImage(sheet.canvas, sx, sy, w, h, f * AURA_W * 3 + 8 * 3, 16 * 3, w * 3, h * 3);
+      x.drawImage(sheet.canvas, (sx) * resOf(sheet.canvas), (sy) * resOf(sheet.canvas), (w) * resOf(sheet.canvas), (h) * resOf(sheet.canvas), f * AURA_W * 3 + 8 * 3, 16 * 3, w * 3, h * 3);
     }
     card(row2, c, `${s.name} aura`);
   }
@@ -275,6 +277,7 @@ function phaserSection() {
     built?: ReturnType<typeof art.buildMap>;
     create() {
       const map = sampleMap(biome);
+      this.cameras.main.setZoom(2).setOrigin(0, 0);
       this.cameras.main.setBounds(0, 0, map.width, map.height);
       this.built = art.buildMap(this, map);
       SAMPLES.slice(0, 6).forEach((s, i) => {
@@ -300,7 +303,7 @@ function phaserSection() {
       this.built?.update(cam.scrollX, cam.scrollY, time);
     }
   }
-  new Phaser.Game({ type: Phaser.WEBGL, parent: host, width: 640, height: 360, zoom: 2, pixelArt: true, backgroundColor: '#000000', scene: Demo,
+  new Phaser.Game({ type: Phaser.WEBGL, parent: host, width: 1280, height: 720, pixelArt: false, antialias: true, backgroundColor: '#000000', scene: Demo,
     callbacks: { postBoot: () => setTimeout(() => ((window as unknown as { __phaserReady: boolean }).__phaserReady = true), 1500) } });
 }
 

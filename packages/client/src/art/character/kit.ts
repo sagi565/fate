@@ -61,6 +61,7 @@ export function makeKit(app: Appearance, pal: Palette, elements: string[], seedS
   def('eyeWhite', [250, 248, 244], { rim: false, contrast: 0.4 });
   def('mouth', mix(skin, [120, 30, 40], 0.65), { rim: false });
   def('blush', mix(skin, [255, 110, 120], 0.35), { rim: false });
+  def('blushSoft', mix(skin, [255, 96, 120], 0.55), { rim: false, outline: false, alpha: 0.42 });
   def('metal', mix([176, 186, 204], acc, 0.18), { spec: true, contrast: 1.25 });
   def('metalT', mix([170, 180, 196], prim, 0.45), { spec: true, contrast: 1.2 });
   def('gold', [236, 184, 64], { spec: true, contrast: 1.15 });
