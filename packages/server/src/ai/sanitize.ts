@@ -7,7 +7,7 @@
 import type {
   Archetype, ConceptEntry, Element, EventContext, EventDecision, QuestDraft, SkillIdea, WorldEventSnap,
 } from '@fate/shared';
-import { sanitizeIdea } from '@fate/skill-forge';
+import { originalize, sanitizeIdea } from '@fate/skill-forge';
 import { isPornographic } from './moderation';
 
 export const ELEMENTS: readonly Element[] = [
@@ -75,6 +75,14 @@ function tagList(v: unknown, maxItems: number): string[] {
     if (out.length >= maxItems) break;
   }
   return out;
+}
+
+/**
+ * Canon guard: famous names are welcome, their canonical moves, titles and
+ * catchphrases are not. Renames denylisted terms; `protect` keeps player names.
+ */
+function orig(v: string | null, protect: readonly string[]): string | null {
+  return v == null ? v : originalize(v, protect);
 }
 
 /** Any string anywhere in the value that is pornographic poisons the whole output. */
@@ -161,8 +169,9 @@ export function sanitizeEventDecision(
 ): EventDecision | null {
   if (!isObj(raw) || anyPorn(raw)) return null;
   const fire = raw.fire === true;
-  const title = cleanText(raw.title, 40);
-  const description = cleanText(raw.description, 220);
+  const protect = ctx.players.map((p) => p.name);
+  const title = orig(cleanText(raw.title, 40), protect);
+  const description = orig(cleanText(raw.description, 220), protect);
   if (fire && (!title || !description)) return null;
   const maxIdx = EVENT_TIERS.indexOf(opts.maxTier);
   const tierRaw = oneOf(raw.tier, EVENT_TIERS) ?? 'local';
@@ -178,7 +187,7 @@ export function sanitizeEventDecision(
   let bosses = 0;
   for (const s of Array.isArray(raw.spawn) ? raw.spawn.slice(0, 3) : []) {
     if (!isObj(s)) continue;
-    const mobConcept = cleanText(s.mobConcept, 32);
+    const mobConcept = orig(cleanText(s.mobConcept, 32), protect);
     if (!mobConcept) continue;
     const boss = s.boss === true && bosses < 1;
     if (boss) bosses++;
@@ -197,7 +206,7 @@ export function sanitizeEventDecision(
     weather: oneOf(raw.weather, WEATHERS),
     skyTint: hexColor(raw.skyTint),
     spawn: spawn.length ? spawn : undefined,
-    rewardHint: cleanText(raw.rewardHint, 80) ?? undefined,
+    rewardHint: orig(cleanText(raw.rewardHint, 80), protect) ?? undefined,
   };
 }
 
@@ -207,10 +216,10 @@ const OBJECTIVE_COUNT: Record<QuestDraft['objectives'][number]['kind'], [number,
   kill: [3, 40], collect: [1, 20], visit: [1, 1], survive: [30, 300], talk: [1, 1],
 };
 
-export function sanitizeQuestDraft(raw: unknown): QuestDraft | null {
+export function sanitizeQuestDraft(raw: unknown, protect: readonly string[] = []): QuestDraft | null {
   if (!isObj(raw) || anyPorn(raw)) return null;
-  const title = cleanText(raw.title, 40);
-  const description = cleanText(raw.description, 320);
+  const title = orig(cleanText(raw.title, 40), protect);
+  const description = orig(cleanText(raw.description, 320), protect);
   if (!title || !description) return null;
   const objectives: QuestDraft['objectives'] = [];
   for (const o of Array.isArray(raw.objectives) ? raw.objectives.slice(0, 3) : []) {
@@ -219,18 +228,18 @@ export function sanitizeQuestDraft(raw: unknown): QuestDraft | null {
     const target = cleanText(o.target, 40);
     if (!kind || !target) continue;
     const [lo, hi] = OBJECTIVE_COUNT[kind];
-    objectives.push({ kind, target, count: clampInt(o.count, lo, hi, lo), label: cleanText(o.label, 60) ?? `${kind} ${target}` });
+    objectives.push({ kind, target, count: clampInt(o.count, lo, hi, lo), label: orig(cleanText(o.label, 60), protect) ?? `${kind} ${target}` });
   }
   if (!objectives.length) return null;
-  return { title, description, objectives, rewardFlavor: cleanText(raw.rewardFlavor, 100) ?? 'Fate remembers.' };
+  return { title, description, objectives, rewardFlavor: orig(cleanText(raw.rewardFlavor, 100), protect) ?? 'Fate remembers.' };
 }
 
 // ---- npcLine -----------------------------------------------------------------
 
-export function sanitizeNpcLine(raw: unknown): string | null {
+export function sanitizeNpcLine(raw: unknown, protect: readonly string[] = []): string | null {
   const v = isObj(raw) ? raw.line : raw;
   if (anyPorn(v)) return null;
-  const line = cleanText(v, 160);
+  const line = orig(cleanText(v, 160), protect);
   if (!line) return null;
   return line.replace(/^["“']+|["”']+$/g, '');
 }

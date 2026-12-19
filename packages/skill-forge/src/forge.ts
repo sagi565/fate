@@ -381,7 +381,7 @@ function roleAccepts(role: TemplateRole, kind: SkillKind): boolean {
 }
 
 function assignIdeas(plan: TemplateRole[], raw: SkillIdea[], rank: Rank, ultimatesOwned: number): Pick[] {
-  const pool = raw.slice(0, 8).map(sanitizeIdea);
+  const pool = raw.slice(0, 8).map((r) => sanitizeIdea(r));
   const picks: Pick[] = plan.map((role) => ({ role }));
   // exact kind matches first, in plan order
   for (const p of picks) {

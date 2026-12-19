@@ -21,7 +21,7 @@ interface Seed { C: number; A: number; P: number; tier: ConceptTier; elements: E
 const KNOWN: Record<string, Seed> = {
   god: { C: 100, A: 100, P: 100, tier: 10, elements: ['light'], archetype: 'celestial', tags: ['divine', 'light', 'creation'], concept: 'the divine', weapon: 'staff' },
   messi: { C: 92, A: 88, P: 70, tier: 8, elements: ['wind'], archetype: 'striker', tags: ['football', 'ball', 'speed'], concept: 'football legend', weapon: 'ball' },
-  naruto: { C: 90, A: 90, P: 78, tier: 8, elements: ['wind'], archetype: 'ninja', tags: ['ninja', 'shuriken', 'clone'], concept: 'shadow-clone ninja', weapon: 'shuriken' },
+  naruto: { C: 90, A: 90, P: 78, tier: 8, elements: ['wind'], archetype: 'ninja', tags: ['ninja', 'shuriken', 'clone'], concept: 'echo-twin ninja', weapon: 'shuriken' },
   tree: { C: 80, A: 62, P: 55, tier: 5, elements: ['nature'], archetype: 'summoner', tags: ['plant', 'growth', 'roots'], concept: 'living tree', weapon: 'staff' },
   banana: { C: 84, A: 72, P: 40, tier: 5, elements: ['nature'], archetype: 'trickster', tags: ['fruit', 'peel', 'slip'], concept: 'mischievous fruit', weapon: 'fists' },
   kevin: { C: 30, A: 18, P: 15, tier: 2, elements: ['none'], archetype: 'ordinary', tags: ['ordinary', 'everyman'], concept: 'an ordinary soul', weapon: 'sword' },

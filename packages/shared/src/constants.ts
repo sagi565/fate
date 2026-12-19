@@ -57,7 +57,8 @@ export const FP_LOSS_MULT: Record<Rank, number> = { E: 0.5, D: 0.7, C: 1.0, B: 1
 export const FP_PROMOTE: Record<Rank, number> = { E: 1000, D: 2000, C: 4000, B: 7000, A: 12000, S: Infinity };
 /** Name floor: you can't drop more than 2 ranks below birth rank. */
 export const NAME_FLOOR_STEPS = 2;
-export const S_SEAT_FRACTION = 0.01; export const S_SEAT_MIN = 5; export const S_SEAT_MAX = 50;
+/** S seats are unlimited (owner decision); kept for reference only. */
+export const S_SEAT_FRACTION = 1; export const S_SEAT_MIN = Number.MAX_SAFE_INTEGER; export const S_SEAT_MAX = Number.MAX_SAFE_INTEGER;
 
 // Element matrix (attacker row -> defender column) ---------------------------
 export const ELEMENT_CHART: Record<string, Record<string, number>> = {

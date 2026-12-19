@@ -11,11 +11,11 @@ sanji 82 82 76 @fire !chef #chef,kick,pirate ~a_kick_fighting_chef {o=jacket;w=f
 nami 80 80 64 @lightning,water !trickster #navigator,weather,thief ~a_weather_witch_navigator {w=staff;hair=f08a24;au=electric}
 usopp 76 72 56 @earth !ranger #sniper,liar,slingshot ~a_sniper_of_tall_tales {w=bow;hw=headband}
 chopper 78 74 58 @nature !sage #doctor,reindeer ~a_reindeer_doctor {hw=hat;b=small;hw=horns}
-franky 70 72 66 @metal !artisan #cyborg,shipwright ~a_super_shipwright {o=vest;hair=3aa0e0}
+franky 70 72 66 @metal !artisan #cyborg,shipwright ~a_cyborg_shipwright {o=vest;hair=3aa0e0}
 brook 70 74 62 @spirit,ice !bard #skeleton,music ~a_skeleton_musician {hw=hat;w=sword}
 jinbe 66 72 72 @water !monk #fishman,karate {o=gi;b=broad}
-ace 82 86 82 @fire !brawler #fire,pirate,brother ~a_fire_fist_pirate {hw=hat;o=vest;au=flames;w=fists}
-shanks 84 88 92 @wind !pirate #captain,haki,red_hair ~a_red_haired_emperor {ac=cape;w=sword;hair=b0161c}
+ace 82 86 82 @fire !brawler #fire,pirate,brother ~a_blazing_fisted_pirate {hw=hat;o=vest;au=flames;w=fists}
+shanks 84 88 92 @wind !pirate #captain,willpower,red_hair ~a_red_haired_emperor {ac=cape;w=sword;hair=b0161c}
 sabo 70 76 78 @fire !brawler #revolutionary,fire {hw=hat;au=flames}
 trafalgar 64 76 80 @void !sage #surgeon,room {hw=hat;w=sword}
 kaido 76 86 94 @wind,fire !beast #dragon,emperor {hw=horns;b=broad}
@@ -24,7 +24,7 @@ blackbeard 74 84 90 @dark,void !pirate #darkness,emperor {b=broad;au=shadow}
 buggy 64 62 50 @void !trickster #clown,pirate {hw=hat}
 mihawk 76 84 88 @metal !knight #swordsman {hw=hat;w=sword}
 naruto 93 88 86 @wind,spirit !ninja #ninja,shinobi,shuriken,clones,fox ~an_orange_scarfed_ninja_with_a_fox_inside {hw=headband;ac=scarf;w=shuriken;o=jacket;hair=f6c431;pri=f28c18;sec=1d2d5c;hs=4}
-sasuke 90 90 86 @lightning,fire !ninja #ninja,shinobi,sharingan,avenger ~a_lone_avenger_ninja {w=sword;o=cloak;hair=1c1c2e;pri=2a2a40;au=electric}
+sasuke 90 90 86 @lightning,fire !ninja #ninja,shinobi,mirror_eye,avenger ~a_lone_avenger_ninja {w=sword;o=cloak;hair=1c1c2e;pri=2a2a40;au=electric}
 kakashi 84 86 82 @lightning !ninja #ninja,shinobi,copy ~a_masked_copy_ninja {ac=mask;hw=headband;w=shuriken;hair=d9d9d9}
 itachi 86 90 88 @fire,dark !ninja #ninja,shinobi,crow,illusion ~a_crow_cloaked_ninja {o=cloak;hw=headband;hair=1a1a1a;pri=1a1a2a;sec=b0161c}
 madara 82 90 94 @fire,dark !warlord #ninja,shinobi,legend {o=armor;hair=1a1a1a}
@@ -38,7 +38,7 @@ boruto 70 70 70 @wind !ninja #ninja {hw=headband;w=shuriken}
 tsunade 72 78 80 @earth !brawler #ninja,healer {w=fists}
 neji 66 72 68 @wind !monk #ninja {hw=headband}
 rocklee 60 70 66 @fire !brawler #ninja,taijutsu {o=gi;hw=headband}
-goku 95 92 94 @light,wind !brawler #saiyan,martial,kamehameha ~a_spiky_haired_martial_artist_from_the_stars {o=gi;w=fists;au=sparks;hair=1a1a1a;pri=f28c18;sec=1d4fa0;hs=5}
+goku 95 92 94 @light,wind !brawler #saiyan,martial,ki ~a_spiky_haired_martial_artist_from_the_stars {o=gi;w=fists;au=sparks;hair=1a1a1a;pri=f28c18;sec=1d4fa0;hs=5}
 vegeta 88 90 92 @light,fire !warlord #saiyan,prince,pride ~a_proud_warrior_prince {o=armor;w=fists;hair=1a1a1a;au=sparks}
 gohan 78 80 90 @light !brawler #saiyan,scholar {o=gi;w=fists}
 piccolo 78 80 84 @nature !monk #namekian {ac=cape;o=gi;pri=6a1b9a}
@@ -53,7 +53,7 @@ beerus 74 84 96 @void !celestial #god,destruction,cat {hw=ears}
 broly 76 86 94 @light,nature !brawler #saiyan,berserk {b=broad;au=sparks}
 gogeta 62 80 96 @light !brawler #fusion
 vegito 62 80 96 @light !brawler #fusion
-ichigo 86 88 86 @dark,spirit !reaper #soul_reaper,sword ~an_orange_haired_soul_reaper {w=sword;o=robe;hair=f28c18}
+ichigo 86 88 86 @dark,spirit !reaper #soul_reaper,sword ~an_orange_haired_spirit_swordsman {w=sword;o=robe;hair=f28c18}
 rukia 70 76 72 @ice !reaper #soul_reaper,ice {w=sword}
 aizen 76 86 92 @void !trickster #betrayal,illusion {o=robe;w=sword}
 byakuya 68 80 80 @nature,metal !knight #sakura,sword {w=sword}
@@ -64,7 +64,7 @@ eren 82 86 86 @earth,fire !brawler #titan,freedom {o=jacket;w=sword}
 mikasa 80 82 76 @metal,wind !knight #soldier,blades {ac=scarf;w=sword;hair=1a1a1a}
 levi 82 86 82 @wind,metal !knight #soldier,blades,captain {w=sword;ac=cape}
 armin 66 70 70 @light !sage #strategy
-saitama 88 86 98 @light !brawler #one_punch,bald,hero ~a_bald_hero_who_ends_fights_with_one_punch {hs=0;ac=cape;o=jersey;w=fists;pri=f4d03f}
+saitama 88 86 98 @light !brawler #one_punch,bald,hero ~a_bald_hero_who_ends_fights_in_a_single_blow {hs=0;ac=cape;o=jersey;w=fists;pri=f4d03f}
 genos 70 76 76 @fire,metal !artisan #cyborg {au=flames}
 tanjiro 84 84 78 @water,fire !knight #demon_slayer,sword,breath {w=sword;o=gi;pri=2e7d5b;sec=1a1a1a;hair=8b2a1a}
 nezuko 80 80 72 @fire,nature !beast #demon,bamboo {o=dress;pri=e991b4}
@@ -151,7 +151,7 @@ asta 70 76 74 @void !brawler #anti_magic,sword {w=sword}
 ainz 66 84 92 @dark !mage #overlord,skeleton {o=robe;w=staff}
 rimuru 70 78 88 @water !summoner #slime
 senku 62 66 60 @lightning !artisan #science
-jotaro 76 84 84 @spirit !brawler #stand,ora {hw=hat;o=jacket;w=fists}
+jotaro 76 84 84 @spirit !brawler #stand,barrage {hw=hat;o=jacket;w=fists}
 dio 78 88 90 @light,dark !warlord #vampire,world,time {o=jacket}
 giorno 64 76 78 @nature !summoner #stand,gold
 josuke 60 70 74 @spirit !brawler #stand

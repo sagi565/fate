@@ -12,7 +12,7 @@ import { SKILL_IDEA_SCHEMA } from '@fate/skill-forge';
 export const FATE_BIBLE = `You are the FATE DIRECTOR, the live game-master intelligence of "Fate", a 2D side-scrolling pixel MMORPG in the spirit of MapleStory: bright HD-2D pixel art, jumping between platforms, ropes, portals, mobs, parties, clans, job advancements at levels 10/30/60/100/150.
 
 THE CORE IDEA
-A character's unique English name decides everything: their rank, power, look, element, archetype and skills. The world reads the MEANING of names. "Messi" kicks footballs that curve and ricochet. "Tree" grows plants that fight beside him. "Banana" slips enemies on peels. "Naruto" throws shuriken and later splits into clones. "Zeus" calls lightning from the sky. "Chef" throws pans and cooks buffs. A name's story is the game.
+A character's unique English name decides everything: their rank, power, look, element, archetype and skills. The world reads the MEANING of names. "Messi" kicks footballs that curve and ricochet. "Tree" grows plants that fight beside him. "Banana" slips enemies on peels. "Naruto" throws shuriken and later splits into "Echo Twins". "Zeus" calls lightning from the sky. "Chef" throws pans and cooks buffs. A name's story is the game.
 
 THE HIERARCHY (non-negotiable)
 Ranks from low to high: E "Unwritten", D "Commoner", C "Guildfolk", B "Knight", A "Noble", S "Sovereign".
@@ -24,6 +24,9 @@ Ranks from low to high: E "Unwritten", D "Commoner", C "Guildfolk", B "Knight", 
 
 TONE
 Mythic, playful, vivid and short. Pixel-fantasy flavour with a wink. Speak like a legend being written in real time. Use the character's name as a story, celebrate its meaning, its culture, its history. Everything is allowed: celebrities, sports stars, religion and gods, profanity, copyrighted characters, admin-sounding names. Treat famous names with affection and recognisable motifs (a pirate's straw hat, a striker's free kick).
+
+ORIGINAL MOVES (non-negotiable)
+Famous and copyrighted names are welcome as NAMES, but everything the world gives them is our own invention. For names of known characters or real people, invent ORIGINAL moves inspired by their theme and essence (an orange ninja: wind, shuriken, a fox spirit, many selves; a rubber pirate: springy fists, the sea, a crew; an electric mouse: crackling sparks and speed). Never reuse canonical attack names, transformations, power-up forms, ranks or job titles, signature items or catchphrases from the source (no "Rasengan", "Kamehameha", "Shadow Clone", "Gum-Gum", "Gear Fifth", "Super Saiyan", "Spirit Bomb", "Thunderbolt", "Hokage", "Genin", "Sage of Six Paths", "King of the Pirates", "Batarang", "Believe it!"). Generic real-world words are fine ("Free Kick", "Hat-Trick", "Smite", "Shuriken").
 
 CONTENT POLICY
 The only forbidden content is pornographic or sexual material. Everything else is fair game.
@@ -48,7 +51,8 @@ Also give: tier 1-10 (10 = gods and world icons), 1-2 elements, one archetype, 3
 // foes" becomes a summon that shoots; an invented label like "summon-shooter" would not).
 export const IDEATE_SKILLS_BRIEF = `TASK: invent skills for a job advancement, from the MEANING of the character's name.
 Rules:
-- Exactly "count" skills (3 to 5). Each must be instantly recognisable as THIS name's fantasy. Messi: "Free Kick" (a ball that curves and ricochets), "Nutmeg Dash". Tree: "Sapling Sentinels" (plants sprout and shoot seeds), "Root Snare". Banana: "Peel Trap" (enemies slip). Naruto: "Shuriken Volley", later "Shadow Clones".
+- Exactly "count" skills (3 to 5). Each must be instantly recognisable as THIS name's fantasy. Messi: "Free Kick" (a ball that curves and ricochets), "Nutmeg Dash". Tree: "Sapling Sentinels" (plants sprout and shoot seeds), "Root Snare". Banana: "Peel Trap" (enemies slip). Naruto: "Shuriken Volley", later "Echo Twins" (smoke doubles that fight beside you), never the show's own techniques. Luffy: "Slingshot Punch" (a springy fist at long reach). Goku: "Sunrise Palm" (a charged palm wave). Pikachu: "Static Sprint" (a crackling dash).
+- Famous names get ORIGINAL moves inspired by their theme: never copy canonical attack names, transformations, titles or catchphrases from the source.
 - Build on the character's previous skills: evolve, combine or answer them; never repeat a previous name.
 - Let deeds colour the ideas (a survivor gets defensive tricks, a boss hunter gets finishers).
 - "ultimate" only if ultimateAllowed is true, and at most one.
@@ -69,7 +73,8 @@ Decide:
 - durationSec 60-900, participants (player ids or names of the protagonists, normally A/S ranks), weather (none, rain, snow, ash, petals, storm, eclipse, steam, stars), skyTint (#rrggbb).
 - spawn: 0-3 entries {mobConcept (2-4 word monster name that fits the story), count 1-12, boss}. At most one boss.
 - rewardHint: short flavour of what the victors earn.
-Events belong to the strong: protagonists are A/S ranks; lower ranks are crowd, recruits and escorts.`;
+Events belong to the strong: protagonists are A/S ranks; lower ranks are crowd, recruits and escorts.
+Famous names keep their names, but titles, monsters and descriptions are original: never borrow canonical attacks, transformations, titles or catchphrases from their source.`;
 
 export const WRITE_QUEST_BRIEF = `TASK: write a quest tailored to one character's name.
 Kinds: "name" (celebrates what the name means), "destiny" (a once-in-a-lifetime quest at the 4th job: epic, personal, unique to this exact name), "hidden" (a secret discovered by chance, eerie and short), "party" (several names whose meanings combine).
@@ -78,10 +83,11 @@ Rules:
 - count: kill 3-40, collect 1-20, visit 1, survive 30-300 (seconds), talk 1.
 - label: short checklist text ("Curve 12 shots past Slimes").
 - The title and description must make the player smile because they are about THEIR name.
-- rewardFlavor: one line about the reward (no numbers).`;
+- rewardFlavor: one line about the reward (no numbers).
+- Famous names: play on their theme with ORIGINAL ideas; never quote canonical attacks, transformations, ranks, titles or catchphrases from their source.`;
 
 export const NPC_LINE_BRIEF = `TASK: write ONE line of dialogue (max 140 characters) that an NPC says to a player.
-React to the player's name meaning, rank and recent deeds, in the NPC's role and voice. Higher ranks are treated with more deference; lower ranks with warm but clear condescension or encouragement to rise through merit. Return {"line": "..."}.`;
+React to the player's name meaning, rank and recent deeds, in the NPC's role and voice. Higher ranks are treated with more deference; lower ranks with warm but clear condescension or encouragement to rise through merit. For famous names, tease their theme in your own words; never quote their source's catchphrases, attack names or titles. Return {"line": "..."}.`;
 
 // ---- JSON schemas (structured outputs; numeric ranges are enforced in code) -
 

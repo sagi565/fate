@@ -13,6 +13,7 @@ import {
   type SkillVisual, type StatusApply, type SummonComp, type TerrainComp, type TransformComp, type VisualBase, type ZoneComp,
 } from '@fate/shared';
 import { balanceSkill, clamp, mpCostFor, round1, skillBudget } from './budget';
+import { originalize } from './canon';
 import {
   BUFF_STATS, ELEMENT_WORDS, RE_BUFF, RE_DASH, RE_HEAL, RE_MELEE, RE_PARTY, RE_PROJECTILE, RE_SUMMON_BEHAVIOR,
   RE_STRONG_RANGED, RE_SUMMON_MOTION, RE_TERRAIN, RE_TRANSFORM, RE_ZONE_BEHAVIOR, RE_ZONE_NOUN, STATUS_BASE_MS, STATUS_POWER, STATUS_WORDS,
@@ -58,23 +59,25 @@ const str = (v: unknown, max = 200): string =>
 
 const lower = (s: string) => s.toLowerCase().replace(/[^a-z0-9'é\s,-]/g, ' ').replace(/\s+/g, ' ').trim();
 
-export function sanitizeIdea(raw: unknown): SkillIdea {
+/** `protect`: words kept verbatim by the canon guard (the character's own name). */
+export function sanitizeIdea(raw: unknown, protect: readonly string[] = []): SkillIdea {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const kindRaw = str(o.kind, 20).toLowerCase();
   const kind = (KINDS.includes(kindRaw as SkillKind) ? kindRaw : /ult/.test(kindRaw) ? 'ultimate' : /pass/.test(kindRaw) ? 'passive' : /util|move|support/.test(kindRaw) ? 'utility' : 'active') as SkillKind;
   const mechRaw = Array.isArray(o.mechanics) ? o.mechanics : o.mechanics && typeof o.mechanics === 'object' ? [o.mechanics] : typeof o.mechanics === 'string' ? parseMechanicString(o.mechanics) : [];
   const mechanics: Mechanic[] = [];
   for (const m of mechRaw.slice(0, 4)) {
-    if (typeof m === 'string') { mechanics.push(...parseMechanicString(m)); continue; }
+    if (typeof m === 'string') { mechanics.push(...parseMechanicString(originalize(m, protect))); continue; }
     if (!m || typeof m !== 'object') continue;
     const r = m as Record<string, unknown>;
     const e: Mechanic = {};
-    for (const k of ['creates', 'motion', 'behavior', 'onHit', 'target', 'element'] as const) { const v = str(r[k], 160); if (v) e[k] = v; }
+    for (const k of ['creates', 'motion', 'behavior', 'onHit', 'target', 'element'] as const) { const v = originalize(str(r[k], 160), protect); if (v) e[k] = v; }
     if (Object.keys(e).length) mechanics.push(e);
   }
-  const name = cleanName(str(o.name, 60)) || 'Nameless Art';
-  const description = str(o.description, 220);
-  const fantasy = str(o.fantasy, 220);
+  // famous names are welcome, canonical moves are not: rename any source-IP term
+  const name = cleanName(originalize(str(o.name, 60), protect)) || 'Nameless Art';
+  const description = originalize(str(o.description, 220), protect);
+  const fantasy = originalize(str(o.fantasy, 220), protect);
   if (!mechanics.length) mechanics.push({ creates: name.toLowerCase(), motion: lower(description || name) });
   return { name, fantasy, description, kind, mechanics: mechanics.slice(0, 3) };
 }
@@ -511,6 +514,12 @@ export function describe(comps: EffectComponent[], mechs: Mechanic[], kind: Skil
 // ---------------------------------------------------------------------------
 // Main entry
 // ---------------------------------------------------------------------------
+/** The character's own name is never renamed by the canon guard. */
+function nameWords(g: NameGenome): string[] {
+  const d = g.display ?? '';
+  return [d, g.canonical ?? '', ...d.split(/\s+/)].filter(Boolean);
+}
+
 const RARITIES: SkillRarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
 export function defaultRarity(kind: SkillKind, tier: SkillTier, rank: Rank): SkillRarity {
   const base = tier === 'signature' ? 2 : tier === 'mutation' ? 2 : tier === 'awakened' ? 4 : tier === 'fusion' ? 3 : 1;
@@ -520,9 +529,9 @@ export function defaultRarity(kind: SkillKind, tier: SkillTier, rank: Rank): Ski
 }
 
 export function compileIdea(rawIdea: SkillIdea, ctx: CompileContext): SkillDef {
-  const idea = sanitizeIdea(rawIdea);
-  const kind = idea.kind;
   const g = ctx.genome;
+  const idea = sanitizeIdea(rawIdea, nameWords(g));
+  const kind = idea.kind;
   const name = cleanName(idea.name.replace(/\{name\}/gi, g.display)) || 'Nameless Art';
   const seed = ctx.seed ?? hash64(`${g.seed}:${ctx.jobIndex}:${name}`);
   const rng = new Rng(seed);

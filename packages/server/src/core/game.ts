@@ -6,7 +6,7 @@
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
 import {
-  RANK_INDEX, RANKS, S_SEAT_FRACTION, S_SEAT_MAX, S_SEAT_MIN, SERVER_TICK_HZ, SNAPSHOT_HZ, encode,
+  RANK_INDEX, RANKS, SERVER_TICK_HZ, SNAPSHOT_HZ, encode,
   type AiDirector, type C2S, type CharacterState, type ItemDef, type MapDef, type MobDef, type Rank, type S2C, type Stats,
 } from '@fate/shared';
 import type { GameSystem, KeyValueStore, OnlinePlayer, SystemContext } from './system';
@@ -89,7 +89,6 @@ export class Game {
   private timers: NodeJS.Timeout[] = [];
   private lastTick = 0;
   private secondAcc = 0;
-  private seatCache = { at: 0, available: true };
   readonly tickStats: TickStats = { ticks: 0, avgMs: 0, maxMs: 0, lastMs: 0, players: 0 };
 
   constructor(opts: GameOptions) {
@@ -233,15 +232,9 @@ export class Game {
   // ==========================================================================
   // rules
   // ==========================================================================
+  /** Ofir (2026-12-19): S seats are unlimited; rank is decided purely by the algorithm. */
   sSeatAvailable(): boolean {
-    const now = this.now();
-    if (now - this.seatCache.at < 5000) return this.seatCache.available;
-    const wau = this.accounts.weeklyActive(now);
-    const seats = Math.min(S_SEAT_MAX, Math.max(S_SEAT_MIN, Math.ceil(S_SEAT_FRACTION * wau)));
-    let held = 0;
-    for (const c of this.store.all<CharacterState>('characters')) if (c.rank === 'S') held++;
-    this.seatCache = { at: now, available: held < seats };
-    return this.seatCache.available;
+    return true;
   }
 
   canAttack(attackerId: string, targetId: string): boolean {

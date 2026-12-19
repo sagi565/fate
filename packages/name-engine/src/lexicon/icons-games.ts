@@ -14,7 +14,7 @@ zelda 88 86 80 @light !mage #triforce,princess,wisdom ~a_princess_of_wisdom {o=d
 ganon 76 86 88 @dark !warlord #triforce,power {b=broad}
 ganondorf 74 86 88 @dark !warlord #triforce,power {b=broad;ac=cape}
 triforce 72 84 88 @light !celestial #triforce,artifact
-sonic 90 86 72 @wind !striker #speed,hedgehog,rings ~a_blue_blur {hw=ears;w=fists;pri=1d4fa0;au=sparks}
+sonic 90 86 72 @wind !striker #speed,hedgehog,rings ~a_supersonic_blue_hedgehog {hw=ears;w=fists;pri=1d4fa0;au=sparks}
 tails 66 66 56 @wind !artisan #fox,flight {ac=tail}
 knuckles 72 74 64 @earth !brawler #echidna,punch {w=claws}
 eggman 70 72 62 @metal !artisan #robot,villain

@@ -111,7 +111,7 @@ const ELEMENT_KIT: Record<Element, ElementKit> = {
   lightning: { orb: 'lightning bolt', adj: 'Thunder', status: 'shock', beast: 'ball lightning', field: 'static field', weapon: 'spark blade' },
   ice: { orb: 'ice shard', adj: 'Frost', status: 'chill', beast: 'snow golem', field: 'blizzard', weapon: 'ice blade' },
   light: { orb: 'light orb', adj: 'Radiant', status: 'blind', beast: 'light wisp', field: 'holy aura', weapon: 'light blade' },
-  dark: { orb: 'shadow orb', adj: 'Shadow', status: 'weaken', beast: 'shadow clone', field: 'darkness field', weapon: 'shadow blade' },
+  dark: { orb: 'shadow orb', adj: 'Shadow', status: 'weaken', beast: 'shadow double', field: 'darkness field', weapon: 'shadow blade' },
   nature: { orb: 'seed', adj: 'Verdant', status: 'root', beast: 'sapling', field: 'thorn field', weapon: 'vine whip' },
   void: { orb: 'void orb', adj: 'Void', status: 'silence', beast: 'void tentacle', field: 'gravity well', weapon: 'rift blade' },
   metal: { orb: 'steel blade', adj: 'Iron', status: 'bleed', beast: 'iron golem', field: 'blade storm', weapon: 'steel sword' },

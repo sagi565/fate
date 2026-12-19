@@ -4,12 +4,12 @@ import { group } from './dsl';
 const ICON = { kind: 'icon' as const, tier: 5 as const, c: [62, 94] as [number, number], a: [58, 92] as [number, number] };
 
 export const ICONS_SCREEN = group({ ...ICON, tags: ['icon', 'screen'], concept: 'a hero of legend' }, `
-batman 92 90 80 @dark !ninja #bat,detective,night,vigilante ~a_caped_dark_knight {ac=cape;ac=mask;o=armor;pri=1c1c28;hw=ears}
-superman 94 92 94 @light,wind !celestial #flight,krypton,hero ~a_man_of_steel_from_the_stars {ac=cape;o=jersey;pri=1d4fa0;sec=c81d25;w=fists}
-spiderman 92 88 78 @nature !trickster #spider,web,hero ~a_friendly_web_slinger {ac=mask;o=jersey;pri=c81d25;sec=1d4fa0}
+batman 92 90 80 @dark !ninja #bat,detective,night,vigilante ~a_caped_guardian_of_the_night {ac=cape;ac=mask;o=armor;pri=1c1c28;hw=ears}
+superman 94 92 94 @light,wind !celestial #flight,krypton,hero ~a_caped_flier_from_the_stars {ac=cape;o=jersey;pri=1d4fa0;sec=c81d25;w=fists}
+spiderman 92 88 78 @nature !trickster #spider,web,hero ~a_friendly_wall_crawling_hero {ac=mask;o=jersey;pri=c81d25;sec=1d4fa0}
 ironman 84 82 74 @metal,lightning !artisan #armor,genius,tech ~a_genius_in_powered_armor {o=armor;hw=helmet;pri=b0161c;acc=f6c431;au=electric}
 hulk 88 86 86 @earth,nature !brawler #rage,smash,green ~an_unstoppable_green_giant {b=broad;w=fists;skin=6aa84f}
-thanos 86 90 94 @void,metal !warlord #titan,gauntlet,infinity ~the_mad_titan {b=broad;o=armor;w=fists;pri=6a4a9a}
+thanos 86 90 94 @void,metal !warlord #titan,gauntlet,infinity ~a_cosmic_warlord_with_a_gauntlet {b=broad;o=armor;w=fists;pri=6a4a9a}
 deadpool 86 84 76 @fire !trickster #mercenary,regeneration,jokes {ac=mask;w=sword;pri=b0161c}
 harley 72 74 58 @void !trickster #chaos,mallet {w=hammer}
 harleyquinn 66 76 62 @void !trickster #chaos,mallet {w=hammer}
@@ -36,7 +36,7 @@ ultron 68 82 84 @metal,lightning !artisan #robot,ai
 galactus 64 84 98 @void !celestial #devourer
 silversurfer 56 76 84 @metal,void !striker #cosmic
 ghostrider 64 82 78 @fire !reaper #skull,bike {au=flames}
-vader 88 90 88 @dark !warlord #sith,force,breathing ~a_dark_lord_of_the_sith {hw=helmet;ac=cape;o=armor;w=sword;pri=0f0f14}
+vader 88 90 88 @dark !warlord #sith,force,breathing ~a_masked_dark_lord_in_black_armor {hw=helmet;ac=cape;o=armor;w=sword;pri=0f0f14}
 darthvader 84 90 88 @dark !warlord #sith,force {hw=helmet;ac=cape;o=armor;w=sword}
 yoda 88 86 88 @spirit,nature !sage #jedi,force,wisdom ~a_tiny_ancient_master {b=small;o=robe;w=staff;skin=8fbf5a}
 skywalker 76 82 82 @light !knight #jedi,force {w=sword;o=robe}
@@ -53,7 +53,7 @@ grogu 66 70 66 @spirit !beast #force,child {b=small;hw=ears}
 mandalorian 66 78 72 @metal !ranger #bounty_hunter {hw=helmet;o=armor}
 jedi 82 86 80 @light,spirit !knight #jedi,force,saber {o=robe;w=sword}
 sith 78 88 84 @dark !warlord #sith,force {o=cloak;w=sword}
-gandalf 90 90 90 @light,fire !mage #wizard,staff,grey ~a_grey_wizard_who_shall_not_let_you_pass {hw=hat;o=robe;w=staff;hair=e0e0e0}
+gandalf 90 90 90 @light,fire !mage #wizard,staff,grey ~a_grey_bearded_wandering_wizard {hw=hat;o=robe;w=staff;hair=e0e0e0}
 frodo 78 76 54 @nature !ordinary #ring,hobbit {b=small;ac=cape}
 bilbo 70 70 50 @nature !trickster #ring,hobbit {b=small}
 aragorn 80 84 80 @metal !knight #king,ranger {w=sword;ac=cape}
@@ -208,7 +208,7 @@ houdini 72 78 62 @void !trickster #escape,magician
 
 export const ICONS_STARS = group({ ...ICON, tags: ['icon', 'celebrity'], concept: 'a living legend' }, `
 messi 92 86 72 @wind,light !striker #football,ball,dribble,goat ~a_little_wizard_of_football {o=jersey;w=ball;pri=6cace4;sec=f2f2f2;b=small}
-ronaldo 90 86 72 @wind,fire !striker #football,ball,header,siu ~a_record_breaking_striker {o=jersey;w=ball;pri=c81d25;b=broad}
+ronaldo 90 86 72 @wind,fire !striker #football,ball,header,celebration ~a_record_breaking_striker {o=jersey;w=ball;pri=c81d25;b=broad}
 cristiano 80 82 72 @wind,fire !striker #football,ball {o=jersey;w=ball}
 neymar 80 78 64 @wind !striker #football,ball,skill {o=jersey;w=ball;pri=f6d33c}
 mbappe 82 82 70 @wind,lightning !striker #football,ball,speed {o=jersey;w=ball;pri=1d4fa0}

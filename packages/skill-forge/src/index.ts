@@ -8,6 +8,7 @@ export { skillBudget, skillCost, balanceSkill, rankCoefficient, componentCost, m
 export { deedVectorFromLedger, deedFingerprint, dominantDeeds, neutralDeeds, DEED_AXES } from './deeds';
 export { reviewAdvancement, performanceScore, categoryScores, nameFloor, untouched, isGraceReview, NEUTRAL_CATEGORY_SCORE } from './review';
 export { jobTitleFor, jobFlavor, baseTitle, RANK_FAMILY } from './jobs';
+export { originalize, hasCanonTerm, CANON_DENYLIST } from './canon';
 export { SKILL_IDEA_SCHEMA, SKILL_IDEA_JSON_SCHEMA } from './schema';
 export { skillVisual, ELEMENT_COLORS } from './visual';
 export { MOTIFS, motifsFor, rankMotifs, scoreMotif, wordMotif, motifById, type Motif, type SkillTemplate } from './motifs';

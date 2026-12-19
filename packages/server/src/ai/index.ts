@@ -242,7 +242,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
         mapNames: ctx.mapNames.slice(0, 10), mobNames: ctx.mobNames.slice(0, 14),
       };
       return run('writeQuest', `${ctx.playerName.toLowerCase()}:${ctx.kind}:${band}:${ctx.jobTitle}`, payload, (raw) => {
-        const d = sanitizeQuestDraft(raw);
+        const d = sanitizeQuestDraft(raw, [ctx.playerName]);
         return d ? bindQuestTargets(d, ctx) : null;
       });
     },
@@ -250,7 +250,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
     npcLine(ctx: { npcName: string; npcRole: string; playerName: string; rank: Rank; concept: string; recent: string[] }): Promise<string | null> {
       const payload = { npc: { name: ctx.npcName, role: ctx.npcRole }, player: { name: ctx.playerName, rank: `${ctx.rank} (${RANK_CLASS_NAME[ctx.rank]})`, concept: ctx.concept }, recentDeeds: ctx.recent.slice(-4) };
       const key = [ctx.npcName, ctx.playerName, ctx.rank, ctx.recent.slice(-1)[0] ?? ''].join('|').toLowerCase();
-      return run('npcLine', key, payload, sanitizeNpcLine);
+      return run('npcLine', key, payload, (raw) => sanitizeNpcLine(raw, [ctx.playerName, ctx.npcName]));
     },
   };
 }

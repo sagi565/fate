@@ -22,7 +22,7 @@ export const SAMPLE_SKILLS: SampleSkill[] = [
     components: [{ type: 'summon', visual: 'tree', count: 2, durationMs: 9000, behavior: 'shooter', hpPct: 40, powerPct: 60, actionMs: 1100, attackVisual: 'seed' }],
   },
   {
-    id: 'naruto:clones', name: 'Shadow Clone Barrage', caster: 'Naruto', kind: 'active', element: 'wind',
+    id: 'naruto:clones', name: 'Echo Twin Barrage', caster: 'Naruto', kind: 'active', element: 'wind',
     blurb: 'Three shuriken, then two clones join the fight.',
     visual: { primary: '#ff8a2a', secondary: '#2a3a6a', glow: '#ffd08a', particle: 'smoke', sfx: 'whoosh' },
     components: [
