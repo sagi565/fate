@@ -3,7 +3,7 @@
 // these interfaces let parallel teams code against each other.
 // ============================================================================
 import type {
-  AdvancementReview, DeedLedger, DeedVector, JobInstance, NameGenome, Rank, SkillDef, SkillKind,
+  AdvancementReview, DeedLedger, DeedVector, JobInstance, NameGenome, Rank, SkillDef, SkillKind, SkillStyleHint,
 } from './types';
 
 // ---- @fate/name-engine ------------------------------------------------------
@@ -104,6 +104,8 @@ export interface SkillIdea {
   kind: 'active' | 'passive' | 'ultimate' | 'utility';
   /** free-form mechanic hints the compiler maps onto EffectComponents */
   mechanics: { creates?: string; motion?: string; behavior?: string; onHit?: string; target?: string; element?: string }[];
+  /** optional visual style hint (validated by the forge; unknown values are dropped) */
+  style?: SkillStyleHint;
 }
 
 export interface EventContext {

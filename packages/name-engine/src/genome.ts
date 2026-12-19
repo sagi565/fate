@@ -1,7 +1,8 @@
 // Genome generation: elements, archetype, tags, concept, temperament, palette,
 // appearance and flags — everything other systems read from a name.
 import { Rng, type Appearance, type Archetype, type Element, type NameGenome, type Palette } from '@fate/shared';
-import type { LexEntry } from './lexicon/index';
+import type { LookHint } from './lexicon/dsl';
+import { designLook } from './look';
 import { soundProfile } from './phonetics';
 import type { ScoreResult, ScoredSegment } from './score';
 
@@ -211,104 +212,6 @@ function pickPalette(elements: Element[], archetype: Archetype, rng: Rng, look: 
 }
 
 // ---------------------------------------------------------------------------
-// Appearance
-// ---------------------------------------------------------------------------
-
-type Look = Partial<Appearance>;
-
-const ARCH_LOOK: Record<Archetype, { o: Appearance['outfit'][]; hw: Appearance['headwear'][]; ac: Appearance['accessory'][]; w: Appearance['weapon'][]; au: Appearance['auraStyle'][]; b: Appearance['bodyType'][] }> = {
-  celestial: { o: ['robe'], hw: ['halo', 'crown', 'none'], ac: ['wings', 'cape', 'necklace'], w: ['staff', 'book'], au: ['halo', 'motes'], b: ['average', 'slim'] },
-  mage: { o: ['robe', 'cloak'], hw: ['hat', 'hood', 'none'], ac: ['cape', 'necklace', 'none'], w: ['staff', 'book'], au: ['motes', 'sparks'], b: ['slim', 'average'] },
-  reaper: { o: ['cloak', 'robe'], hw: ['hood', 'horns', 'none'], ac: ['cape', 'mask', 'none'], w: ['scythe', 'sword'], au: ['shadow', 'motes'], b: ['slim', 'average'] },
-  brawler: { o: ['gi', 'vest', 'jacket'], hw: ['headband', 'none'], ac: ['belt', 'scarf', 'none'], w: ['fists', 'hammer'], au: ['sparks', 'flames'], b: ['broad', 'average'] },
-  knight: { o: ['armor'], hw: ['helmet', 'none'], ac: ['cape', 'belt'], w: ['sword', 'hammer'], au: ['halo', 'sparks', 'none'], b: ['broad', 'average'] },
-  pirate: { o: ['vest', 'jacket', 'cloak'], hw: ['hat', 'headband'], ac: ['cape', 'scarf', 'belt'], w: ['sword', 'fists'], au: ['none', 'sparks'], b: ['average', 'broad'] },
-  ninja: { o: ['gi', 'cloak'], hw: ['headband', 'hood'], ac: ['mask', 'scarf'], w: ['shuriken', 'sword'], au: ['shadow', 'none'], b: ['slim'] },
-  trickster: { o: ['jacket', 'cloak', 'vest'], hw: ['hat', 'hood', 'none'], ac: ['mask', 'scarf', 'cape'], w: ['staff', 'book', 'ball'], au: ['sparks', 'motes'], b: ['slim', 'small'] },
-  beast: { o: ['fur', 'vest'], hw: ['ears', 'horns'], ac: ['tail'], w: ['claws', 'fists'], au: ['none', 'sparks'], b: ['average', 'broad'] },
-  summoner: { o: ['robe', 'cloak'], hw: ['hood', 'leaves', 'none'], ac: ['necklace', 'cape'], w: ['book', 'staff'], au: ['motes', 'leaves'], b: ['slim', 'average'] },
-  monk: { o: ['gi', 'robe'], hw: ['none', 'headband'], ac: ['necklace', 'belt'], w: ['fists', 'staff'], au: ['motes', 'halo'], b: ['average', 'broad'] },
-  striker: { o: ['jersey'], hw: ['headband', 'none'], ac: ['none', 'scarf'], w: ['ball', 'fists'], au: ['sparks', 'none'], b: ['slim', 'average'] },
-  sage: { o: ['robe'], hw: ['hood', 'hat', 'none'], ac: ['necklace', 'cape'], w: ['book', 'staff'], au: ['motes', 'halo'], b: ['average', 'slim'] },
-  chef: { o: ['apron'], hw: ['hat', 'headband'], ac: ['scarf', 'belt'], w: ['pan'], au: ['sparks', 'none'], b: ['average', 'broad'] },
-  ranger: { o: ['cloak', 'jacket'], hw: ['hood', 'hat'], ac: ['cape', 'scarf'], w: ['bow'], au: ['leaves', 'none'], b: ['slim', 'average'] },
-  warlord: { o: ['armor', 'fur'], hw: ['helmet', 'crown', 'horns'], ac: ['cape'], w: ['sword', 'hammer'], au: ['flames', 'shadow'], b: ['broad'] },
-  ordinary: { o: ['jacket', 'vest', 'dress', 'jersey'], hw: ['none', 'hat'], ac: ['none', 'scarf', 'belt'], w: ['none', 'fists'], au: ['none'], b: ['average', 'slim', 'small'] },
-  glitch: { o: ['cloak', 'jacket'], hw: ['none', 'hood'], ac: ['mask', 'none'], w: ['none', 'fists'], au: ['electric', 'sparks'], b: ['average', 'slim'] },
-  artisan: { o: ['apron', 'vest'], hw: ['none', 'helmet', 'headband'], ac: ['belt', 'none'], w: ['hammer', 'book'], au: ['sparks', 'none'], b: ['average', 'broad'] },
-  bard: { o: ['jacket', 'dress', 'cloak'], hw: ['hat', 'none'], ac: ['scarf', 'cape'], w: ['book', 'none'], au: ['motes', 'sparks'], b: ['slim', 'average'] },
-};
-
-/** Tag → appearance hints, strongest first. Applied in order; earlier wins. */
-const TAG_LOOK: [string[], Look][] = [
-  [['football', 'soccer', 'basketball', 'baseball', 'tennis', 'golf', 'ball'], { outfit: 'jersey', weapon: 'ball' }],
-  [['strawhat'], { headwear: 'strawhat' }],
-  [['chef', 'cooking', 'baking'], { outfit: 'apron', weapon: 'pan', headwear: 'hat' }],
-  [['angel', 'seraph'], { accessory: 'wings', headwear: 'halo', auraStyle: 'halo' }],
-  [['divine', 'holy', 'god', 'messiah'], { headwear: 'halo', outfit: 'robe', auraStyle: 'halo' }],
-  [['ninja', 'shinobi'], { headwear: 'headband', weapon: 'shuriken' }],
-  [['samurai', 'katana', 'swordsman', 'sword'], { weapon: 'sword' }],
-  [['pirate'], { headwear: 'hat' }],
-  [['king', 'queen', 'emperor', 'empress', 'crown', 'ruler'], { headwear: 'crown', accessory: 'cape' }],
-  [['death', 'scythe', 'shinigami'], { weapon: 'scythe', headwear: 'hood', auraStyle: 'shadow' }],
-  [['dragon'], { headwear: 'horns', accessory: 'wings', weapon: 'claws' }],
-  [['demon', 'devil', 'infernal'], { headwear: 'horns', accessory: 'tail' }],
-  [['wolf', 'cat', 'fox', 'dog', 'rabbit', 'lion', 'tiger'], { headwear: 'ears', accessory: 'tail' }],
-  [['bird', 'wings', 'wing', 'fae', 'butterfly'], { accessory: 'wings' }],
-  [['tree', 'plant', 'flower', 'forest', 'leaf', 'garden'], { headwear: 'leaves', auraStyle: 'leaves' }],
-  [['vampire'], { accessory: 'cape', outfit: 'cloak' }],
-  [['witch', 'wizard'], { headwear: 'hat', weapon: 'staff' }],
-  [['archery', 'bow', 'archer', 'hunt'], { weapon: 'bow' }],
-  [['hammer', 'forge', 'smith', 'axe'], { weapon: 'hammer' }],
-  [['book', 'wisdom', 'knowledge', 'study', 'writing'], { weapon: 'book' }],
-  [['boxing', 'martial', 'fist', 'kick'], { weapon: 'fists' }],
-  [['food', 'fruit', 'sweet'], { outfit: 'apron' }],
-  [['mask', 'assassin', 'stealth', 'spy'], { accessory: 'mask' }],
-  [['fire', 'flame', 'lava', 'hell'], { auraStyle: 'flames' }],
-  [['ice', 'snow', 'winter', 'frost'], { auraStyle: 'frost' }],
-  [['lightning', 'thunder', 'electric', 'storm'], { auraStyle: 'electric' }],
-  [['shadow', 'dark', 'night', 'undead'], { auraStyle: 'shadow' }],
-  [['star', 'magic', 'spirit', 'soul', 'moon'], { auraStyle: 'motes' }],
-];
-
-const ELEMENT_AURA: Partial<Record<Element, Appearance['auraStyle']>> = {
-  fire: 'flames', ice: 'frost', lightning: 'electric', dark: 'shadow', void: 'shadow', light: 'halo',
-  nature: 'leaves', spirit: 'motes', wind: 'motes', metal: 'sparks', water: 'motes', earth: 'sparks',
-};
-
-function pickAppearance(archetype: Archetype, elements: Element[], tags: string[], rng: Rng, entryLooks: Look[], weak: boolean): Appearance {
-  const d = ARCH_LOOK[archetype];
-  const look: Look = {};
-  // 1) explicit looks from the strongest segment first
-  for (const l of entryLooks) for (const [k, v] of Object.entries(l)) if ((look as Record<string, unknown>)[k] === undefined) (look as Record<string, unknown>)[k] = v;
-  // 2) tag hints
-  for (const [keys, hint] of TAG_LOOK) {
-    if (!keys.some((k) => tags.includes(k))) continue;
-    for (const [k, v] of Object.entries(hint)) if ((look as Record<string, unknown>)[k] === undefined) (look as Record<string, unknown>)[k] = v;
-  }
-  // 3) archetype defaults (seeded)
-  const app: Appearance = {
-    bodyType: look.bodyType ?? rng.pick(d.b),
-    hairStyle: look.hairStyle ?? rng.int(0, 11),
-    eyeStyle: look.eyeStyle ?? rng.int(0, 5),
-    outfit: look.outfit ?? rng.pick(d.o),
-    headwear: look.headwear ?? rng.pick(d.hw),
-    accessory: look.accessory ?? rng.pick(d.ac),
-    weapon: look.weapon ?? rng.pick(d.w),
-    auraStyle: look.auraStyle ?? (rng.chance(0.6) ? ELEMENT_AURA[elements[0]] ?? rng.pick(d.au) : rng.pick(d.au)),
-  };
-  // Humble names start humble: no aura unless the name itself demands one.
-  if (weak && look.auraStyle === undefined) app.auraStyle = 'none';
-  // ...and regalia must be earned or named, never rolled.
-  if (weak) {
-    if (app.headwear === 'crown' && look.headwear !== 'crown') app.headwear = 'hat';
-    if (app.headwear === 'halo' && look.headwear !== 'halo') app.headwear = 'hood';
-    if (app.accessory === 'wings' && look.accessory !== 'wings') app.accessory = 'cape';
-  }
-  return app;
-}
-
-// ---------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------
 
@@ -325,6 +228,17 @@ export interface GenomeParts {
   appearance: Appearance;
 }
 
+/** Lexicon looks of a scored name, strongest word first. A mirrored word borrows meaning, not costume. */
+export function lookHintsOf(r: ScoreResult): LookHint[] {
+  return orderedContent(r).filter((s) => s.seg.via !== 'mirror').map((s) => s.entry?.look).filter((l): l is LookHint => !!l);
+}
+
+/** Tags the costume may read (holy trappings vanish from mirrored names). */
+export function lookTagsOf(tags: readonly string[], flags: readonly string[] | Set<string>): string[] {
+  const mirrored = Array.isArray(flags) ? flags.includes('mirror') : (flags as Set<string>).has('mirror');
+  return mirrored ? tags.filter((t) => !INVERTED_AWAY.has(t)) : [...tags];
+}
+
 export function buildGenomeParts(r: ScoreResult, flags: Set<string>, canonical: string, seed: string): GenomeParts {
   const rng = new Rng(`genome|${seed}`);
   const elements = pickElements(r, flags, canonical, rng);
@@ -332,11 +246,11 @@ export function buildGenomeParts(r: ScoreResult, flags: Set<string>, canonical: 
   const tags = pickTags(r, flags);
   const concept = pickConcept(r, flags);
   const temperament = pickTemperament(elements, archetype, tags, rng);
-  // A mirrored or echoed word borrows meaning, not costume.
-  const looks = orderedContent(r).filter((s) => s.seg.via !== 'mirror').map((s) => s.entry?.look).filter((l): l is NonNullable<LexEntry['look']> => !!l);
+  const looks = lookHintsOf(r);
   const palette = pickPalette(elements, archetype, rng, Object.assign({}, ...[...looks].reverse().map((l) => l.colors)));
-  const weak = r.rank === 'E' || r.rank === 'D';
-  const lookTags = flags.has('mirror') ? tags.filter((t) => !INVERTED_AWAY.has(t)) : tags;
-  const appearance = pickAppearance(archetype, elements, lookTags, rng, looks.map((l) => l.appearance), weak);
+  // The look designer reads only what the genome stores, so stored characters can be restyled identically.
+  const appearance = designLook({
+    archetype, elements, tags: lookTagsOf(tags, flags), flags: [...flags].sort(), rank: r.rank, temperament, palette, seed, looks,
+  });
   return { elements, archetype, tags, concept, temperament, palette, appearance };
 }

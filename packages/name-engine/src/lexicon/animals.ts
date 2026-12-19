@@ -4,7 +4,7 @@ import { group } from './dsl';
 const BEAST = { tier: 6 as const, c: [44, 88] as [number, number], a: [30, 86] as [number, number], arch: 'beast' as const, concept: 'spirit of the {w}' };
 
 export const PREDATORS = group({ ...BEAST, tags: ['animal', 'predator'], el: ['nature'] }, `
-wolf 9 9 @dark,nature #wolf,pack,howl ~a_lone_wolf {hw=ears;ac=tail;w=claws;hair=8a8f98}
+wolf 9 9 @dark,nature #wolf,pack,howl ~a_lone_wolf {hw=ears;ac=tail;w=claws;hair=8a8f98} {hs=shaggy;ey=f0c040;st=feral;fh=none}
 lion 9 9 @fire,light #lion,king,mane ~the_king_of_beasts {hw=ears;ac=tail;w=claws;hair=d9a441;b=broad}
 tiger 9 9 @fire,nature #tiger,stripes ~a_striped_tiger {hw=ears;ac=tail;w=claws;pri=e07b1a}
 bear 8 7 @earth #bear,strength ~a_great_bear {hw=ears;o=fur;w=claws;b=broad}

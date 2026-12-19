@@ -16,7 +16,10 @@ import { SampleTrack } from './interp';
 export const FEET_MARGIN = 3;
 export const DEPTH = { npc: 180, drop: 190, mob: 200, player: 220, self: 240, shadow: 170 } as const;
 
-const ONE_SHOT: ReadonlySet<AnimState> = new Set(['attack', 'cast', 'hit', 'dead', 'jump', 'fall']);
+const ONE_SHOT: ReadonlySet<string> = new Set(['attack', 'cast', 'hit', 'dead', 'jump', 'fall']);
+/** Skill caster pose anims added by the character sheet (`<sheet>:pose:<id>`), e.g. 'pose:kick'. */
+export type SkillPoseAnim = `pose:${string}`;
+export type BodyAnim = AnimState | SkillPoseAnim;
 
 /** Shared sprite/anim/shadow handling. */
 abstract class Actor {
@@ -25,7 +28,7 @@ abstract class Actor {
   readonly plate: Nameplate;
   readonly track = new SampleTrack();
   protected textureKey = '';
-  protected anim: AnimState | '' = '';
+  protected anim: AnimState | SkillPoseAnim | '' = '';
   facing: Facing = 1;
   /** Rendered feet position (after interpolation / prediction). */
   x = 0;
@@ -56,10 +59,21 @@ abstract class Actor {
     this.shadow.setSize(shadowW, Math.max(3, Math.round(shadowW / 4)));
   }
 
-  playAnim(state: AnimState): void {
+  /** Does this actor's current sheet have the anim (feature detection for optional sheet anims)? */
+  hasAnim(state: BodyAnim): boolean {
+    return !!this.textureKey && this.scene.anims.exists(`${this.textureKey}:${state}`);
+  }
+
+  /** Duration of a one-shot sheet anim in ms (0 when missing). */
+  animDuration(state: BodyAnim): number {
+    const a = this.scene.anims.get(`${this.textureKey}:${state}`);
+    return a ? (a.frames.length / Math.max(1, a.frameRate)) * 1000 : 0;
+  }
+
+  playAnim(state: BodyAnim): void {
     if (!this.textureKey) return;
     if (state === this.anim && this.sprite.anims.isPlaying) return;
-    if (state === this.anim && ONE_SHOT.has(state)) return;
+    if (state === this.anim && (ONE_SHOT.has(state) || state.startsWith('pose:'))) return;
     const key = `${this.textureKey}:${state}`;
     const fallback = `${this.textureKey}:idle`;
     const anims = this.scene.anims;
@@ -119,7 +133,7 @@ export class PlayerEntity extends Actor {
   primary = '#ffffff';
   transformed: VisualBase | null = null;
   /** Local-only anim override (prediction of attack/cast/hit) until this time. */
-  overrideAnim: AnimState | null = null;
+  overrideAnim: BodyAnim | null = null;
   overrideUntil = 0;
 
   /** Rank aura sheet from the art module (B/A/S), drawn behind the body. */
@@ -188,7 +202,7 @@ export class PlayerEntity extends Actor {
     this.plate.set({ kind: this.isSelf ? 'self' : 'player', name: s.name, rank: s.rank, title: s.jobTitle, clan: s.clan, staff: s.staff, outlaw: s.outlaw });
   }
 
-  render(now: number, dtMs: number, anim: AnimState, grounded: boolean): void {
+  render(now: number, dtMs: number, anim: BodyAnim, grounded: boolean): void {
     if (this.transformed) {
       if (!this.sprite.anims.isPlaying) { const loop = `${this.textureKey}:loop`; if (this.scene.anims.exists(loop)) this.sprite.play(loop, true); }
     } else {

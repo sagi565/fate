@@ -333,7 +333,7 @@ export const NATURE = [
   }),
   motif({
     id: 'monkey', elements: ['earth', 'wind'], archetypes: ['monk', 'trickster'],
-    keys: ['monkey', 'ape', 'gorilla', 'wukong', 'goku', 'chimp', 'baboon', 'orangutan', 'harambe', 'donkey', 'kong', 'sun wukong', 'hanuman'],
+    keys: ['monkey', 'ape', 'gorilla', 'wukong', 'chimp', 'baboon', 'orangutan', 'harambe', 'donkey', 'kong', 'sun wukong', 'hanuman'],
     titles: ['Little Monkey', 'Vine Swinger', 'Staff Monkey', 'Monkey King', 'Great Sage', 'Equal of Heaven'],
     basic: ['Staff Poke', 'creates: staff; motion: thrust at long reach'],
     skills: [

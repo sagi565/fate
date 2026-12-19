@@ -5,14 +5,14 @@ import { group } from './dsl';
 const DIVINE = { tier: 2 as const, c: [64, 96] as [number, number], a: [72, 96] as [number, number], arch: 'celestial' as const };
 
 export const GREEK = group({ ...DIVINE, tags: ['divine', 'greek', 'myth'], concept: 'greek god {w}' }, `
-zeus 9 9 @lightning,light !celestial #king,thunder ~king_of_olympus {hw=crown;o=robe;w=staff;au=electric;hair=e8e8e8}
+zeus 9 9 @lightning,light !celestial #king,thunder ~king_of_olympus {hw=crown;o=robe;w=staff;au=electric;hair=e8e8e8} {hs=waves;hair=f2f2f2;fh=full;hw=crown;hv=laurel;o=robe;w=staff;ac=cape;co=mantle;em=bolt;ey=8fd8ff;tr=d4af37;br=thick;ft=sandals;st=regal;hf=glow}
 hera 7 8 @light !celestial #queen,marriage ~queen_of_olympus {hw=crown;o=dress}
-poseidon 9 9 @water !warlord #sea,trident ~lord_of_the_seas {hw=crown;w=staff;au=motes;pri=1d6fa3}
-hades 9 9 @dark,fire !reaper #underworld,death ~lord_of_the_underworld {hw=crown;o=cloak;au=shadow}
-athena 8 9 @light,metal !knight #wisdom,war,owl ~goddess_of_wisdom_and_war {hw=helmet;o=armor;w=sword}
-apollo 8 9 @light,fire !bard #sun,music,archery ~god_of_sun_and_song {hw=leaves;w=bow;au=halo}
+poseidon 9 9 @water !warlord #sea,trident ~lord_of_the_seas {hw=crown;w=staff;au=motes;pri=1d6fa3} {hv=spiked;fh=full;hs=waves;st=regal;ft=sandals}
+hades 9 9 @dark,fire !reaper #underworld,death ~lord_of_the_underworld {hw=crown;o=cloak;au=shadow} {hv=spiked;co=high;st=regal}
+athena 8 9 @light,metal !knight #wisdom,war,owl ~goddess_of_wisdom_and_war {hw=helmet;o=armor;w=sword} {hv=open;st=regal}
+apollo 8 9 @light,fire !bard #sun,music,archery ~god_of_sun_and_song {hw=leaves;w=bow;au=halo} {hs=curly;st=swagger}
 artemis 8 9 @light,nature !ranger #moon,hunt,archery ~goddess_of_the_hunt {w=bow}
-ares 8 9 @fire,metal !warlord #war ~god_of_war {hw=helmet;o=armor;w=sword;au=flames}
+ares 8 9 @fire,metal !warlord #war ~god_of_war {hw=helmet;o=armor;w=sword;au=flames} {hv=open;st=heavy;fh=stubble}
 aphrodite 8 9 @light,water !bard #love,beauty ~goddess_of_love {o=dress}
 hermes 8 8 @wind !trickster #speed,messenger,thief ~messenger_of_the_gods {hw=hat;ac=wings}
 hephaestus 6 8 @fire,metal !artisan #forge,smith ~god_of_the_forge {w=hammer;o=apron}
@@ -74,9 +74,9 @@ faunus 3 6 @nature !beast #wild
 `);
 
 export const NORSE = group({ ...DIVINE, tags: ['divine', 'norse', 'myth'], concept: 'norse god {w}' }, `
-odin 9 9 @wind,spirit !sage #allfather,raven,wisdom ~the_allfather {hw=hat;ac=cape;w=staff;hair=d8d8d8}
-thor 9 9 @lightning !brawler #thunder,hammer ~god_of_thunder {w=hammer;ac=cape;au=electric;hair=d14b1f;b=broad}
-loki 9 9 @fire,void !trickster #trickery,shapeshift ~the_trickster_god {hw=horns;ac=cape;pri=2f7d32}
+odin 9 9 @wind,spirit !sage #allfather,raven,wisdom ~the_allfather {hw=hat;ac=cape;w=staff;hair=d8d8d8} {hv=wide;fh=full;mk=eyepatch;st=regal}
+thor 9 9 @lightning !brawler #thunder,hammer ~god_of_thunder {w=hammer;ac=cape;au=electric;hair=d14b1f;b=broad} {hs=long;hair=e8c062;fh=stubble;o=armor;ac=cape;hw=none;w=hammer;sec=b0161c;pri=5a6a7a;co=mantle;em=circle;wr=bracers;ft=boots;st=heavy;ey=5ab0ff;br=thick;tr=d8dde6;hf=flicker}
+loki 9 9 @fire,void !trickster #trickery,shapeshift ~the_trickster_god {hw=horns;ac=cape;pri=2f7d32} {hw=helmet;hv=horned;hs=slick;hair=1a1a1a;co=high;st=sneaky;fh=none} {o=cloak;w=staff}
 freya 7 8 @light,nature !summoner #love,war,cats ~lady_of_the_vanir
 frigg 5 7 @light !sage #queen,foresight
 baldur 6 8 @light !celestial #beauty,light ~the_shining_god {au=halo}
@@ -86,7 +86,7 @@ hel 6 9 @dark,ice !reaper #underworld,death ~queen_of_the_dead
 fenrir 8 9 @dark,ice !beast #wolf ~the_world_devouring_wolf {hw=ears;ac=tail;w=claws}
 jormungandr 6 9 @water,dark !beast #serpent ~the_world_serpent
 sleipnir 5 8 @wind !beast #horse ~the_eight_legged_steed
-valkyrie 8 9 @light,wind !knight #warrior,afterlife ~chooser_of_the_slain {hw=helmet;ac=wings;w=sword}
+valkyrie 8 9 @light,wind !knight #warrior,afterlife ~chooser_of_the_slain {hw=helmet;ac=wings;w=sword} {hv=winged;hs=braid;st=heavy}
 ymir 5 8 @ice,earth !brawler #giant ~the_first_giant {b=broad}
 surtr 5 9 @fire !warlord #giant,fire ~the_fire_giant {au=flames;w=sword}
 njord 3 6 @water,wind !sage #sea
@@ -110,7 +110,7 @@ ra 9 9 @light,fire !celestial #sun ~the_sun_god {hw=crown;au=halo}
 isis 7 8 @spirit,water !mage #magic,mother ~mistress_of_magic {ac=wings}
 osiris 7 9 @nature,dark !reaper #afterlife ~lord_of_the_dead
 horus 8 9 @light,wind !celestial #falcon,sky ~the_falcon_god {ac=wings}
-anubis 9 9 @dark !reaper #jackal,afterlife ~guide_of_the_dead {hw=ears;w=staff}
+anubis 9 9 @dark !reaper #jackal,afterlife ~guide_of_the_dead {hw=ears;w=staff} {bt=2a2420;hv=wolf;st=regal;ft=sandals}
 set 3 7 @earth,fire !warlord #desert,chaos ~lord_of_the_red_desert
 seth 4 7 @earth,fire !warlord #desert,chaos
 thoth 6 8 @spirit !sage #wisdom,writing,ibis {w=book}
@@ -132,10 +132,10 @@ sphinx 8 9 @earth,light !sage #riddle,lion ~the_riddling_sphinx =5
 `);
 
 export const HINDU = group({ ...DIVINE, tags: ['divine', 'hindu', 'religion'], concept: 'hindu deity {w}' }, `
-shiva 9 9 @void,fire !monk #destroyer,dance ~the_destroyer_who_dances {o=robe;au=flames;w=staff}
+shiva 9 9 @void,fire !monk #destroyer,dance ~the_destroyer_who_dances {o=robe;au=flames;w=staff} {bt=5a8ac8;hs=topknot;mk=gem;st=arcane;ft=barefoot}
 vishnu 8 9 @light,water !celestial #preserver ~the_preserver
 brahma 8 9 @light !celestial #creator ~the_creator
-krishna 8 9 @light !bard #flute,love ~the_divine_flautist
+krishna 8 9 @light !bard #flute,love ~the_divine_flautist {bt=4a6ab0;hs=long;st=casual}
 rama 7 8 @light !ranger #archery,king {w=bow}
 ganesha 8 8 @earth !sage #elephant,wisdom ~remover_of_obstacles
 kali 8 9 @dark,fire !reaper #destroyer,time ~the_black_mother {au=flames}
@@ -226,7 +226,7 @@ dazbog 2 7 @light !celestial #sun,slavic
 
 /** Abrahamic & world religion figures, angels and demons. */
 export const RELIGION = group({ tier: 2, c: [62, 97], a: [70, 97], arch: 'celestial', tags: ['divine', 'religion'], concept: 'holy {w}' }, `
-jesus 97 96 99 @light !celestial #messiah,holy,christ ~the_son_of_man {hw=halo;o=robe;au=halo;hair=5a3a22;pri=f2efe6} =1
+jesus 97 96 99 @light !celestial #messiah,holy,christ ~the_son_of_man {hw=halo;o=robe;au=halo;hair=5a3a22;pri=f2efe6} =1 {hs=long;fh=full;ft=sandals;st=regal;co=v}
 christ 92 94 98 @light !celestial #messiah,holy ~the_anointed_one {hw=halo;o=robe;au=halo} =1
 allah 97 97 100 @light !celestial #god,holy,islam ~the_one_god {au=halo;o=robe;glow=e9f5db} =1
 yahweh 90 94 100 @light !celestial #god,holy ~i_am_that_i_am {au=halo;o=robe} =1
@@ -234,9 +234,9 @@ jehovah 88 92 100 @light !celestial #god,holy {au=halo;o=robe} =1
 elohim 80 88 99 @light !celestial #god,holy {au=halo} =1
 adonai 70 84 98 @light !celestial #god,holy {au=halo} =1
 messiah 86 90 96 @light !celestial #holy,savior ~the_promised_one {hw=halo;au=halo;o=robe} =1
-buddha 94 94 96 @light,spirit !monk #enlightened,peace ~the_awakened_one {o=robe;au=halo;b=broad;hs=0}
+buddha 94 94 96 @light,spirit !monk #enlightened,peace ~the_awakened_one {o=robe;au=halo;b=broad;hs=0} {hs=topknot;mk=gem;ft=barefoot;st=arcane}
 bodhisattva 66 84 90 @light !monk #enlightened {o=robe;au=halo}
-moses 90 90 92 @water,light !sage #prophet,staff ~parter_of_the_sea {w=staff;o=robe;hair=e0e0e0}
+moses 90 90 92 @water,light !sage #prophet,staff ~parter_of_the_sea {w=staff;o=robe;hair=e0e0e0} {fh=full;hs=long;ft=sandals}
 abraham 84 86 88 @light !sage #prophet,father {o=robe;w=staff}
 muhammad 90 92 94 @light !sage #prophet,islam {o=robe}
 mohammed 86 90 94 @light !sage #prophet,islam {o=robe}
@@ -244,7 +244,7 @@ noah 66 72 72 @water !sage #prophet,ark,flood {o=robe;w=staff}
 adam 68 74 72 @nature !ordinary #first,man ~the_first_man
 eve 70 76 70 @nature !trickster #first,apple ~the_first_woman
 mary 70 78 80 @light !celestial #holy,mother {hw=hood;o=robe;au=halo}
-david 64 72 70 @earth !striker #king,sling ~the_giant_slayer {w=ball}
+david 64 72 70 @earth !striker #king,sling ~the_giant_slayer {w=ball} {hw=none;ac=none;o=vest;hs=curly;st=athletic;ft=sandals} {co=v;wr=none}
 goliath 82 84 74 @earth,metal !brawler #giant ~the_giant {b=broad;o=armor;w=sword}
 solomon 82 86 84 @light !sage #king,wisdom {hw=crown;o=robe;w=book}
 samson 80 84 76 @earth !brawler #strength,hair {b=broad;w=fists}
@@ -255,7 +255,7 @@ judas 82 86 70 @dark,metal !trickster #betrayer,silver ~the_betrayer
 peter 46 60 56 @earth !ordinary #saint,keys
 lazarus 74 82 76 @light,dark !reaper #resurrection ~the_one_who_rose
 gabriel 76 84 88 @light !celestial #angel,messenger ~herald_of_heaven {ac=wings;au=halo;hw=halo}
-michael 56 70 82 @light,fire !knight #angel,warrior {ac=wings;w=sword;au=halo}
+michael 56 70 82 @light,fire !knight #angel,warrior {ac=wings;w=sword;au=halo} {hs=waves;st=heavy}
 raphael 70 80 84 @light,nature !sage #angel,healer {ac=wings;au=halo}
 uriel 76 86 88 @fire,light !knight #angel,fire {ac=wings;w=sword;au=flames}
 metatron 80 90 94 @light !celestial #angel,voice {ac=wings;au=halo}
@@ -264,11 +264,11 @@ seraph 80 88 88 @light,fire !celestial #angel ~a_six_winged_seraph {ac=wings;au=
 seraphim 78 88 88 @light,fire !celestial #angel {ac=wings;au=halo}
 cherub 72 76 76 @light !bard #angel {ac=wings;au=halo}
 archangel 84 92 92 @light !knight #angel ~an_archangel {ac=wings;w=sword;au=halo}
-angel 92 90 84 @light !celestial #angel,holy ~a_guardian_angel =5 {ac=wings;au=halo;hw=halo;o=robe}
+angel 92 90 84 @light !celestial #angel,holy ~a_guardian_angel =5 {ac=wings;au=halo;hw=halo;o=robe} {hs=waves;st=regal;ft=sandals}
 lucifer 94 96 96 @light,dark !celestial #fallen,angel,devil ~the_light_bringer_who_fell {ac=wings;hw=horns;au=flames}
 satan 94 96 96 @fire,dark !reaper #devil,infernal ~the_adversary {hw=horns;ac=tail;au=flames;pri=8b0000}
 devil 90 92 88 @fire,dark !trickster #devil,infernal ~a_horned_devil =3 {hw=horns;ac=tail;au=flames}
-demon 90 92 82 @dark,fire !reaper #demon,infernal ~a_demon_unchained =5 {hw=horns;au=shadow}
+demon 90 92 82 @dark,fire !reaper #demon,infernal ~a_demon_unchained =5 {hw=horns;au=shadow} {hv=curled;mk=tattoo;ey=b0161c;st=swagger}
 beelzebub 82 90 90 @dark,nature !summoner #demon,flies ~lord_of_the_flies {hw=horns}
 belial 70 86 88 @dark !trickster #demon {hw=horns}
 azazel 76 88 88 @dark,fire !warlord #demon,fallen {hw=horns;ac=wings}
@@ -305,7 +305,7 @@ genie 82 84 76 @spirit,wind !summoner #wish,lamp ~a_genie_of_three_wishes =5 {ac
 djinn 80 88 80 @fire,wind !summoner #wish,fire =5 {au=flames}
 jinn 72 84 78 @fire,wind !summoner #wish =5
 ifrit 76 88 78 @fire !brawler #fire,djinn =5 {au=flames}
-golem 80 82 66 @earth !brawler #clay,construct ~an_awakened_golem =5 {b=broad}
+golem 80 82 66 @earth !brawler #clay,construct ~an_awakened_golem =5 {b=broad} {hs=bald;st=heavy;fh=none}
 kabbalah 54 80 80 @light,spirit !mage #mystic =3
 grail 80 88 90 @light !knight #holy,artifact ~the_holy_grail =3
 excalibur 86 92 82 @light,metal !knight #sword,artifact,arthur ~the_sword_in_the_stone =3 {w=sword;au=halo}

@@ -13,10 +13,16 @@
 //   =tier     override the concept tier (P range follows the tier table)
 //   {look}    appearance / palette hints:  b hs es o hw ac w au  and colours
 //             hair pri sec acc skin glow (hex without '#')
+//             hs takes an index or a HAIR_STYLES id (hs=flare)
+//             design-v2 style keys (Appearance.style):
+//               hv headVariant   br brows      ey eyeColor (hex)  mk mark
+//               fh facialHair    sl sleeves    co collar          tr trim (hex)
+//               em emblem        wr wrists     ft feet            st stance
+//               ht hairTint (hex) hf hairFx    bt bodyTint (hex)
 //
 // Blank lines and lines starting with '//' are ignored.
 // ============================================================================
-import type { Appearance, Archetype, ConceptEntry, ConceptTier, Element, Palette } from '@fate/shared';
+import { HAIR_STYLES, type Appearance, type AppearanceStyle, type Archetype, type ConceptEntry, type ConceptTier, type Element, type Palette } from '@fate/shared';
 
 export type EntryKind = 'concept' | 'icon' | 'compound' | 'common' | 'name' | 'connector' | 'blocked';
 export type Pos = 'noun' | 'adj' | 'verb' | 'other';
@@ -24,6 +30,7 @@ export type Pos = 'noun' | 'adj' | 'verb' | 'other';
 export interface LookHint {
   appearance: Partial<Appearance>;
   colors: Partial<Palette>;
+  style: Partial<AppearanceStyle>;
 }
 
 export interface LexEntry extends ConceptEntry {
@@ -79,19 +86,37 @@ const COLOR_KEYS: Record<string, keyof Palette> = {
   hair: 'hair', pri: 'primary', sec: 'secondary', acc: 'accent', skin: 'skin', glow: 'glow',
 };
 
+const STYLE_KEYS: Record<string, keyof AppearanceStyle> = {
+  hv: 'headVariant', br: 'brows', ey: 'eyeColor', mk: 'mark', fh: 'facialHair', sl: 'sleeves', co: 'collar', tr: 'trim',
+  em: 'emblem', wr: 'wrists', ft: 'feet', st: 'stance', ht: 'hairTint', hf: 'hairFx', bt: 'bodyTint',
+};
+const STYLE_HEX = new Set<keyof AppearanceStyle>(['eyeColor', 'trim', 'hairTint', 'bodyTint']);
+
+/** Hair style id or index -> index into HAIR_STYLES. */
+export function hairIndex(v: string): number {
+  const i = (HAIR_STYLES as readonly string[]).indexOf(v);
+  if (i >= 0) return i;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(HAIR_STYLES.length - 1, Math.round(n))) : 0;
+}
+
 const lerp = (lo: number, hi: number, t: number): number => Math.round(lo + (hi - lo) * t);
 
 export function parseLook(src: string): LookHint {
-  const look: LookHint = { appearance: {}, colors: {} };
+  const look: LookHint = { appearance: {}, colors: {}, style: {} };
   const app = look.appearance as Record<string, string | number>;
+  const sty = look.style as Record<string, string>;
   for (const pair of src.split(';')) {
     const [k, v] = pair.split('=');
     if (!k || v === undefined) continue;
     if (LOOK_KEYS[k]) {
       const key = LOOK_KEYS[k];
-      app[key] = key === 'hairStyle' || key === 'eyeStyle' ? Number(v) : v;
+      app[key] = key === 'hairStyle' ? hairIndex(v) : key === 'eyeStyle' ? Number(v) : v;
     } else if (COLOR_KEYS[k]) {
       look.colors[COLOR_KEYS[k]] = '#' + v.toLowerCase();
+    } else if (STYLE_KEYS[k]) {
+      const key = STYLE_KEYS[k];
+      sty[key] = STYLE_HEX.has(key) ? '#' + v.toLowerCase() : v;
     }
   }
   return look;
@@ -100,7 +125,7 @@ export function parseLook(src: string): LookHint {
 function mergeLook(a: LookHint | undefined, b: LookHint | undefined): LookHint | undefined {
   if (!a) return b;
   if (!b) return a;
-  return { appearance: { ...a.appearance, ...b.appearance }, colors: { ...a.colors, ...b.colors } };
+  return { appearance: { ...a.appearance, ...b.appearance }, colors: { ...a.colors, ...b.colors }, style: { ...a.style, ...b.style } };
 }
 
 export function parseLine(line: string, spec: GroupSpec): LexEntry | null {

@@ -22,6 +22,8 @@ export interface NameEngine {
   analyzeName(display: string): NameGenome;
   analyzeNameWithAi(display: string, ai: AiDirector, timeoutMs: number): Promise<NameGenome>;
   omenFor(g: NameGenome): string;
+  /** Re-dress a stored genome with the current look designer (visual layer only). Returns `g` itself when already current. Optional for test doubles. */
+  restyleGenome?(g: NameGenome): NameGenome;
 }
 
 export interface SkillForge {
@@ -29,6 +31,8 @@ export interface SkillForge {
   reviewAdvancement(input: ReviewInput): AdvancementReview;
   deedVectorFromLedger(ledger: DeedLedger): DeedVector;
   basicAttackFor(genome: NameGenome): SkillDef;
+  /** Fill missing design-v2 style fields of a stored skill (no power change). Identity when unavailable. */
+  restyleSkill(skill: SkillDef, genome: NameGenome): SkillDef;
 }
 
 export interface Shops {
@@ -66,6 +70,7 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
   const neAnalyze = fnOf<(d: string) => NameGenome>(ne.mod, 'analyzeName');
   const neAnalyzeAi = fnOf<(d: string, judge: (word: string) => Promise<unknown>) => Promise<NameGenome>>(ne.mod, 'analyzeNameWithAi');
   const neOmen = fnOf<(g: NameGenome) => string>(ne.mod, 'omenFor');
+  const neRestyle = fnOf<(g: NameGenome) => NameGenome>(ne.mod, 'restyleGenome');
   if (neValidate && neAnalyze) status.nameEngine = neAnalyzeAi ? 'live+ai' : 'live';
   const analyzeName = (d: string): NameGenome => {
     if (neAnalyze) { try { return neAnalyze(d); } catch (e) { warn('analyzeName threw, using fallback', e); } }
@@ -88,6 +93,10 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
       if (neOmen) { try { return neOmen(g); } catch { /* fall through */ } }
       return fallbackOmen(g);
     },
+    restyleGenome: (g) => {
+      if (neRestyle) { try { return neRestyle(g); } catch (e) { warn('restyleGenome threw, keeping the stored look', e); } }
+      return g;
+    },
   };
 
   // ---- skill forge --------------------------------------------------------------
@@ -96,6 +105,7 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
   const sfReview = fnOf<(i: ReviewInput) => AdvancementReview>(sf.mod, 'reviewAdvancement');
   const sfDeeds = fnOf<(l: DeedLedger) => DeedVector>(sf.mod, 'deedVectorFromLedger');
   const sfBasic = fnOf<(g: NameGenome) => SkillDef>(sf.mod, 'basicAttackFor');
+  const sfRestyle = fnOf<(s: SkillDef, g: NameGenome) => SkillDef>(sf.mod, 'restyleSkill');
   if (sfForge) status.skillForge = [sfForge, sfReview, sfDeeds, sfBasic].every(Boolean) ? 'live' : 'partial';
   const forge: SkillForge = {
     forgeJob: (input, ideas) => {
@@ -113,6 +123,10 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
     basicAttackFor: (g) => {
       if (sfBasic) { try { return sfBasic(g); } catch (e) { warn('basicAttackFor threw', e); } }
       return fallbackBasicAttack(g);
+    },
+    restyleSkill: (s, g) => {
+      if (sfRestyle) { try { return sfRestyle(s, g); } catch (e) { warn('restyleSkill threw', e); } }
+      return s;
     },
   };
 

@@ -107,6 +107,27 @@ export class Game {
     this.host = this.createHost();
     for (const m of MAPS) this.maps.set(m.id, new MapInstance(m, this.host));
     this.ctx = this.createContext();
+    this.restyleStoredCharacters();
+  }
+
+  /**
+   * Genomes are frozen at creation, but their *look* follows the current look designer:
+   * characters dressed by an older version are re-dressed once on load (appearance only;
+   * rank, scores, elements, archetype and palette are untouched) and saved back.
+   */
+  private restyleStoredCharacters(): void {
+    const restyle = this.adapters.names.restyleGenome;
+    if (!restyle) return;
+    let n = 0;
+    for (const c of this.store.all<CharacterState>('characters')) {
+      if (!c?.genome || !c.id) continue;
+      const g = restyle(c.genome);
+      if (g === c.genome) continue;
+      c.genome = g;
+      this.store.set('characters', c.id, c);
+      n++;
+    }
+    if (n) this.log('core', `restyled ${n} stored character look${n === 1 ? '' : 's'}`);
   }
 
   async init(): Promise<void> {
@@ -582,11 +603,27 @@ export class Game {
     const charId = picked ?? account.lastCharId ?? account.characterIds[account.characterIds.length - 1];
     const char = charId ? this.store.get<CharacterState>('characters', charId) : undefined;
     if (!char) { this.err(s, 'no_character', 'This account has no character yet.'); return; }
+    this.restyleSkills(char);
     if (s.player && s.player.id === char.id) { s.send({ t: 'loggedIn', character: char }); return; }
     if (s.player) { this.leaveWorld(s.player); s.player = undefined; }
     this.accounts.notePlayed(account, char.id, this.now());
     s.send({ t: 'loggedIn', character: char });
     this.enterWorld(s, char, account);
+  }
+
+  /**
+   * Characters forged before skill styles existed get their visuals completed on load
+   * (motion/trail/impact/cast/pose/vary). Style only: numbers and budgets are untouched.
+   */
+  private restyleSkills(char: CharacterState): void {
+    if (!Array.isArray(char.skills)) return;
+    let changed = false;
+    char.skills = char.skills.map((sk) => {
+      const next = this.adapters.forge.restyleSkill(sk, char.genome);
+      if (next !== sk) changed = true;
+      return next;
+    });
+    if (changed) this.store.set('characters', char.id, char);
   }
 
   /** Leave the world (the character is saved) and show the home screen. */

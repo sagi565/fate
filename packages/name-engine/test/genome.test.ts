@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ConceptEntry } from '@fate/shared';
+import { HAIR_STYLES, type ConceptEntry } from '@fate/shared';
 import {
   AI_LIMITS, ALGO_VERSION, analyzeName, analyzeNameWithAi, explainScores, lookupConcept, nameRite, omenFor,
 } from '../src/index';
@@ -60,7 +60,7 @@ describe('genome', () => {
       expect(g.elements.length).toBeLessThanOrEqual(2);
       for (const c of Object.values(g.palette)) expect(c, n).toMatch(HEX);
       expect(g.appearance.hairStyle).toBeGreaterThanOrEqual(0);
-      expect(g.appearance.hairStyle).toBeLessThanOrEqual(11);
+      expect(g.appearance.hairStyle).toBeLessThan(HAIR_STYLES.length);
       expect(g.appearance.eyeStyle).toBeGreaterThanOrEqual(0);
       expect(g.appearance.eyeStyle).toBeLessThanOrEqual(5);
       expect(g.rankPower).toBeGreaterThanOrEqual(0);

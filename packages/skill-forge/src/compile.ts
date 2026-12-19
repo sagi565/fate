@@ -10,7 +10,7 @@ import {
   Rng, hash64,
   type BuffComp, type DashComp, type EffectComponent, type Element, type HealComp, type MeleeComp, type NameGenome,
   type ProjectileComp, type Rank, type SkillDef, type SkillIdea, type SkillKind, type SkillRarity, type SkillTier,
-  type SkillVisual, type StatusApply, type SummonComp, type TerrainComp, type TransformComp, type VisualBase, type ZoneComp,
+  type SkillStyleHint, type SkillVisual, type StatusApply, type SummonComp, type TerrainComp, type TransformComp, type VisualBase, type ZoneComp,
 } from '@fate/shared';
 import { balanceSkill, clamp, mpCostFor, round1, skillBudget } from './budget';
 import { originalize } from './canon';
@@ -19,6 +19,8 @@ import {
   RE_STRONG_RANGED, RE_SUMMON_MOTION, RE_TERRAIN, RE_TRANSFORM, RE_ZONE_BEHAVIOR, RE_ZONE_NOUN, STATUS_BASE_MS, STATUS_POWER, STATUS_WORDS,
   SUMMON_BEHAVIOR, VISUALS, allMatches, earliestMatch, firstMatch,
 } from './lexicon';
+import { applySignature, fightingSignature, type FightingSignature } from './fighting';
+import { sanitizeStyleHint, styleFor } from './style';
 import { skillVisual } from './visual';
 
 export type Mechanic = SkillIdea['mechanics'][number];
@@ -45,6 +47,12 @@ export interface CompileContext {
   seed?: string;
   /** Skill level 1..20 (default 1). */
   skillLevel?: number;
+  /** Style hint (overrides the idea's own `style`). */
+  style?: SkillStyleHint;
+  /** Fighting signature override; null = do not reshape (default: the genome's). */
+  signature?: FightingSignature | null;
+  /** The spammable basic attack (no wind-up flourish). */
+  basic?: boolean;
 }
 
 const KINDS: SkillKind[] = ['active', 'passive', 'ultimate', 'utility'];
@@ -79,7 +87,8 @@ export function sanitizeIdea(raw: unknown, protect: readonly string[] = []): Ski
   const description = originalize(str(o.description, 220), protect);
   const fantasy = originalize(str(o.fantasy, 220), protect);
   if (!mechanics.length) mechanics.push({ creates: name.toLowerCase(), motion: lower(description || name) });
-  return { name, fantasy, description, kind, mechanics: mechanics.slice(0, 3) };
+  const style = sanitizeStyleHint(o.style);
+  return { name, fantasy, description, kind, mechanics: mechanics.slice(0, 3), ...(style ? { style } : {}) };
 }
 
 /** "creates: football; motion: kicked, bouncing | behavior: ..." → Mechanic[] */
@@ -543,9 +552,15 @@ export function compileIdea(rawIdea: SkillIdea, ctx: CompileContext): SkillDef {
   if (!comps.length) comps = kind === 'passive' ? [{ type: 'buff', target: 'self', stat: ELEMENT_STAT[element], pct: 10, durationMs: 0 }] : [buildProjectile(texts({ creates: idea.name }), kind, element, rng)];
   comps = comps.slice(0, 3);
 
-  const { cooldownMs, castMs } = timing(kind, comps);
-  const tier = ctx.tier ?? 'branch';
   const text = lower(`${idea.name} ${idea.mechanics.map((m) => Object.values(m).join(' ')).join(' ')}`);
+  let { cooldownMs, castMs } = timing(kind, comps);
+  // how THIS name fights reshapes the template (style only: the balancer re-tunes power below)
+  const sig = ctx.signature === undefined ? fightingSignature(g) : ctx.signature;
+  if (sig) {
+    const shaped = applySignature(comps, { cooldownMs, castMs }, kind, sig, seed, { count: explicitCount(text) !== undefined || !!ctx.basic, basic: !!ctx.basic });
+    comps = shaped.comps; cooldownMs = shaped.cooldownMs; castMs = shaped.castMs;
+  }
+  const tier = ctx.tier ?? 'branch';
   const budget = (ctx.budget ?? skillBudget(ctx.level, ctx.rank, ctx.rankPower, kind)) * (ctx.budgetMult ?? 1);
 
   const draft: SkillDef = {
@@ -567,5 +582,10 @@ export function compileIdea(rawIdea: SkillIdea, ctx: CompileContext): SkillDef {
   const balanced = balanceSkill(draft, budget);
   balanced.mpCost = mpCostFor(kind, balanced.cost);
   balanced.description = describe(balanced.components, idea.mechanics, kind);
+  const style = styleFor({
+    comps: balanced.components, text, kind, element, genome: g, seed: balanced.id,
+    hint: { ...(idea.style ?? {}), ...(ctx.style ?? {}) }, basic: ctx.basic,
+  });
+  balanced.visual = { ...balanced.visual, ...style };
   return balanced;
 }

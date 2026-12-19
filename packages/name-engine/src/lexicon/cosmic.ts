@@ -3,8 +3,8 @@ import { group } from './dsl';
 
 /** T1 — cosmic / absolute concepts. Explicit C A P. */
 export const COSMIC = group({ tier: 1, c: [70, 99], a: [70, 99], arch: 'celestial', tags: ['cosmic'], concept: 'the {w} itself' }, `
-god 99 98 100 @light,void !celestial #divine,creator,holy ~the_one_above_all {hw=halo;o=robe;au=halo;w=staff;glow=fff3b0}
-death 96 96 97 @dark,void !reaper #death,end,soul ~death_itself {hw=hood;o=cloak;w=scythe;au=shadow}
+god 99 98 100 @light,void !celestial #divine,creator,holy ~the_one_above_all {hw=halo;o=robe;au=halo;w=staff;glow=fff3b0} {hs=long;hair=f2f2f2;fh=full;ft=sandals;st=regal;em=star;hf=glow}
+death 96 96 97 @dark,void !reaper #death,end,soul ~death_itself {hw=hood;o=cloak;w=scythe;au=shadow} {bt=ece4d0;hs=bald;ey=b0161c}
 time 92 92 98 @void,spirit !sage #time,clock ~keeper_of_time {o=robe;w=staff;au=motes}
 void 92 93 97 @void,dark !mage #nothing,abyss ~the_hungry_void {o=cloak;au=shadow}
 infinity 90 91 99 @void,light !celestial #infinite ~endless_infinity {au=motes}
@@ -48,7 +48,7 @@ nexus 70 80 86 @void !summoner #portal ~the_nexus_of_worlds =2
 
 /** T3 — primal forces. */
 export const PRIMAL = group({ tier: 3, c: [60, 92], a: [66, 94], arch: 'mage', tags: ['primal'], concept: 'primal {w}' }, `
-shadow 92 92 82 @dark !ninja #shadow,stealth ~a_living_shadow {hw=hood;o=cloak;ac=mask;au=shadow}
+shadow 92 92 82 @dark !ninja #shadow,stealth ~a_living_shadow {hw=hood;o=cloak;ac=mask;au=shadow} {hs=shaggy;bt=4a4458;ey=b070ff;st=sneaky;fh=none;mk=none}
 chaos 92 93 88 @void,fire !trickster #chaos,disorder ~raw_chaos {au=sparks}
 storm 92 92 84 @lightning,wind !mage #storm,weather ~the_storm_incarnate {au=electric}
 tempest 86 90 84 @wind,lightning !mage #storm,sea ~a_roaring_tempest {au=electric}
@@ -107,8 +107,8 @@ peace 76 76 66 @light !monk #peace ~hard_won_peace
 
 /** Celestial bodies, sky phenomena and the zodiac. */
 export const CELESTIAL = group({ tier: 4, c: [55, 90], a: [65, 90], arch: 'celestial', tags: ['celestial', 'sky'], concept: 'the {w} above' }, `
-sun 95 92 90 @light,fire !celestial #sun,day ~the_burning_sun =2 {au=halo;pri=ffb703;glow=ffe066}
-moon 94 92 85 @light,spirit !celestial #moon,night ~the_silver_moon =2 {au=motes;pri=c9d6ea;glow=e8f0ff}
+sun 95 92 90 @light,fire !celestial #sun,day ~the_burning_sun =2 {au=halo;pri=ffb703;glow=ffe066} {hs=flare;hf=glow;ht=ffe066}
+moon 94 92 85 @light,spirit !celestial #moon,night ~the_silver_moon =2 {au=motes;pri=c9d6ea;glow=e8f0ff} {hs=hime;hf=glow}
 star 92 90 84 @light !celestial #star,night ~a_falling_star =3 {au=sparks}
 comet 84 86 76 @light,ice !striker #star,speed ~a_blazing_comet
 meteor 84 86 78 @fire,earth !striker #star,impact ~a_meteor_strike

@@ -7,6 +7,7 @@
 // Never interpolate timestamps or ids into the system blocks.
 // ============================================================================
 
+import { SKILL_CASTS, SKILL_IMPACTS, SKILL_MOTIONS, SKILL_POSES, SKILL_TRAILS } from '@fate/shared';
 import { SKILL_IDEA_SCHEMA } from '@fate/skill-forge';
 
 export const FATE_BIBLE = `You are the FATE DIRECTOR, the live game-master intelligence of "Fate", a 2D side-scrolling pixel MMORPG in the spirit of MapleStory: bright HD-2D pixel art, jumping between platforms, ropes, portals, mobs, parties, clans, job advancements at levels 10/30/60/100/150.
@@ -61,7 +62,9 @@ Rules:
 The Skill Forge compiler's contract (follow its vocabulary closely):
 ${SKILL_IDEA_SCHEMA}
 
-Output wrapper: return {"skills": [ ...SkillIdea ]}. Every mechanic object must carry all six keys; use "" for the ones you do not need.`;
+Style: give each skill a "style" whose delivery fits it (Thor's hammer: motion "boomerang", pose "throw"; Zeus: motion "rain"; chain lightning: "chain"; a charged palm wave: "beam" with cast "charge"; a flying kick: pose "kick"). Vary motion and pose across the skills of one advancement so the attacks feel different. Use "" for any style field you leave to the game.
+
+Output wrapper: return {"skills": [ ...SkillIdea ]}. Every mechanic object must carry all six keys, and "style" all five; use "" for the ones you do not need.`;
 
 export const DIRECT_EVENT_BRIEF = `TASK: you direct live world events on one map, right now.
 You receive who is on the map (names, ranks, tags, elements, archetypes, parties), the biome, recent events, the server hour and "resonance" hints (entries in recentEvents starting with "resonance:" name a hand-authored template the engine suggests, with its trigger).
@@ -103,6 +106,18 @@ export const CONCEPT_SCHEMA = {
   properties: { C: num, A: num, P: num, tier: num, elements: strArr, archetype: str, tags: strArr, concept: str, icon: bool },
 } as const;
 
+// Style values are closed vocabularies ("" = let the forge decide). Strict structured outputs need every key.
+const styleEnum = (vals: readonly string[]) => ({ type: 'string', enum: ['', ...vals] }) as const;
+const STYLE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['motion', 'trail', 'impact', 'cast', 'pose'],
+  properties: {
+    motion: styleEnum(SKILL_MOTIONS), trail: styleEnum(SKILL_TRAILS), impact: styleEnum(SKILL_IMPACTS),
+    cast: styleEnum(SKILL_CASTS), pose: styleEnum(SKILL_POSES),
+  },
+} as const;
+
 const MECHANIC_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -120,11 +135,12 @@ export const SKILL_IDEAS_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['name', 'fantasy', 'description', 'kind', 'mechanics'],
+        required: ['name', 'fantasy', 'description', 'kind', 'mechanics', 'style'],
         properties: {
           name: str, fantasy: str, description: str,
           kind: { type: 'string', enum: ['active', 'passive', 'ultimate', 'utility'] },
           mechanics: { type: 'array', items: MECHANIC_SCHEMA },
+          style: STYLE_SCHEMA,
         },
       },
     },

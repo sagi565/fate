@@ -2,7 +2,7 @@
 import { group } from './dsl';
 
 export const ELEMENTS = group({ tier: 4, c: [55, 93], a: [55, 90], arch: 'mage', tags: ['element'], concept: 'living {w}' }, `
-fire 93 85 72 @fire !mage #fire,flame ~a_living_flame {au=flames;pri=e4572e;glow=ffb347}
+fire 93 85 72 @fire !mage #fire,flame ~a_living_flame {au=flames;pri=e4572e;glow=ffb347} {hs=flare;hf=flicker;ht=ffd166;ey=ff8a3a;em=flame;st=arcane}
 flame 88 86 70 @fire !mage #fire ~an_undying_flame {au=flames}
 blaze 84 86 70 @fire !striker #fire,speed ~a_wild_blaze {au=flames}
 inferno 84 90 76 @fire !mage #fire,hell ~a_roaring_inferno {au=flames}
@@ -30,7 +30,7 @@ flood 70 76 66 @water !mage #disaster
 torrent 70 78 64 @water !striker #river
 abyssal 54 76 66 @water,dark !reaper #deep
 deep 66 74 62 @water,dark !summoner #deep
-ice 92 86 72 @ice !mage #ice,cold ~living_ice {au=frost;pri=7fd1e8}
+ice 92 86 72 @ice !mage #ice,cold ~living_ice {au=frost;pri=7fd1e8} {hs=hime;hf=glow;ht=e8f6ff;ey=8fd8ff;em=star;st=arcane}
 frost 88 86 68 @ice !mage #ice,cold ~creeping_frost {au=frost}
 snow 86 82 60 @ice !bard #snow,winter ~first_snow {au=frost}
 blizzard 82 86 72 @ice,wind !mage #snow,storm ~a_howling_blizzard {au=frost}
@@ -68,7 +68,7 @@ typhoon 78 86 76 @wind,water !brawler #wind,storm
 cyclone 76 84 74 @wind !brawler #wind,storm
 zephyr 76 84 64 @wind !striker #wind,west ~the_west_wind
 air 82 76 68 @wind !monk #wind,air
-thunder 92 90 76 @lightning !brawler #thunder,storm ~rolling_thunder {au=electric;pri=f5d000}
+thunder 92 90 76 @lightning !brawler #thunder,storm ~rolling_thunder {au=electric;pri=f5d000} {hs=spiky;hf=flicker;em=bolt;ey=f2c230;st=martial}
 lightning 92 90 78 @lightning !striker #lightning,speed ~a_bolt_of_lightning {au=electric}
 bolt 80 82 68 @lightning !striker #lightning,speed ~a_lightning_bolt {au=electric}
 volt 74 78 64 @lightning !striker #electric {au=electric}

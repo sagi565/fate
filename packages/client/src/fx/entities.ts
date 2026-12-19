@@ -2,11 +2,13 @@
 // Each view interpolates between the previous and latest snapshot with `alpha`, extrapolates with
 // velocity when alpha stays at 1, and eases out residual error so 20 Hz snapshots look 60+ fps.
 import Phaser from 'phaser';
-import type { ProjectileSnap, SummonSnap, VisualBase, ZoneSnap } from '@fate/shared';
+import type { Element, ProjectileSnap, SummonSnap, VisualBase, ZoneSnap } from '@fate/shared';
 import { FxCtx, makeStyle, particleLook, pick, rnd, type Style } from './kit';
 import { darken, hexToInt, lighten, mix } from './color';
 import { isGrown, motionStyle, playVisualLoop, visualFrame, visualTexture } from './visuals';
 import { impact } from './moments';
+import { impactFx, motionOffset, newMotion, newTrail, trailStep, bolt, type MotionState, type SkinnedStyle, type TrailState } from './signature';
+import { resolveSkillStyle, type Motion, type SkillStyle } from './style';
 
 interface Smooth { px: number; py: number; cx: number; cy: number; vx: number; vy: number; at: number; dx: number; dy: number }
 
@@ -32,9 +34,21 @@ function smoothStep(s: Smooth, alpha: number, dtMs: number, extrapolate: boolean
 
 // ============================================================================ projectiles
 interface ProjView {
-  snap: ProjectileSnap; style: Style; m: Smooth;
+  snap: ProjectileSnap; style: SkinnedStyle; skin: SkillStyle; m: Smooth;
   sprite: Phaser.GameObjects.Sprite; glow: Phaser.GameObjects.Image;
-  spin: number; trail: number; age: number; lastX: number; lastY: number; seen: number;
+  /** motion-specific persistent pieces (beam strands, spiral satellites) */
+  extras: Phaser.GameObjects.Image[];
+  /** energy shots get a hot core + breathing halo (orbs, fireballs, bolts, stars) */
+  aura: Phaser.GameObjects.Image[];
+  spin: number; age: number; lastX: number; lastY: number; seen: number;
+  tr: TrailState; mo: MotionState; fxAcc: number;
+}
+
+const ENERGY: ReadonlySet<VisualBase> = new Set(['orb', 'fireball', 'bolt', 'star', 'flame', 'bubble']);
+const skinMotionNeedsCaster = (m: Motion): boolean => m === 'orbit' || m === 'beam' || m === 'chain';
+function hashId(id: string): number { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return h >>> 0; }
+function ctx_emitBeam(ctx: FxCtx, mx: number, my: number, ang: number, len: number, w: number, tint: number, a: number, life: number, owner?: string): void {
+  ctx.p.emit({ frame: 'beam', x: mx, y: my, rot: ang + Math.PI / 2, life, scale: [w / 16, (w * 0.2) / 16], scaleY: (len / 64) / (w / 16), alpha: [a, 0], tint, blend: 'add', layer: 'entities', owner });
 }
 
 // ============================================================================ summons
@@ -65,8 +79,8 @@ export class EntityFx {
 
   constructor(private ctx: FxCtx) {}
 
-  private styleFor(ownerId: string, color: string): Style {
-    const own = this.ctx.ownerStyles.get(ownerId);
+  private styleFor(ownerId: string, color: string): SkinnedStyle {
+    const own = this.ctx.ownerStyles.get(ownerId) as SkinnedStyle | undefined;
     const c = hexToInt(color, own?.primary ?? 0xffffff);
     if (own) return { ...own, primary: c };
     return makeStyle({ primary: color }, 'none');
@@ -80,31 +94,106 @@ export class EntityFx {
     for (const s of list) {
       let v = this.proj.get(s.id);
       if (!v) {
-        const style = this.styleFor(s.ownerId, s.color);
-        const key = visualTexture(ctx.scene, s.visual, s.color, style.secondary);
-        const sprite = ctx.scene.make.sprite({ x: s.x, y: s.y, key, frame: visualFrame(ctx.scene, key) }, false);
-        playVisualLoop(ctx.scene, sprite, key);
-        const glow = ctx.scene.make.image({ x: s.x, y: s.y, key: 'fx-soft', frame: 'glow' }, false)
-          .setBlendMode(Phaser.BlendModes.ADD).setTint(style.glow).setAlpha(0.55);
-        ctx.p.layers.entities.add(glow); ctx.p.layers.entities.add(sprite);
-        v = { snap: s, style, m: smoothInit(s.x, s.y, s.vx, s.vy), sprite, glow, spin: s.rot, trail: 0, age: 0, lastX: s.x, lastY: s.y, seen: this.pFrame };
+        v = this.createProjectile(s);
         this.proj.set(s.id, v);
-        ctx.p.emit({ frame: 'core', x: s.x, y: s.y, life: 120, scale: [0.6, 0.2], tint: 0xffffff, blend: 'add' });
       } else {
         smoothPush(v.m, s.x, s.y, s.vx, s.vy);
         v.snap = s; v.seen = this.pFrame;
       }
     }
     for (const [id, v] of this.proj) if (v.seen !== this.pFrame) { this.endProjectile(v); this.proj.delete(id); }
+    void ctx;
+  }
+
+  /** Caster hand position, if the caster is known. */
+  private hand(ownerId: string): { x: number; y: number; facing: number } | undefined {
+    const r = this.ctx.resolve(ownerId);
+    if (!r) return undefined;
+    const f = r.facing >= 0 ? 1 : -1;
+    return { x: r.x + f * 10, y: this.ctx.bodyY(r.y, r.height) - 3, facing: f };
+  }
+
+  private createProjectile(s: ProjectileSnap): ProjView {
+    const { ctx } = this;
+    const style = this.styleFor(s.ownerId, s.color);
+    const skin = style.skin ?? resolveSkillStyle({ id: `${s.ownerId}:${s.visual}`, element: style.element as Element, visual: { primary: s.color } as never, components: [] });
+    const key = visualTexture(ctx.scene, s.visual, s.color, style.secondary);
+    const sprite = ctx.scene.make.sprite({ x: s.x, y: s.y, key, frame: visualFrame(ctx.scene, key) }, false);
+    playVisualLoop(ctx.scene, sprite, key);
+    const glow = ctx.scene.make.image({ x: s.x, y: s.y, key: 'fx-soft', frame: 'glow' }, false)
+      .setBlendMode(Phaser.BlendModes.ADD).setTint(style.glow).setAlpha(0.55);
+    const layer = ctx.p.layers.entities;
+    // tethered motions only make sense for shots fired by the caster itself (not by its summons)
+    const h = this.hand(s.ownerId);
+    const near = !!h && Math.hypot(h.x - s.x, h.y - s.y) < 80;
+    const motion: Motion = !near && (skinMotionNeedsCaster(skin.motion)) ? 'straight' : skin.motion;
+    const extras: Phaser.GameObjects.Image[] = [];
+    const img = (frame: string, tint: number, alpha: number, atlas = 'fx-soft') => {
+      const i = ctx.scene.make.image({ x: s.x, y: s.y, key: atlas, frame }, false).setBlendMode(Phaser.BlendModes.ADD).setTint(tint).setAlpha(alpha);
+      extras.push(i); return i;
+    };
+    if (motion === 'beam') { layer.add(img('beam', style.glow, 0.5)); layer.add(img('beam', style.primary, 0.85)); layer.add(img('beam', 0xffffff, 1)); }
+    if (motion === 'spiral') { for (let i = 0; i < 2; i++) layer.add(img('core', i ? style.secondary : style.glow, 0.9)); }
+    const aura: Phaser.GameObjects.Image[] = [];
+    if (ENERGY.has(s.visual)) {
+      const halo = ctx.scene.make.image({ x: s.x, y: s.y, key: 'fx-soft', frame: 'halo' }, false).setBlendMode(Phaser.BlendModes.ADD).setTint(style.primary).setAlpha(0.4);
+      const core = ctx.scene.make.image({ x: s.x, y: s.y, key: 'fx-soft', frame: 'core' }, false).setBlendMode(Phaser.BlendModes.ADD).setTint(lighten(style.glow, 0.6)).setAlpha(0.9);
+      layer.add(halo); aura.push(halo, core);
+    }
+    layer.add(glow); layer.add(sprite);
+    if (aura[1]) layer.add(aura[1]);
+    const v: ProjView = {
+      snap: s, style, skin: { ...skin, motion }, m: smoothInit(s.x, s.y, s.vx, s.vy), sprite, glow, extras, aura, spin: s.rot, age: 0, lastX: s.x, lastY: s.y, seen: this.pFrame,
+      tr: newTrail(s.x, s.y), mo: newMotion(s.x, s.y, skin.seed + hashId(s.id)), fxAcc: 0,
+    };
+    v.mo.blinkAt = -1e9;
+    ctx.p.emit({ frame: 'core', x: s.x, y: s.y, life: 120, scale: [0.6, 0.2], tint: 0xffffff, blend: 'add' });
+    return v;
   }
 
   private endProjectile(v: ProjView): void {
     const { ctx } = this;
-    const x = v.m.dx, y = v.m.dy;
-    impact(ctx, x, y, v.style.element === 'none' ? elementFromColor(v.style.primary) : v.style.element, 0.15);
-    ctx.styled(v.style, x, y, 6, { speed: 110 });
-    if (v.snap.visual === 'ball' || v.snap.visual === 'rock') ctx.ring(x, y, 0xffffff, 26, 200);
+    const s = v.snap, owner = s.ownerId;
+    // land where the server last had it (advanced to "now"), not where the smoothed sprite lags behind
+    const lead = Math.min(0.06, (performance.now() - v.m.at) / 1000);
+    const offX = v.tr.lastX - v.m.dx, offY = v.tr.lastY - v.m.dy, fade = v.skin.motion === 'orbit' || v.skin.motion === 'rain' ? 1 : 0;
+    const x = s.x + s.vx * lead + offX * fade, y = s.y + s.vy * lead + offY * fade;
+    const size = Math.max(0.5, Math.min(3, s.size || 1));
+    impactFx(ctx, v.skin.impact, x, y, v.style, v.skin, { owner, power: Math.min(1.1, 0.55 + size * 0.2) });
+    impact(ctx, x, y, v.style.element === 'none' ? elementFromColor(v.style.primary) : v.style.element, 0.05);
+    if (s.visual === 'ball' || s.visual === 'rock') ctx.ring(x, y, 0xffffff, 26, 200);
+    const h = this.hand(owner);
+    switch (v.skin.motion) {
+      case 'boomerang': if (h) {
+        // the weapon visibly arcs back to the thrower's hand
+        const from = performance.now(), dur = 340, x0 = x, y0 = y, bend = 40 * v.skin.hand;
+        ctx.p.emit({ frame: v.sprite.frame.name, atlas: v.sprite.texture.key, x: 0, y: 0, vrot: 26, life: dur, scale: v.sprite.scaleX, alpha: [1, 0.7], fadeOut: 0.15, owner,
+          follow: () => {
+            const t = Math.min(1, (performance.now() - from) / dur), hh = this.hand(owner) ?? h, e = t * t * (3 - 2 * t);
+            return { x: x0 + (hh.x - x0) * e, y: y0 + (hh.y - y0) * e - Math.sin(Math.PI * t) * bend };
+          } });
+      } break;
+      case 'beam': if (h) this.beamFlash(h.x, h.y, x, y, v.style, size, 200, owner); break;
+      case 'chain': bolt(ctx, x, y, x + rnd(-24, 24), y + rnd(-24, 10), v.style.glow, 140, 0.9, { owner }); break;
+      case 'erupt': {
+        const gy = ctx.groundAt?.(x, y);
+        if (gy !== undefined && gy - y < 160) impactFx(ctx, 'pillar', x, gy - 10, v.style, v.skin, { owner, power: 0.5, ground: gy });
+        break;
+      }
+    }
     v.sprite.destroy(); v.glow.destroy();
+    for (const e of v.extras) e.destroy();
+    for (const e of v.aura) e.destroy();
+  }
+
+  /** A one-shot beam from (x0,y0) to (x1,y1) that fades out. */
+  private beamFlash(x0: number, y0: number, x1: number, y1: number, s: Style, size: number, life: number, owner?: string): void {
+    const len = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0);
+    if (len < 4) return;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    for (const [w, tint, a] of [[16 * size, s.glow, 0.5], [6 * size, s.primary, 0.9], [2.2 * size, 0xffffff, 1]] as const) {
+      ctx_emitBeam(this.ctx, mx, my, ang, len, w, tint, a, life, owner);
+    }
   }
 
   private updateProjectiles(dtMs: number): void {
@@ -112,42 +201,122 @@ export class EntityFx {
     for (const v of this.proj.values()) {
       v.age += dtMs;
       smoothStep(v.m, this.projAlpha, dtMs, true);
-      const x = v.m.dx, y = v.m.dy, s = v.snap;
-      const mvx = x - v.lastX, mvy = y - v.lastY;
+      const tx = v.m.dx, ty = v.m.dy, s = v.snap, skin = v.skin, owner = s.ownerId;
       const speed = Math.hypot(s.vx, s.vy);
-      const dir = speed > 1 ? Math.atan2(s.vy, s.vx) : Math.atan2(mvy, mvx);
+      const dir = speed > 1 ? Math.atan2(s.vy, s.vx) : Math.atan2(ty - v.lastY, tx - v.lastX);
       const size = Math.max(0.5, Math.min(3, s.size || 1));
-      const style = motionStyle(s.visual);
-      if (style === 'spin') v.spin += dt * (10 + speed / 40) * (s.vx < 0 ? -1 : 1);
-      const rot = style === 'align' ? dir : style === 'spin' ? v.spin : style === 'flutter' ? Math.sin(v.age / 90) * 0.5 : s.rot;
-      // tiny squash-in on spawn
-      const born = Math.min(1, v.age / 90), sc = size * (0.6 + 0.4 * born);
-      v.sprite.setPosition(x, y).setRotation(rot).setScale(sc).setFlipY(style === 'align' && Math.cos(dir) < 0 && s.visual !== 'beam' && s.visual !== 'bolt');
-      if (style === 'bob') v.sprite.y += Math.sin(v.age / 120) * 1.5;
-      const pulse = 0.85 + Math.sin(v.age / 60) * 0.15;
-      v.glow.setPosition(x, y).setScale((0.45 + size * 0.25) * pulse).setAlpha(s.visual === 'ball' ? 0.22 : 0.55);
-      if (s.visual === 'beam' || s.visual === 'bolt') v.sprite.setScale(sc * 1.4, sc);
-
-      // trail: a continuous ribbon of soft light (segments of the uniform 'beam' profile) + style particles
-      const moved = Math.hypot(mvx, mvy);
-      const owner = s.ownerId;
-      if (moved > 0.5 && v.age > 16) {
-        const w = (s.visual === 'ball' ? 5 : 7) * size;
-        const seg = { frame: 'beam', x: x - mvx / 2, y: y - mvy / 2, rot: Math.atan2(mvy, mvx) + Math.PI / 2, scale: w / 16, scaleY: (moved + 1.5) / 64 / (w / 16), fadeOut: 1, blend: 'add' as const, layer: 'entities' as const, owner };
-        ctx.p.emit({ ...seg, life: 240, alpha: [s.visual === 'ball' ? 0.4 : 0.6, 0], tint: v.style.glow });
-        ctx.p.emit({ ...seg, life: 120, scale: w / 16 * 0.35, scaleY: (moved + 1.5) / 64 / (w / 16 * 0.35), alpha: [0.9, 0], tint: 0xffffff });
+      const h = this.hand(owner);
+      const toC = h ? { x: h.x - tx, y: h.y - ty } : undefined;
+      const off = motionOffset(skin.motion, v.mo, skin, v.age, dir, size, toC);
+      let x = tx + off.x, y = ty + off.y;
+      if (skin.motion === 'blink') {
+        // the shot teleports along its path in short hops, flashing at both ends of each jump
+        const per = 110 * skin.tempo;
+        if (v.age - v.mo.blinkAt >= per) {
+          if (v.mo.blinkAt > -1e8) {
+            ctx.p.emit({ frame: v.sprite.frame.name, atlas: v.sprite.texture.key, x: v.mo.bx, y: v.mo.by, rot: v.sprite.rotation, life: 200, scale: [v.sprite.scaleX, v.sprite.scaleX * 1.4], alpha: [0.7, 0], tint: v.style.glow, blend: 'add', layer: 'entities', owner });
+            ctx.p.emit({ frame: 'ring', x: v.mo.bx, y: v.mo.by, life: 180, scale: [0.15 * size, 0.45 * size], alpha: [0.8, 0], tint: v.style.glow, blend: 'add', owner });
+          }
+          ctx.p.emit({ frame: 'flare', x: tx, y: ty, life: 140, scale: [0.6 * size, 0.2], alpha: [1, 0], tint: lighten(v.style.glow, 0.3), blend: 'add', owner });
+          v.mo.blinkAt = v.age; v.mo.bx = tx; v.mo.by = ty;
+        }
+        x = v.mo.bx; y = v.mo.by;
       }
-      v.trail += moved;
-      if (Math.random() < dtMs / (s.visual === 'ball' ? 40 : 55)) {
-        const back = dir + Math.PI;
-        ctx.p.emit({ ...particleLook(v.style, 0.9), x: x + rnd(-2, 2), y: y + rnd(-2, 2), vx: Math.cos(back) * rnd(20, 60) + rnd(-15, 15), vy: Math.sin(back) * rnd(20, 60) + rnd(-15, 15),
-          atlas: particleLook(v.style).atlas ?? 'px', frame: particleLook(v.style).frame ?? 'p2', life: rnd(260, 480), owner, layer: 'entities' });
+      const ddx = x - v.tr.lastX, ddy = y - v.tr.lastY;
+      const shown = Math.hypot(ddx, ddy) > 0.3 ? Math.atan2(ddy, ddx) : dir;
+      const style = motionStyle(s.visual);
+      const sgn = s.vx < 0 ? -1 : 1;
+      let rot: number;
+      if (skin.motion === 'spin' || skin.motion === 'boomerang') { v.spin += dt * (skin.motion === 'spin' ? 24 : 18) * sgn; rot = v.spin; }
+      else if (style === 'spin') { v.spin += dt * (10 + speed / 40) * sgn; rot = v.spin; }
+      else if (style === 'align') rot = shown;
+      else if (style === 'flutter') rot = Math.sin(v.age / 90) * 0.5;
+      else rot = s.rot;
+      const born = Math.min(1, v.age / 90);
+      const sc = size * skin.scale * (0.6 + 0.4 * born) * (skin.motion === 'spin' ? 1.15 : 1);
+      v.sprite.setPosition(x, y).setRotation(rot).setScale(sc).setFlipY(style === 'align' && Math.cos(shown) < 0 && s.visual !== 'beam' && s.visual !== 'bolt');
+      if (style === 'bob') v.sprite.y += Math.sin(v.age / 120) * 1.5;
+      if (s.visual === 'beam' || s.visual === 'bolt') v.sprite.setScale(sc * 1.4, sc);
+      const pulse = 0.85 + Math.sin(v.age / 60) * 0.15;
+      v.glow.setPosition(x, y).setScale((0.45 + size * 0.25) * pulse * skin.scale).setAlpha(s.visual === 'ball' ? 0.22 : 0.55);
+      if (v.aura.length) {
+        const br = 0.9 + Math.sin(v.age / 45 + v.mo.phase) * 0.1;
+        v.aura[0].setPosition(x, y).setScale(0.32 * size * skin.scale * br).setAlpha(0.38 * born);
+        v.aura[1].setPosition(x, y).setScale(0.42 * size * skin.scale * (1.05 - br * 0.1)).setAlpha(0.85 * born);
+      }
+
+      // ---- motion dressing
+      v.fxAcc += dtMs;
+      const tick = (ms: number): boolean => { if (v.fxAcc >= ms) { v.fxAcc %= ms; return true; } return false; };
+      switch (skin.motion) {
+        case 'beam': {
+          if (!h) { for (const e of v.extras) e.setVisible(false); break; }
+          const len = Math.hypot(x - h.x, y - h.y), ang = Math.atan2(y - h.y, x - h.x), mx = (x + h.x) / 2, my = (y + h.y) / 2;
+          const fl = 0.85 + Math.random() * 0.15, grow = Math.min(1, v.age / 60);
+          const widths = [28 * size, 11 * size, 3.6 * size];
+          v.extras.forEach((e, i) => e.setVisible(true).setPosition(mx, my).setRotation(ang + Math.PI / 2).setScale((widths[i] * fl * grow) / 16, (len + 4) / 64).setAlpha([0.45, 0.85, 1][i] * fl));
+          if (tick(40)) {
+            const t = Math.random();
+            ctx.p.emit({ frame: pick(['p2', 'star4']), atlas: 'px', x: h.x + (x - h.x) * t, y: h.y + (y - h.y) * t + rnd(-3, 3), vx: Math.cos(ang) * 120, vy: Math.sin(ang) * 120, life: 200, tint: [0xffffff, v.style.glow], blend: 'add', layer: 'entities', owner });
+            ctx.p.emit({ frame: 'flare', x: h.x, y: h.y, life: 90, scale: 0.6 * size, alpha: [0.9, 0], rot: rnd(0, 1), tint: v.style.glow, blend: 'add', owner });
+            ctx.p.emit({ frame: 'flare', x, y, life: 90, scale: 0.75 * size, alpha: [0.9, 0], rot: rnd(0, 1), tint: lighten(v.style.glow, 0.3), blend: 'add', owner });
+          }
+          break;
+        }
+        case 'spiral': {
+          const a = v.mo.phase + (v.age / 1000) * Math.PI * 2 * 3.6 * skin.tempo * skin.hand, r = 12 * size;
+          const px = -Math.sin(dir), py = Math.cos(dir), ux = Math.cos(dir), uy = Math.sin(dir);
+          v.extras.forEach((e, i) => {
+            const b = a + Math.PI * (i + 1) * 0.67;
+            e.setPosition(tx + px * Math.cos(b) * r + ux * Math.sin(b) * r * 0.7, ty + py * Math.cos(b) * r + uy * Math.sin(b) * r * 0.7).setScale(0.32 * size).setAlpha(0.9);
+          });
+          if (tick(30)) for (const e of v.extras) ctx.p.emit({ frame: 'core', x: e.x, y: e.y, life: 220, scale: [0.22 * size, 0.04], alpha: [0.8, 0], tint: v.style.glow, blend: 'add', layer: 'entities', owner });
+          break;
+        }
+        case 'spin': case 'boomerang':
+          // a buzz-saw of light around the spinning shot
+          if (tick(skin.motion === 'spin' ? 32 : 45)) for (let i = 0; i < (skin.motion === 'spin' ? 2 : 1); i++) {
+            ctx.p.emit({ frame: 'arc', x, y, rot: v.spin + i * Math.PI, vrot: 34 * sgn, life: 150, scale: (skin.motion === 'spin' ? 0.22 : 0.16) * size * skin.scale, alpha: [0.85, 0], tint: i ? 0xffffff : v.style.glow, blend: 'add', layer: 'entities', owner });
+          }
+          break;
+        case 'stream':
+          if (tick(18)) {
+            const ux = Math.cos(dir), uy = Math.sin(dir), d = rnd(4, 16);
+            ctx.p.emit({ frame: v.sprite.frame.name, atlas: v.sprite.texture.key, x: x - ux * d + rnd(-3, 3), y: y - uy * d + rnd(-3, 3), rot, vx: -ux * 60, vy: -uy * 60, life: 220, scale: [sc * rnd(0.55, 0.8), sc * 0.2], alpha: [0.7, 0], tint: lighten(v.style.glow, 0.2), blend: 'add', layer: 'entities', owner });
+          }
+          break;
+        case 'chain':
+          // a crackling tether to the caster, then arcs jumping off the shot looking for a target
+          if (h && v.age < 420 && tick(34)) bolt(ctx, h.x, h.y, x, y, v.style.glow, 80, 1.2, { owner, layer: 'entities' });
+          else if (tick(60)) { const a = rnd(0, Math.PI * 2); bolt(ctx, x, y, x + Math.cos(a) * 22 * size, y + Math.sin(a) * 22 * size, v.style.glow, 100, 0.9, { owner, layer: 'entities' }); }
+          break;
+        case 'erupt': {
+          const gy = ctx.groundAt?.(x, y);
+          if (gy !== undefined && gy - y < 160 && tick(50)) {
+            // the shot drags a fissure along the ground beneath it
+            for (let i = 0; i < 2; i++) ctx.p.emit({ frame: pick(['chip', 'p2', 'dust']), atlas: 'px', x: x + rnd(-6, 6), y: gy - 2, vx: rnd(-30, 30), vy: rnd(-160, -60), ay: 700, vrot: rnd(-10, 10), life: rnd(300, 500), tint: pick([0x8a7a5a, 0x6a5a40, v.style.primary]), owner });
+            ctx.p.emit({ frame: 'crack', atlas: 'fx-sigil', x, y: gy, layer: 'ground', rot: rnd(0, 6), life: 500, scale: 0.12, scaleY: 0.3, alpha: [0.8, 0], tint: v.style.glow, blend: 'add', owner });
+            ctx.p.emit({ frame: pick(['smoke0', 'smoke1']), x, y: gy - 3, vy: -14, life: 500, scale: [0.1, 0.25], alpha: [0.5, 0], rot: rnd(0, 6), tint: 0xd8ccb8, owner });
+          }
+          break;
+        }
+        case 'rain':
+          if (v.age < 260 && tick(30)) ctx.p.emit({ frame: 'streak', x, y: y - 8, rot: Math.PI / 2 + 0.2, life: 140, scale: [0.5 * size, 0.1], alpha: [0.8, 0], tint: v.style.glow, blend: 'add', layer: 'entities', owner });
+          break;
+        default: break;
+      }
+
+      trailStep(ctx, skin.trail, v.tr, x, y, dtMs, v.style, size, owner, v.sprite);
+      if (Math.random() < dtMs / 90) {
+        const look = particleLook(v.style, 0.9), back = dir + Math.PI;
+        ctx.p.emit({ ...look, x: x + rnd(-2, 2), y: y + rnd(-2, 2), vx: Math.cos(back) * rnd(20, 60) + rnd(-15, 15), vy: Math.sin(back) * rnd(20, 60) + rnd(-15, 15),
+          atlas: look.atlas ?? 'px', frame: look.frame ?? 'p2', life: rnd(260, 480), owner, layer: 'entities' });
       }
       if (s.visual === 'ball' && Math.random() < dtMs / 70) {
         // white air-streak behind a struck ball (shows the curve of a free kick)
         ctx.p.emit({ frame: 'streak', x: x - Math.cos(dir) * 8, y: y - Math.sin(dir) * 8, rot: dir, life: 160, scale: [0.35 * size, 0.15], alpha: [0.6, 0], tint: 0xffffff, blend: 'add', layer: 'entities', owner });
       }
-      v.lastX = x; v.lastY = y;
+      v.lastX = tx; v.lastY = ty;
     }
   }
 
@@ -430,7 +599,7 @@ export class EntityFx {
   }
 
   clear(): void {
-    for (const v of this.proj.values()) { v.sprite.destroy(); v.glow.destroy(); }
+    for (const v of this.proj.values()) { v.sprite.destroy(); v.glow.destroy(); for (const e of v.extras) e.destroy(); for (const e of v.aura) e.destroy(); }
     for (const v of this.summons.values()) { v.sprite.destroy(); v.shadow.destroy(); v.glow.destroy(); v.bar.destroy(); }
     for (const v of this.zones.values()) { v.decal.destroy(); v.edge.destroy(); for (const e of v.extra) e.destroy(); for (const p of v.props) p.img.destroy(); }
     this.proj.clear(); this.summons.clear(); this.zones.clear();

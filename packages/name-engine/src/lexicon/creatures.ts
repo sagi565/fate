@@ -2,8 +2,8 @@
 import { group } from './dsl';
 
 export const CREATURES = group({ tier: 5, c: [52, 93], a: [58, 93], arch: 'beast', tags: ['creature', 'legendary'], concept: 'a {w} of legend' }, `
-dragon 92 92 68 @fire !beast #dragon,wings,scales ~an_ancient_dragon {hw=horns;ac=wings;w=claws;au=flames}
-phoenix 92 92 70 @fire,light !celestial #bird,rebirth,fire ~the_undying_phoenix {ac=wings;au=flames;pri=f25c05}
+dragon 92 92 68 @fire !beast #dragon,wings,scales ~an_ancient_dragon {hw=horns;ac=wings;w=claws;au=flames} {hs=mane;bt=b8452a;hv=straight;ey=f0c040;st=feral;fh=none}
+phoenix 92 92 70 @fire,light !celestial #bird,rebirth,fire ~the_undying_phoenix {ac=wings;au=flames;pri=f25c05} {hs=flare;hf=flicker;ht=ffd166}
 griffin 8 8 @wind !beast #bird,lion,wings {ac=wings;w=claws}
 gryphon 6 8 @wind !beast #bird,lion,wings {ac=wings;w=claws}
 unicorn 9 8 @light !celestial #horse,horn,pure {hw=horns;au=sparks}
@@ -20,7 +20,7 @@ cyclops 7 7 @earth !brawler #giant,one_eye {b=broad;w=hammer}
 titan 9 9 @earth !brawler #giant,primordial ~a_world_shaking_titan =2 {b=broad;w=fists}
 giant 8 7 @earth !brawler #giant {b=broad;w=hammer}
 colossus 6 8 @earth,metal !brawler #giant,construct {b=broad}
-vampire 9 9 @dark !reaper #undead,blood,night ~an_old_blood_vampire {ac=cape;o=cloak;pri=5c0a1e}
+vampire 9 9 @dark !reaper #undead,blood,night ~an_old_blood_vampire {ac=cape;o=cloak;pri=5c0a1e} {co=high;ey=b0161c;st=regal;hs=slick}
 werewolf 9 9 @dark,nature !beast #wolf,moon,curse ~a_moon_cursed_werewolf {hw=ears;ac=tail;w=claws}
 lich 7 9 @dark,ice !mage #undead,necromancy ~a_lich_king {hw=crown;o=robe;w=staff}
 wraith 7 9 @dark,spirit !reaper #undead,ghost {o=cloak;au=shadow}
@@ -43,7 +43,7 @@ faerie 5 7 @nature,light !trickster #fae,wings {ac=wings;b=small}
 fae 5 7 @nature !trickster #fae
 pixie 7 6 @nature,light !trickster #fae,small {ac=wings;b=small;au=sparks}
 sprite 6 6 @nature,light !trickster #fae,small {b=small;au=sparks}
-elf 8 8 @nature,light !ranger #elf,forest {hw=ears;w=bow;b=slim}
+elf 8 8 @nature,light !ranger #elf,forest {hw=ears;w=bow;b=slim} {hw=leaves;hs=long}
 dwarf 8 6 @earth,metal !artisan #dwarf,forge {b=small;w=hammer}
 troll 7 6 @earth !brawler #troll {b=broad;w=hammer}
 ogre 7 6 @earth !brawler #ogre {b=broad;w=hammer}
@@ -89,7 +89,7 @@ direwolf 6 8 @ice,dark !beast #wolf {hw=ears;ac=tail;w=claws}
 warg 5 7 @dark !beast #wolf {hw=ears;w=claws}
 jabberwock 4 7 @void !trickster #nonsense
 dementor 6 8 @dark,ice !reaper #soul {o=cloak;hw=hood}
-reaper 9 9 @dark !reaper #death,scythe ~the_grim_reaper {hw=hood;o=cloak;w=scythe;au=shadow} =4
+reaper 9 9 @dark !reaper #death,scythe ~the_grim_reaper {hw=hood;o=cloak;w=scythe;au=shadow} =4 {ey=b0161c;st=sneaky}
 grimreaper 7 9 @dark !reaper #death,scythe {hw=hood;o=cloak;w=scythe;au=shadow} =3
 shinigami 7 9 @dark,spirit !reaper #death,japan {o=cloak;w=scythe}
 valkyr 3 7 @light !knight #warrior

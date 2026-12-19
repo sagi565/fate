@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fate — Names Lab</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #120e1a; color: #e8e2f0; font: 12px/1.35 system-ui, sans-serif; }
+    #root { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+    .name { display: flex; gap: 12px; align-items: center; background: #1c1626; border: 1px solid #2e2640; border-radius: 10px; padding: 8px 12px; }
+    .meta { width: 170px; flex: none; }
+    .meta b { font-size: 16px; color: #f0c860; letter-spacing: .05em; }
+    .meta .k { color: #a89cc0; font-size: 11px; }
+    .stage { background: linear-gradient(#2c4870, #6fa2c8 72%, #4f7a40 72%); border-radius: 6px; }
+    .skills { font-size: 11px; color: #cfc6e0; max-width: 420px; }
+    .skills div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    canvas { image-rendering: auto; }
+  </style>
+</head>
+<body>
+  <main id="root"></main>
+  <script type="module" src="/src/art/names-lab.ts"></script>
+</body>
+</html>

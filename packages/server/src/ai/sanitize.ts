@@ -7,7 +7,7 @@
 import type {
   Archetype, ConceptEntry, Element, EventContext, EventDecision, QuestDraft, SkillIdea, WorldEventSnap,
 } from '@fate/shared';
-import { originalize, sanitizeIdea } from '@fate/skill-forge';
+import { originalize, sanitizeIdea, sanitizeStyleHint } from '@fate/skill-forge';
 import { isPornographic } from './moderation';
 
 export const ELEMENTS: readonly Element[] = [
@@ -154,7 +154,8 @@ export function sanitizeSkillIdeas(raw: unknown, opts: { maxUltimates: number })
     }
     if (!mechanics.length) continue;
     seen.add(name.toLowerCase());
-    out.push({ name, fantasy: cleanText(s.fantasy, 120) ?? description, description, kind, mechanics });
+    const style = sanitizeStyleHint(s.style);
+    out.push({ name, fantasy: cleanText(s.fantasy, 120) ?? description, description, kind, mechanics, ...(style ? { style } : {}) });
     if (out.length >= 5) break;
   }
   return out.length >= 2 ? out : null;
