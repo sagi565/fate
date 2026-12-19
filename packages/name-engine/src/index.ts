@@ -12,7 +12,8 @@ import { hash64, type ConceptEntry, type ConceptTier, type Element, type Archety
 import { lookupEntry, type LexEntry } from './lexicon/index';
 import { segmentName, type Overrides, type Segment } from './segment';
 import { ALGO_VERSION, BANDS, COHERENCE_K, scoreSegments, type ScoreResult } from './score';
-import { ARCHETYPES_ALL, ELEMENTS_ALL, buildGenomeParts } from './genome';
+import { ARCHETYPES_ALL, ELEMENTS_ALL, buildGenomeParts, lookHintsOf, lookTagsOf } from './genome';
+import { LOOK_VERSION, designLook } from './look';
 import { validateName } from './validate';
 import { omenFor } from './omen';
 import { tierForP } from './lexicon/dsl';
@@ -21,6 +22,7 @@ export { ALGO_VERSION, BANDS } from './score';
 export { validateName } from './validate';
 export { omenFor } from './omen';
 export { segmentName } from './segment';
+export { LOOK_VERSION } from './look';
 export type { Segment } from './segment';
 
 /** Internal analysis (exposed for tests and the server's naming-rite logs). */
@@ -85,6 +87,7 @@ function analyzeInternal(display: string, overrides?: Overrides): NameAnalysis {
     appearance: parts.appearance,
     flags: [...flags].sort(),
     seed,
+    lookVersion: LOOK_VERSION,
   };
   return { genome, segments, result };
 }
@@ -97,6 +100,41 @@ export function analyzeName(display: string): NameGenome {
 /** Full analysis including segmentation and scoring internals. */
 export function analyzeNameDetailed(display: string): NameAnalysis {
   return analyzeInternal(display);
+}
+
+// ---------------------------------------------------------------------------
+// Restyle: re-dress a stored genome with the current look designer
+// ---------------------------------------------------------------------------
+
+const HEX6 = /^#[0-9a-f]{6}$/i;
+
+/**
+ * Recompute only the visual layer (appearance + style) of a stored genome with the
+ * current look designer. Rank, scores, elements, archetype, tags, temperament, concept,
+ * flags and seed are kept exactly; the palette is kept (missing colours are filled).
+ * Deterministic; returns the same object when it is already current (unless `force`).
+ */
+export function restyleGenome(g: NameGenome, opts: { force?: boolean } = {}): NameGenome {
+  if (!opts.force && (g.lookVersion ?? 0) >= LOOK_VERSION && g.appearance?.style) return g;
+  const fresh = analyzeInternal(g.display || g.canonical);
+  const palette = { ...g.palette };
+  for (const k of Object.keys(fresh.genome.palette) as (keyof typeof palette)[]) {
+    if (typeof palette[k] !== 'string' || !HEX6.test(palette[k])) palette[k] = fresh.genome.palette[k];
+  }
+  const flags = Array.isArray(g.flags) ? [...g.flags].sort() : [];
+  const tags = Array.isArray(g.tags) ? g.tags : fresh.genome.tags;
+  const appearance = designLook({
+    archetype: g.archetype ?? fresh.genome.archetype,
+    elements: g.elements?.length ? g.elements : fresh.genome.elements,
+    tags: lookTagsOf(tags, flags),
+    flags,
+    rank: g.birthRank,
+    temperament: g.temperament ?? fresh.genome.temperament,
+    palette,
+    seed: g.seed ?? fresh.genome.seed,
+    looks: lookHintsOf(fresh.result),
+  });
+  return { ...g, palette, appearance, lookVersion: LOOK_VERSION };
 }
 
 // ---------------------------------------------------------------------------

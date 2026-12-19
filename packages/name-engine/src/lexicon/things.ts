@@ -3,7 +3,7 @@ import { group } from './dsl';
 
 /** Plants & flowers (tier 7, nature). Classic plants carry real aura. */
 export const PLANTS = group({ tier: 7, c: [46, 88], a: [36, 84], el: ['nature'], arch: 'summoner', tags: ['plant', 'nature'], concept: 'a living {w}', look: 'hw=leaves;au=leaves' }, `
-tree 86 72 42 @nature,earth #tree,growth,roots ~a_walking_tree {hw=leaves;au=leaves;o=robe;w=staff;pri=3f7d3a;sec=6b4a2b}
+tree 86 72 42 @nature,earth #tree,growth,roots ~a_walking_tree {hw=leaves;au=leaves;o=robe;w=staff;pri=3f7d3a;sec=6b4a2b} {bt=8a6a4a;hs=shaggy;hair=4f8a3a;st=casual;ft=barefoot;fh=none}
 oak 8 7 @nature,earth #tree,strength {b=broad}
 willow 7 7 @nature,water #tree,grace !sage
 pine 6 5 @nature,ice #tree
@@ -239,7 +239,7 @@ surfboard 3 4 @water #surf !striker
 
 /** Foods (tier 10). Classic foods are iconic and carry surprising aura. */
 export const FOODS = group({ tier: 10, c: [46, 90], a: [34, 82], el: ['nature'], arch: 'chef', tags: ['food'], concept: 'a legendary {w}', look: 'o=apron;w=pan' }, `
-banana 90 82 12 @nature,light #food,fruit,banana,peel,slippery !trickster ~a_slippery_banana_spirit {pri=f7d93a;sec=7a5a1c;hair=f4d03f;w=pan;o=vest}
+banana 90 82 12 @nature,light #food,fruit,banana,peel,slippery !trickster ~a_slippery_banana_spirit {pri=f7d93a;sec=7a5a1c;hair=f4d03f;w=pan;o=vest} {hs=topknot;hair=7a5a1c;bt=f6e27a;mk=blush;st=swagger;ft=shoes;fh=none;em=none}
 apple 9 8 @nature,fire #food,fruit,apple !sage {pri=c0392b}
 orange 7 5 @fire #food,fruit {pri=f28c28}
 lemon 7 6 @light #food,fruit,sour !trickster {pri=f4e04d}

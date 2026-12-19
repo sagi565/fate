@@ -3,27 +3,27 @@ import { group } from './dsl';
 
 /** Classic fantasy / martial archetypes (tier 5). */
 export const ARCHETYPES = group({ tier: 5, c: [50, 90], a: [50, 90], arch: 'knight', tags: ['hero'], concept: 'a wandering {w}' }, `
-ninja 9 9 @wind,dark !ninja #ninja,stealth,shuriken ~a_shadow_ninja {hw=headband;ac=mask;w=shuriken;o=gi;pri=22223a}
-samurai 9 9 @metal,wind !knight #samurai,katana,honor ~a_masterless_samurai {o=armor;w=sword;hw=headband}
+ninja 9 9 @wind,dark !ninja #ninja,stealth,shuriken ~a_shadow_ninja {hw=headband;ac=mask;w=shuriken;o=gi;pri=22223a} {hs=spiky;st=sneaky}
+samurai 9 9 @metal,wind !knight #samurai,katana,honor ~a_masterless_samurai {o=armor;w=sword;hw=headband} {hs=topknot;hv=cloth-band;st=martial}
 shinobi 7 8 @wind,dark !ninja #ninja,stealth {ac=mask;w=shuriken;o=gi}
 ronin 7 8 @metal,wind !knight #samurai,wanderer {hw=strawhat;w=sword;o=gi}
 shogun 7 8 @metal,fire !warlord #samurai,lord {hw=helmet;o=armor;w=sword}
-knight 9 8 @metal,light !knight #knight,honor,sword {o=armor;hw=helmet;w=sword;ac=cape}
+knight 9 8 @metal,light !knight #knight,honor,sword {o=armor;hw=helmet;w=sword;ac=cape} {hv=visor}
 paladin 7 9 @light,metal !knight #holy,knight {o=armor;w=hammer;au=halo}
-wizard 9 8 @spirit !mage #magic,wizard {hw=hat;o=robe;w=staff;au=motes}
+wizard 9 8 @spirit !mage #magic,wizard {hw=hat;o=robe;w=staff;au=motes} {hv=wizard;fh=full;hs=long}
 sorcerer 8 9 @spirit,dark !mage #magic {o=robe;w=staff;au=motes}
 sorceress 6 8 @spirit !mage #magic {o=dress;w=staff}
 warlock 8 9 @dark,spirit !mage #magic,pact {o=robe;hw=hood;w=book;au=shadow}
-witch 9 8 @dark,nature !mage #witch,magic,broom {hw=hat;o=dress;w=staff}
+witch 9 8 @dark,nature !mage #witch,magic,broom {hw=hat;o=dress;w=staff} {hv=witch;hs=long}
 mage 7 8 @spirit !mage #magic {o=robe;w=staff;au=motes}
 magician 6 6 @spirit !trickster #magic,stage {hw=hat;w=staff}
 shaman 7 8 @spirit,nature !summoner #spirit,tribal {o=fur;w=staff}
 druid 7 8 @nature !summoner #nature,forest {hw=leaves;o=robe;w=staff;au=leaves}
 mystic 6 7 @spirit !sage #mystic {o=robe}
-pirate 9 8 @water !pirate #pirate,sea,treasure ~a_feared_pirate {hw=hat;w=sword;ac=cape}
+pirate 9 8 @water !pirate #pirate,sea,treasure ~a_feared_pirate {hw=hat;w=sword;ac=cape} {hv=tricorn;mk=eyepatch;fh=full}
 buccaneer 5 7 @water !pirate #pirate,sea {hw=hat;w=sword}
 corsair 5 7 @water !pirate #pirate,sea {hw=hat;w=sword}
-viking 9 8 @ice,metal !warlord #viking,norse,axe {hw=helmet;o=fur;w=hammer;b=broad}
+viking 9 8 @ice,metal !warlord #viking,norse,axe {hw=helmet;o=fur;w=hammer;b=broad} {hv=horned;fh=full;hs=braid}
 gladiator 7 8 @metal,earth !brawler #arena,warrior {hw=helmet;w=sword;b=broad}
 spartan 8 8 @metal !warlord #warrior,shield {hw=helmet;w=sword;ac=cape;b=broad}
 assassin 9 9 @dark !ninja #assassin,stealth,blade {hw=hood;ac=mask;w=sword}
@@ -141,8 +141,8 @@ whiteknight 3 7 @light,metal !knight #knight {o=armor;w=sword}
 
 /** Titles of rank and nobility. */
 export const TITLES = group({ tier: 5, c: [52, 92], a: [50, 92], arch: 'warlord', tags: ['title', 'royal'], concept: 'a {w} without a throne' }, `
-king 92 90 68 @light,metal !warlord #king,crown,ruler ~a_crowned_king {hw=crown;ac=cape;w=sword;pri=7b1e3b;acc=d4af37}
-queen 90 90 68 @light,spirit !warlord #queen,crown,ruler ~a_crowned_queen {hw=crown;ac=cape;o=dress}
+king 92 90 68 @light,metal !warlord #king,crown,ruler ~a_crowned_king {hw=crown;ac=cape;w=sword;pri=7b1e3b;acc=d4af37} {hv=spiked;fh=full;co=fur;st=regal;hs=slick}
+queen 90 90 68 @light,spirit !warlord #queen,crown,ruler ~a_crowned_queen {hw=crown;ac=cape;o=dress} {hv=circlet;hs=waves;co=mantle;st=regal}
 emperor 88 92 72 @light,metal !warlord #emperor,crown,ruler {hw=crown;ac=cape;o=robe} =4
 empress 84 90 72 @light,spirit !warlord #empress,crown,ruler {hw=crown;o=dress} =4
 prince 84 82 60 @light !knight #prince,royal {hw=crown;ac=cape;w=sword}
@@ -194,7 +194,7 @@ horde 66 80 64 @fire !warlord #army
 
 /** Professions — everyday jobs with game flavour (tier 8). */
 export const PROFESSIONS = group({ tier: 8, c: [42, 82], a: [30, 70], arch: 'artisan', tags: ['profession'], concept: 'a {w} by trade' }, `
-chef 8 6 @fire !chef #chef,cooking,food {o=apron;w=pan;hw=hat}
+chef 8 6 @fire !chef #chef,cooking,food {o=apron;w=pan;hw=hat} {hv=chef;fh=mustache}
 cook 7 4 @fire !chef #cooking,food {o=apron;w=pan}
 baker 7 4 @fire !chef #baking,bread,food {o=apron;w=pan}
 butcher 6 6 @metal !chef #meat,cleaver {o=apron;w=sword}

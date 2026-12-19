@@ -120,6 +120,8 @@ export interface NameGenome {
   appearance: Appearance;
   flags: string[];        // e.g. 'icon','mirror','echo','duality','celestial','glitch'
   seed: string;           // hex 16 chars
+  /** Version of the look designer that dressed this genome (missing = before design v2). Stored characters are restyled on load when older. */
+  lookVersion?: number;
 }
 
 export interface Stats {

@@ -22,6 +22,8 @@ export interface NameEngine {
   analyzeName(display: string): NameGenome;
   analyzeNameWithAi(display: string, ai: AiDirector, timeoutMs: number): Promise<NameGenome>;
   omenFor(g: NameGenome): string;
+  /** Re-dress a stored genome with the current look designer (visual layer only). Returns `g` itself when already current. Optional for test doubles. */
+  restyleGenome?(g: NameGenome): NameGenome;
 }
 
 export interface SkillForge {
@@ -66,6 +68,7 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
   const neAnalyze = fnOf<(d: string) => NameGenome>(ne.mod, 'analyzeName');
   const neAnalyzeAi = fnOf<(d: string, judge: (word: string) => Promise<unknown>) => Promise<NameGenome>>(ne.mod, 'analyzeNameWithAi');
   const neOmen = fnOf<(g: NameGenome) => string>(ne.mod, 'omenFor');
+  const neRestyle = fnOf<(g: NameGenome) => NameGenome>(ne.mod, 'restyleGenome');
   if (neValidate && neAnalyze) status.nameEngine = neAnalyzeAi ? 'live+ai' : 'live';
   const analyzeName = (d: string): NameGenome => {
     if (neAnalyze) { try { return neAnalyze(d); } catch (e) { warn('analyzeName threw, using fallback', e); } }
@@ -87,6 +90,10 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
     omenFor: (g) => {
       if (neOmen) { try { return neOmen(g); } catch { /* fall through */ } }
       return fallbackOmen(g);
+    },
+    restyleGenome: (g) => {
+      if (neRestyle) { try { return neRestyle(g); } catch (e) { warn('restyleGenome threw, keeping the stored look', e); } }
+      return g;
     },
   };
 

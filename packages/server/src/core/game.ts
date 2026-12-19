@@ -107,6 +107,27 @@ export class Game {
     this.host = this.createHost();
     for (const m of MAPS) this.maps.set(m.id, new MapInstance(m, this.host));
     this.ctx = this.createContext();
+    this.restyleStoredCharacters();
+  }
+
+  /**
+   * Genomes are frozen at creation, but their *look* follows the current look designer:
+   * characters dressed by an older version are re-dressed once on load (appearance only;
+   * rank, scores, elements, archetype and palette are untouched) and saved back.
+   */
+  private restyleStoredCharacters(): void {
+    const restyle = this.adapters.names.restyleGenome;
+    if (!restyle) return;
+    let n = 0;
+    for (const c of this.store.all<CharacterState>('characters')) {
+      if (!c?.genome || !c.id) continue;
+      const g = restyle(c.genome);
+      if (g === c.genome) continue;
+      c.genome = g;
+      this.store.set('characters', c.id, c);
+      n++;
+    }
+    if (n) this.log('core', `restyled ${n} stored character look${n === 1 ? '' : 's'}`);
   }
 
   async init(): Promise<void> {
