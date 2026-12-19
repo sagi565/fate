@@ -37,6 +37,58 @@ export interface Appearance {
   accessory: 'none' | 'scarf' | 'cape' | 'wings' | 'tail' | 'mask' | 'belt' | 'necklace';
   weapon: 'none' | 'staff' | 'sword' | 'fists' | 'shuriken' | 'bow' | 'scythe' | 'ball' | 'pan' | 'claws' | 'book' | 'hammer';
   auraStyle: 'none' | 'sparks' | 'flames' | 'leaves' | 'motes' | 'shadow' | 'frost' | 'electric' | 'halo';
+  /** Design v2 detail layer (optional: older characters are restyled on load, the renderer derives defaults when missing). */
+  style?: AppearanceStyle;
+}
+
+/**
+ * Named hair silhouettes. `Appearance.hairStyle` indexes this list.
+ * 0..11 keep their original meaning; 12+ are design-v2 silhouettes.
+ */
+export const HAIR_STYLES = [
+  'short', 'spiky', 'long', 'ponytail', 'bob', 'messy', 'mohawk', 'twintails', 'buzz', 'curly', 'sideswept', 'bun',
+  // design v2
+  'flare',      // tall upswept spikes like a flame (powered-up fighter silhouette, original shape)
+  'mane',       // big wild lion mane, past the shoulders
+  'slick',      // slicked back, a few loose strands
+  'undercut',   // shaved sides, long top falling to one side
+  'braid',      // single long braid over the shoulder
+  'afro',       // round volume
+  'hime',       // straight long with blunt fringe and side locks
+  'topknot',    // shaved/short sides with a samurai-style knot
+  'shaggy',     // layered, covers ears, rock/wanderer
+  'pigtails',   // low pigtails/bunches
+  'waves',      // long flowing waves, mid-back
+  'bald',       // no hair (shine highlight)
+] as const;
+export type HairStyleId = typeof HAIR_STYLES[number];
+
+/** Design v2 detail traits. Picked by the name engine; drawn by the sprite renderer and the portrait painter. */
+export interface AppearanceStyle {
+  hairTint?: string;        // hex: tips / streak colour (none = single colour)
+  hairFx?: 'none' | 'glow' | 'float' | 'flicker';   // 'float' = hair rises (energy), 'flicker' = fire/electric hair
+  brows: 'soft' | 'sharp' | 'thick' | 'angled' | 'thin';
+  eyeColor?: string;        // hex iris colour (default derived from palette.glow)
+  mark: 'none' | 'scar' | 'whiskers' | 'freckles' | 'tattoo' | 'stripes' | 'gem' | 'blush' | 'eyepatch';
+  facialHair: 'none' | 'stubble' | 'goatee' | 'full' | 'mustache';
+  /** Variant of the headwear slot: which kind of hat / band etc. Renderer falls back per headwear. */
+  headVariant?:
+    | 'cloth-band' | 'plate-band' | 'sweatband' | 'bandana'                 // headwear 'headband'
+    | 'wizard' | 'top' | 'cap' | 'beret' | 'tricorn' | 'witch' | 'wide' | 'beanie' | 'chef' | 'fedora'  // headwear 'hat'
+    | 'circlet' | 'spiked' | 'laurel'                                       // headwear 'crown'
+    | 'visor' | 'winged' | 'horned' | 'open'                               // headwear 'helmet'
+    | 'curled' | 'antlers' | 'straight' | 'small'                         // headwear 'horns'
+    | 'cat' | 'fox' | 'wolf' | 'rabbit' | 'bear' | 'mouse';                  // headwear 'ears'
+  sleeves: 'none' | 'short' | 'long' | 'torn';
+  collar: 'none' | 'high' | 'v' | 'fur' | 'mantle' | 'round';
+  trim?: string;            // hex: outfit trim / piping colour
+  emblem: 'none' | 'circle' | 'star' | 'bolt' | 'leaf' | 'flame' | 'wave' | 'number' | 'sigil' | 'crest';
+  wrists: 'none' | 'wraps' | 'bands' | 'bracers' | 'gloves';
+  feet: 'shoes' | 'boots' | 'sandals' | 'barefoot' | 'cleats' | 'greaves';
+  /** How the body carries itself: drives idle, walk, attack and cast poses. */
+  stance: 'martial' | 'casual' | 'regal' | 'sneaky' | 'feral' | 'arcane' | 'athletic' | 'heavy' | 'swagger';
+  /** Optional skin tone override for non-human names (beasts, spirits, golems): hex. */
+  bodyTint?: string;
 }
 
 export interface NameScores {
@@ -182,7 +234,21 @@ export interface SkillVisual {
   glow: string;
   particle: 'sparks' | 'embers' | 'leaves' | 'drops' | 'snow' | 'motes' | 'smoke' | 'stars' | 'petals' | 'bits' | 'confetti';
   sfx: 'whoosh' | 'kick' | 'zap' | 'boom' | 'slash' | 'chime' | 'thud' | 'splash' | 'grow' | 'pop' | 'roar' | 'sizzle';
+  // ---- design v2 (optional; the client derives defaults from the skill id when missing) ----
+  /** Flight / delivery path of the skill's visual. */
+  motion?: 'straight' | 'arc' | 'wave' | 'spiral' | 'boomerang' | 'zigzag' | 'rain' | 'erupt' | 'orbit' | 'chain' | 'beam' | 'stream' | 'blink' | 'spin';
+  trail?: 'none' | 'ribbon' | 'afterimage' | 'sparkle' | 'smoke' | 'fire' | 'ink' | 'pixels' | 'petals' | 'lightning' | 'frost';
+  impact?: 'burst' | 'ring' | 'shatter' | 'splash' | 'crater' | 'cross' | 'pillar' | 'implode' | 'sparkle' | 'stamp';
+  /** Caster-side wind-up flourish. */
+  cast?: 'none' | 'circle' | 'glyph' | 'charge' | 'whirl' | 'flare' | 'stomp';
+  /** Caster body animation (sprite anim `pose:<id>`, see SKILL_POSES). */
+  pose?: SkillPose;
+  /** 0..1 seeded variation so two skills on the same base still look different (scale/rotation/hue jitter). */
+  vary?: number;
 }
+
+export const SKILL_POSES = ['punch', 'kick', 'slash', 'thrust', 'throw', 'cast', 'slam', 'shoot', 'summon', 'spin', 'roar', 'channel'] as const;
+export type SkillPose = typeof SKILL_POSES[number];
 
 export interface SkillDef {
   id: string;             // stable, e.g. `${canonical}:j2:s1`
