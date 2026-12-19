@@ -294,7 +294,7 @@ export const EVERYDAY = [
   }),
   motif({
     id: 'gamer', elements: ['void', 'lightning'], archetypes: ['glitch'],
-    keys: ['gamer', 'game', 'player', 'noob', 'pro', 'mario', 'link', 'zelda', 'pokemon', 'arcade', 'pixel', 'controller', 'speedrun', 'speedrunner', 'respawn', 'minecraft', 'steve', 'kirby'],
+    keys: ['gamer', 'game', 'player', 'noob', 'pro', 'mario', 'link', 'zelda', 'arcade', 'pixel', 'controller', 'speedrun', 'speedrunner', 'respawn', 'minecraft', 'steve', 'kirby'],
     titles: ['Noob', 'Casual', 'Tryhard', 'Pro Gamer', 'World Record', 'Player One'],
     basic: ['Button Mash', 'motion: rapid jab strikes, combo'],
     particle: 'bits', sfx: 'zap',

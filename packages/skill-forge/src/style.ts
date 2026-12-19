@@ -112,6 +112,7 @@ const CAST_WORDS: Rule<SkillCast>[] = [
 
 const POSE_WORDS: Rule<SkillPose>[] = [
   [/\b(kick\w*|volleyed|bicycle|nutmeg|free kick|corner|penalty|roundhouse)\b/, 'kick'],
+  [/\b(spears?|lances?|javelin|rapier|trident|pike)\b/, 'thrust'],
   [/\b(punch\w*|fists?|jabs?|palm|palms|uppercut\w*|knuckle\w*|haymaker|pummel\w*|gatling)\b/, 'punch'],
   [/\b(roar\w*|howl\w*|shout\w*|war cry|scream\w*|bellow\w*|screech\w*|cry)\b/, 'roar'],
   [/\b(summon\w*|calls? forth|conjur\w*|spawns?|plants|grows|hatch\w*|deploys?|recruit\w*)\b/, 'summon'],

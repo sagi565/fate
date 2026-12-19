@@ -229,8 +229,10 @@ export function applySignature(
   const cdMul = t.cd * (1 + (a.cd - 1) * 0.4) * sig.tempo;
   const castMul = t.cast * (1 + (a.cast - 1) * 0.4);
   const scaleTiming = kind !== 'ultimate';
+  // the basic attack stays a single-target poke (no AoE cooldown floor)
+  const final = locks.basic ? out.map((c) => (c.type === 'melee' ? { ...c, width: Math.min(c.width, 88) } : c)) : out;
   return {
-    comps: out.map(roundShape),
+    comps: final.map(roundShape),
     cooldownMs: Math.round(scaleTiming ? timing.cooldownMs * cdMul : timing.cooldownMs),
     castMs: Math.round(timing.castMs * castMul),
   };

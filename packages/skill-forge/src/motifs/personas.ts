@@ -16,7 +16,7 @@ export const PERSONAS: Persona[] = [
   P(['soft', 'sharp'], motif({
     id: 'persona:barista', keys: [], elements: ['fire', 'water'], archetypes: ['ordinary'],
     titles: ['Morning Shift', 'Barista', 'Head Barista', 'Roastmaster', 'Espresso Sage', 'The Bottomless Cup'],
-    basic: ['Spoon Flick', 'creates: hot coffee drops; motion: flicked fast'],
+    basic: ['Spoon Flick', 'creates: hot coffee splash; motion: flicked fast'],
     skills: [
       sig('Espresso Shot', 'creates: espresso shot; motion: fired fast, piercing; onHit: may burn', 'Double. No sugar. Through three goblins.', { evolve: ['Double Shot', 'Triple Shot', 'Ristretto Lance', 'Midnight Roast', '{Name}’s Bottomless Shot'] }),
       br('Latte Art', 'creates: swirling foam heart; motion: thrown spinning, homing; onHit: confuse', 'It’s a leaf. Or a swan. Either way, it hits.', { minJob: 1, deeds: ['arcane', 'precision'], style: { motion: 'spiral', impact: 'splash' } }),
@@ -52,7 +52,7 @@ export const PERSONAS: Persona[] = [
   P(['sharp', 'soft'], motif({
     id: 'persona:office', keys: [], elements: ['none', 'lightning'], archetypes: ['ordinary'],
     titles: ['Intern', 'Clerk', 'Team Lead', 'Manager', 'Director', 'Employee of the Millennium'],
-    basic: ['Stapler Snap', 'creates: staples; motion: fired fast'],
+    basic: ['Stapler Snap', 'creates: staple; motion: fired fast'],
     skills: [
       sig('Paper Plane', 'creates: paper plane; motion: thrown, curving, homing; onHit: may bleed', 'Memo: you’re hit.', { evolve: ['Memo Glider', 'Report Jet', 'Quarterly Bomber', 'Executive Jet', '{Name}’s Final Memo'] }),
       br('Paper Cut Flurry', 'creates: sheets of paper; motion: thrown in a fan, fast; onHit: bleed', 'Small, sharp, everywhere.', { minJob: 1, deeds: ['violence', 'precision'] }),
@@ -268,7 +268,7 @@ export const PERSONAS: Persona[] = [
   P(['soft', 'sharp'], motif({
     id: 'persona:painter', keys: [], elements: ['light', 'water'], archetypes: ['ordinary', 'artisan'],
     titles: ['Doodler', 'Painter', 'Muralist', 'Master Painter', 'Living Legend', 'The Hand That Paints Fate'],
-    basic: ['Brush Flick', 'creates: paint drops; motion: flicked fast'],
+    basic: ['Brush Flick', 'creates: paint blob; motion: flicked fast'],
     skills: [
       sig('Paint Splash', 'creates: paint blob; motion: lobbed, splits into droplets; onHit: may blind', 'A little colour never hurt. Until now.', { evolve: ['Color Burst', 'Prism Splash', 'Masterstroke', 'Gallery Burst', '{Name}’s Masterpiece'], style: { trail: 'ink', impact: 'splash' } }),
       br('Brush Stroke', 'creates: giant paintbrush; motion: sweeps in a wide arc; onHit: slow', 'One bold line.', { minJob: 1, deeds: ['brawl'], style: { trail: 'ink' } }),

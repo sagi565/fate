@@ -212,6 +212,28 @@ export const ICONS = [
       myth('Ascendant Storm Mouse', 'motion: transforms into a giant glowing storm mouse | creates: static storm; behavior: surrounds you; onHit: shock', 'Small. Then not.', { minJob: 5 }),
     ],
   }),
+  // --------------------------------------------------------------- pocket monsters (any of them)
+  motif({
+    id: 'pocket_beast', elements: ['nature', 'fire', 'water'], archetypes: ['beast', 'summoner'],
+    keys: ['pokemon', 'pocket monster', 'digimon', 'monster tamer', 'pokedex'],
+    titles: ['Wild Hatchling', 'Partner Beast', 'Gym Challenger', 'Evolved Beast', 'Champion’s Partner', 'Legendary Beast'],
+    basic: ['Scrappy Bite', 'creates: fangs; motion: quick bite'],
+    particle: 'motes', sfx: 'roar',
+    skills: [
+      sig('Elemental Blast', 'creates: elemental burst; motion: fired fast from the mouth; onHit: may stun', 'Its type, condensed into one shot.', { style: { pose: 'roar', motion: 'straight', cast: 'charge' }, evolve: ['Elemental Surge', 'Elemental Torrent', 'Elemental Cannon', 'Elemental Storm', 'Legendary Blast'] }),
+      br('Headlong Rush', 'motion: charges forward headfirst, tackle; onHit: knockback', 'No plan. Just forward.', { minJob: 1, deeds: ['brawl', 'wander'], style: { impact: 'crater' } }),
+      br('Pounce Bite', 'creates: fangs; motion: leaps and bites, combo; onHit: bleed', 'Small teeth. Many of them.', { minJob: 1, deeds: ['violence'] }),
+      br('Intimidating Roar', 'creates: roaring shockwave; behavior: radiates around you; onHit: weaken', 'Everything nearby feels smaller.', { minJob: 1, deeds: ['guard', 'defiance'], style: { pose: 'roar', impact: 'ring' } }),
+      br('Burrow Ambush', 'motion: burrows underground and bursts up beneath foes, dashes; onHit: knocks them up', 'The ground hiccups. Then bites.', { minJob: 2, deeds: ['wander', 'precision'], style: { motion: 'erupt', impact: 'crater' } }),
+      br('Wild Friends', 'creates: small wild critters; motion: summons; behavior: fights beside you', 'It brought friends.', { minJob: 2, deeds: ['bond'] }),
+      br('Evolution Glow', 'behavior: a glowing evolution surge, boosts attack and defense', 'Something is happening…', { minJob: 2, deeds: ['boss', 'arcane'], style: { cast: 'flare', impact: 'sparkle' } }),
+      ut('Quick Scamper', 'motion: scampers forward fast, short hop', 'Too fast to catch. Mostly.', { minJob: 1, style: { motion: 'zigzag' } }),
+      pa('Trainer’s Bond', 'behavior: a trainer’s trust, raising crit and regeneration', 'It listens. It believes.', { minJob: 2 }),
+      idn('Type Field', 'creates: elemental terrain; behavior: lingers; onHit: slow', 'The battlefield takes its colour.', { minJob: 3 }),
+      ult('Legendary Awakening', 'motion: transforms into a giant legendary form', 'The final stage. The one in the stories.', { minJob: 4 }),
+      myth('Legendary Beast', 'motion: becomes a mythical beast of legend | creates: rain of elemental meteors; motion: rains down from the sky; onHit: stun', 'Seen once a century. Today.', { minJob: 5 }),
+    ],
+  }),
   // --------------------------------------------------------------- football epic, the other GOAT
   motif({
     id: 'header_king', elements: ['wind', 'fire'], archetypes: ['striker'],

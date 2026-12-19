@@ -153,7 +153,7 @@ export function wordMotif(g: NameGenome): Motif {
     basic: [`${W} Jab`, `creates: ${k.weapon}; motion: quick strike`],
     skills: [
       sig(`${W} Bolt`, `creates: ${k.orb}; motion: fired fast; onHit: may ${st}`, `The first word of "${W}" spoken aloud.`, { evolve: [`${W} Lance`, `${k.adj} ${W}`, `${W} Unbound`, `High ${W} Lance`, `${W}, Written`] }),
-      br(`Thrown ${P}`, `creates: ${prop}; motion: thrown, bouncing; onHit: may stun`, 'It was the closest thing at hand.', { minJob: 1 }),
+      br(`Thrown ${P}`, `creates: ${prop}; motion: thrown, bouncing; onHit: may stun`, 'It was the closest thing at hand.', { minJob: 1, except: ['icon'] }),
       br(`${W} Burst`, `creates: ${k.field}; behavior: erupts around you; onHit: ${st}`, `Everything near ${W} feels it.`, { minJob: 1, deeds: ['violence', 'brawl'] }),
       br(`${W} Rush`, `motion: dashes forward; onHit: ${st}`, 'Momentum is a kind of magic.', { minJob: 1, deeds: ['wander'] }),
       br(`${k.adj} Edge`, `creates: ${k.weapon}; motion: slashes in a combo; onHit: ${st}`, 'Sharp as a name.', { minJob: 2, deeds: ['brawl'] }),
