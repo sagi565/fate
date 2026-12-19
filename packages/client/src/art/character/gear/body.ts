@@ -362,7 +362,9 @@ export function drawGearShoulder(c: GCtx, side: Side) {
   if (gear.shoulders === 'none' || (c.back && side === 'B')) return;
   const s0 = side === 'F' ? S.sF : S.sB, e0 = side === 'F' ? S.eF : S.eB;
   const B = kit.body, L = B.limb;
-  const k = (0.9 + (gear.tier - 2) * 0.07) * (side === 'B' ? 0.92 : 1);
+  // chibi body: the front piece is a compact cap at the shoulder edge (it tucks under the chin);
+  // the back one keeps the full ornate size for the silhouette
+  const k = (0.9 + (gear.tier - 2) * 0.07) * (side === 'B' ? 0.92 : 0.74);
   const bias = side === 'B' ? -0.16 : 0;
   // arm space: u along the upper arm (shoulder -> elbow), v across (+ = toward the back)
   let ux = e0[0] - s0[0], uy = e0[1] - s0[1];
@@ -640,8 +642,9 @@ export function drawGearForearm(c: GCtx, side: Side) {
   const m = gear.heavy || gear.tier >= 4 ? gk.m.plate : c.kit.id.leather;
   const g = r.newGroup();
   const [ax, ay] = P(0.34), [bx, by] = P(0.86);
-  r.capsule(ax, ay, bx, by, L + 0.3, L + 0.55, m, { g, bias });
-  if (gear.tier >= 3) r.capsule(...P(0.8), ...P(0.9), L + 0.7, L + 0.7, gk.m.trim, { clip: m, line: -1 });
+  // slim guard hugging the forearm (a fat one turns the short chibi arm into a lump)
+  r.capsule(ax, ay, bx, by, L + 0.15, L + 0.35, m, { g, bias });
+  if (gear.tier >= 3) r.capsule(...P(0.8), ...P(0.9), L + 0.45, L + 0.45, gk.m.trim, { clip: m, line: -1 });
   if (gear.tier >= 5) {
     // elbow fin sweeping back
     const dx = h[0] - e[0], dy = h[1] - e[1], l = Math.hypot(dx, dy) || 1;

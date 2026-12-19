@@ -307,14 +307,15 @@ export function drawGearKnuckles(c: GCtx, side: 'F' | 'B') {
   if (o === 0) return;
   const h = side === 'F' ? S.hF : S.hB;
   const L = kit.body.limb;
-  const rr = L * 1.15;
+  const rr = L * 1.05;
   const bias = side === 'B' ? -0.12 : 0.04;
-  const k = gk.gear.weaponScale;
+  // slim gauntlet: rank shows in the spikes / gem, not in bulk (keeps the chibi silhouette clean)
+  const k = Math.min(gk.gear.weaponScale, 1.15) * 0.8;
   // cuff
-  r.ellipse(h[0] - 0.6, h[1] - 0.2, rr * 0.95, rr * 1.05, o >= 2 ? gk.m.plate : kit.id.leather, { g: r.newGroup(), bias });
+  r.ellipse(h[0] - 0.6, h[1] - 0.2, rr * 0.8, rr * 0.9, o >= 2 ? gk.m.plate : kit.id.leather, { g: r.newGroup(), bias });
   // knuckle plate
   const g = r.newGroup();
-  r.capsule(h[0] + rr * 0.75, h[1] - rr * 0.75, h[0] + rr * 0.85, h[1] + rr * 0.8, 0.75 * k, 0.75 * k, o >= 2 ? gk.m.trim : kit.id.strap, { g, bias });
+  r.capsule(h[0] + rr * 0.75, h[1] - rr * 0.7, h[0] + rr * 0.85, h[1] + rr * 0.75, 0.6 * k, 0.6 * k, o >= 2 ? gk.m.trim : kit.id.strap, { g, bias });
   if (o >= 2) for (let i = 0; i < 3; i++) {
     const y = h[1] - rr * 0.6 + i * rr * 0.6, x = h[0] + rr * 0.95;
     r.poly([x, y - 0.45, x + 1.1 * k + (o >= 3 ? 0.5 : 0), y, x, y + 0.45], o >= 3 ? gk.m.blade : gk.m.trimDk, { g: r.newGroup(), bias });

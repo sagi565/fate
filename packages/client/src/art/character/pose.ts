@@ -76,8 +76,8 @@ export function restWeapon(w: Appearance['weapon']): number {
   switch (w) {
     case 'sword': return 128;
     case 'scythe': return 8;
-    case 'staff': return 4;
-    case 'hammer': return 22;
+    case 'staff': return 16;
+    case 'hammer': return 34;
     case 'pan': return 40;
     case 'bow': return 0;
     case 'book': return 90;
@@ -147,6 +147,8 @@ export function buildAnims(app: Appearance, idleVariant: number, stanceOverride?
   const twoHand = w === 'staff' || w === 'scythe' || w === 'hammer';
   // arm carry pose depends on weapon (free hands take the stance guard)
   const carryF: [number, number] =
+    // (the staff is held out at the front edge of the body so the tall shaft clears the big head)
+    w === 'staff' ? [44, -30] :
     twoHand ? [30, -50] :
     w === 'bow' ? [30, -40] :
     w === 'book' ? [16, -62] :
@@ -200,7 +202,7 @@ export function buildAnims(app: Appearance, idleVariant: number, stanceOverride?
       x: stance === 'heavy' ? Math.sin(t) * 0.4 : 0,
       lF: [W.stride * s + (stance === 'arcane' ? 1.5 : 0), (stance === 'arcane' ? -1.6 : 0) - W.knee * Math.max(0, c)],
       lB: [-W.stride * s - (stance === 'arcane' ? 1.5 : 0), (stance === 'arcane' ? -2.4 : 0) - W.knee * Math.max(0, -c)],
-      aF: keepArms ? [carryF[0] - 6 * s, carryF[1]] : stance === 'athletic' ? [20 - W.swing * s, -90] : [carryF[0] - W.swing * s, carryF[1] - 10],
+      aF: keepArms ? [carryF[0] - 6 * s, carryF[1]] : stance === 'athletic' ? [14 - W.swing * 0.8 * s, -62] : [carryF[0] - W.swing * s, carryF[1] - 10],
       aB: SP.holdB ? carryB : keepArms && freeHands ? [carryB[0] + 6 * s, carryB[1]] : stance === 'athletic' ? [-10 + W.swing * s, -90] : [-4 + W.swing * s, -18],
       wpn: rw - 6 * s, sway: 1.5 + 0.5 * Math.abs(s), lift: stance === 'arcane' ? 1 : 0,
       ball: w === 'ball' ? [10 + 2 * Math.sin(t * 2), -3] : undefined, ballSpin: i,

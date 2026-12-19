@@ -55,7 +55,9 @@ export function skeleton(kit: Kit, pose: Pose): Skel {
   const ls = B.leg / 11;
   const hipY = -B.leg + pose.y * ls;
   const neckY = hipY - B.torso;
-  const shY = neckY + 2;
+  // chibi: the big head's chin hangs below the neck, so the arms join the body just
+  // under it (side view) — the shoulder gear and the arm then read beside the chest, not on the face
+  const shY = neckY + (pose.view === 'back' ? 2 : 2.9);
   const back = pose.view === 'back';
   const sF: [number, number] = back ? [B.sh * 0.9, shY] : [B.sh * 0.5, shY];
   const sB: [number, number] = back ? [-B.sh * 0.9, shY] : [-B.sh * 0.72, shY];
@@ -133,7 +135,14 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
   // seen from behind, the long back hair hangs OVER the body
   if (back) withHead(ctx, () => drawHairBack(ctx));
   // a raised front arm goes behind the big head (its hand pops out above it)
-  if (S.armFBehind) { drawArm(ctx, 'F'); drawGearForearm(ctx, 'F'); drawHand(ctx, 'F'); drawGearKnuckles(ctx, 'F'); }
+  if (S.armFBehind) { drawArm(ctx, 'F'); drawGearForearm(ctx, 'F'); drawHand(ctx, 'F'); drawGearKnuckles(ctx, 'F'); drawFrontShoulder(ctx); }
+  // a lowered front arm (idle / walk / most carries) tucks its shoulder under the big chin,
+  // MapleStory-style: the arm hangs from beneath the head, only the hand + weapon go on top
+  // the scarf wraps the neck UNDER the big head (drawn over the chin it hid the mouth)
+  if (app.accessory === 'scarf' && !back) drawScarfFront(ctx);
+  const armLow = !back && !S.armFBehind && frontArmLow(S);
+  // (the carried weapon too: like MapleStory's stand sprites it passes BEHIND the big head)
+  if (armLow) { drawArm(ctx, 'F'); drawGearForearm(ctx, 'F'); drawFrontShoulder(ctx); drawWeapon(ctx, 'front'); }
   withHead(ctx, () => {
     drawHead(ctx);
     drawHair(ctx);
@@ -143,15 +152,26 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
   });
   if (back) { drawBackAccessory(ctx); drawGearBackPiece(ctx); }
   if (!back) {
-    if (!S.armFBehind) { drawArm(ctx, 'F'); drawGearForearm(ctx, 'F'); }
-    if (gk.gear.shoulders === 'none') drawPauldron(ctx);
-    else drawGearShoulder(ctx, 'F');
-    drawWeapon(ctx, 'front');
+    if (!S.armFBehind && !armLow) { drawArm(ctx, 'F'); drawGearForearm(ctx, 'F'); drawFrontShoulder(ctx); }
+    if (!armLow) drawWeapon(ctx, 'front');
     if (!S.armFBehind) { drawHand(ctx, 'F'); drawGearKnuckles(ctx, 'F'); }
   }
-  if (app.accessory === 'scarf' && !back) drawScarfFront(ctx);
   drawEffects(ctx);
   drawGearSparkles(ctx);
+}
+
+/** Chin line of the chibi head (body space). */
+export function chinY(S: Skel): number { return S.hy + 7.4 * S.hk; }
+
+/** The front arm hangs low enough to be layered under the head (elbow + hand below the chin). */
+function frontArmLow(S: Skel): boolean {
+  const cy = chinY(S);
+  return S.hF[1] > cy + 0.5 && S.eF[1] > cy - 1.5;
+}
+
+function drawFrontShoulder(c: GCtx) {
+  if (c.gk.gear.shoulders === 'none') drawPauldron(c);
+  else drawGearShoulder(c, 'F');
 }
 
 // ============================================================== limbs
@@ -737,7 +757,7 @@ function drawNeckAccessory(c: Ctx) {
 
 function drawScarfFront(c: Ctx) {
   const { r, S, kit } = c;
-  const n = S.neckY, g = c.G.neck;
+  const n = S.neckY + 1.2, g = c.G.neck;
   r.poly([-3.4, n - 1.0, 1.0, n - 1.5, 4.4, n - 0.6, 4.6, n + 1.6, 1.0, n + 2.4, -3.2, n + 2.0], kit.id.acc, { g, cx: 0.6, hw: 4.6 });
   arc(r, 0.6, n - 3.2, 4.2, 4.6, 60, 120, 0.12, 0.12, kit.id.acc, 1, g);
   r.ellipse(-2.2, n + 1.6, 1.4, 1.2, kit.id.acc, { g, bias: -0.05 });
