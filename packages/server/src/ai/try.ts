@@ -1,7 +1,9 @@
 // ============================================================================
 // Manual playground for the Fate Director.
 //
-//   ANTHROPIC_API_KEY=... npx tsx packages/server/src/ai/try.ts <method> [name...]
+//   GEMINI_API_KEY=... npx tsx packages/server/src/ai/try.ts <method> [name...]
+//   (or GROQ_API_KEY / OPENROUTER_API_KEY / FATE_OLLAMA_URL / ANTHROPIC_API_KEY;
+//    FATE_AI_PROVIDER=groq picks one)
 //
 //   methods: judge <word> | skills <name> [jobIndex] | event <name> <name>... |
 //            quest <name> [name|destiny|hidden|party] | npc <name> | all <name>
@@ -32,10 +34,19 @@ function fakeGenome(display: string, rank: Rank = 'A'): NameGenome {
 async function main(): Promise<void> {
   const [method = 'all', ...args] = process.argv.slice(2);
   const ai = createAiDirector({ log: (...a) => console.error('[ai]', ...a) });
-  console.log(`online=${ai.online} models=${JSON.stringify(ai.stats().models)}`);
+  const s0 = ai.stats();
+  console.log(`online=${ai.online} providers=${s0.providers.join(' -> ') || 'none'} models=${JSON.stringify(s0.models)}`);
   const name = args[0] ?? 'Messi';
   const t0 = Date.now();
-  const show = (label: string, v: unknown) => console.log(`\n== ${label} (${Date.now() - t0}ms)\n${JSON.stringify(v, null, 2)}`);
+  let t = t0;
+  let hits = 0;
+  const show = (label: string, v: unknown) => {
+    const st = ai.stats();
+    const by = v === null ? 'nobody: procedural fallback' : st.cacheHits > hits ? 'cache' : st.lastProvider ?? 'transport';
+    hits = st.cacheHits;
+    console.log(`\n== ${label} (${Date.now() - t}ms, answered by ${by})\n${JSON.stringify(v, null, 2)}`);
+    t = Date.now();
+  };
 
   if (method === 'judge' || method === 'all') {
     const concept = await ai.judgeName(name);
@@ -44,6 +55,7 @@ async function main(): Promise<void> {
   if (method === 'skills' || method === 'all') {
     const genome = fakeGenome(name);
     const judged = await ai.judgeName(name);
+    hits = ai.stats().cacheHits;
     if (judged) Object.assign(genome, { tags: judged.tags ?? genome.tags, concept: judged.concept ?? name, archetype: judged.archetype ?? genome.archetype });
     const input: ForgeInput = {
       genome, rank: 'A', rankPower: 70, jobIndex: Number(args[1] ?? 1), level: 10, deeds: ZERO_DEEDS, previousSkills: [],

@@ -8,7 +8,13 @@
 //                                                         of the embedded one
 //   --local                                               force the embedded server
 //   --data-dir=<p>   FATE_DATA_DIR     "dataDir"          embedded server save folder
-//                    ANTHROPIC_API_KEY "anthropicApiKey"  live AI director
+//   live AI director (embedded server), env name = settings.json key:
+//                    GEMINI_API_KEY      free (Google AI Studio)
+//                    GROQ_API_KEY        free (Groq)
+//                    OPENROUTER_API_KEY  free `:free` models (OpenRouter)
+//                    FATE_OLLAMA_URL     local Ollama (free, unlimited)
+//                    FATE_AI_PROVIDER / FATE_AI_PROVIDERS   pick / order providers
+//                    ANTHROPIC_API_KEY   paid (Claude); legacy key "anthropicApiKey" works too
 //   --dev            FATE_DEV=1        "devCommands"      dev chat commands (/level …)
 //   --fullscreen                       "fullscreen"       start fullscreen
 //   --devtools       FATE_DEVTOOLS=1                      allow F12 developer tools
@@ -17,8 +23,10 @@
 export interface DesktopSettings {
   /** Remote game server (ws://, wss://, http:// or https://, path /ws implied). Empty = embedded. */
   serverUrl?: string;
-  /** Enables the live AI director in the embedded server. */
+  /** Enables Claude in the embedded server's AI director (same as ANTHROPIC_API_KEY). */
   anthropicApiKey?: string;
+  /** AI provider settings, written exactly like the environment variables (see AI_ENV_KEYS). */
+  ai?: Partial<Record<AiEnvKey, string>>;
   /** Override the embedded server's save folder. */
   dataDir?: string;
   /** Start in fullscreen. */
@@ -29,19 +37,31 @@ export interface DesktopSettings {
   window?: { width: number; height: number; x?: number; y?: number; maximized?: boolean };
 }
 
+/** Environment variables the embedded server's AI director reads; settings.json accepts them as top-level keys. */
+export const AI_ENV_KEYS = [
+  'GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY',
+  'FATE_AI_PROVIDER', 'FATE_AI_PROVIDERS', 'FATE_OLLAMA_URL', 'FATE_OLLAMA_MODEL', 'FATE_OLLAMA_FAST_MODEL',
+  'FATE_AI_MODEL', 'FATE_AI_FAST_MODEL', 'FATE_AI_BASE_URL', 'FATE_AI',
+] as const;
+export type AiEnvKey = (typeof AI_ENV_KEYS)[number];
+
 export interface LaunchConfig {
   /** Websocket URL of a remote server, or null to run the embedded server. */
   remoteUrl: string | null;
   dataDir: string;
   anthropicApiKey: string | null;
+  /** AI env for the embedded server: every AI_ENV_KEYS entry that is set (env wins over settings.json). */
+  aiEnv: Partial<Record<AiEnvKey, string>>;
   devCommands: boolean;
   fullscreen: boolean;
   devtools: boolean;
 }
 
-export const SETTINGS_TEMPLATE: DesktopSettings = {
+/** Written on first launch. AI keys are top-level, named like the environment variables. */
+export const SETTINGS_TEMPLATE: Record<string, unknown> = {
   serverUrl: '',
-  anthropicApiKey: '',
+  GEMINI_API_KEY: '',
+  GROQ_API_KEY: '',
   fullscreen: false,
 };
 
@@ -55,6 +75,9 @@ export function parseSettings(text: string | null | undefined): DesktopSettings 
     const out: DesktopSettings = {};
     if (typeof o.serverUrl === 'string') out.serverUrl = o.serverUrl;
     if (typeof o.anthropicApiKey === 'string') out.anthropicApiKey = o.anthropicApiKey;
+    const ai: Partial<Record<AiEnvKey, string>> = {};
+    for (const k of AI_ENV_KEYS) if (typeof o[k] === 'string' && (o[k] as string).trim()) ai[k] = (o[k] as string).trim();
+    if (Object.keys(ai).length) out.ai = ai;
     if (typeof o.dataDir === 'string') out.dataDir = o.dataDir;
     if (typeof o.fullscreen === 'boolean') out.fullscreen = o.fullscreen;
     if (typeof o.devCommands === 'boolean') out.devCommands = o.devCommands;
@@ -122,10 +145,16 @@ export function resolveLaunchConfig(
     : typeof serverFlag === 'string' ? serverFlag
     : env.FATE_SERVER_URL ?? settings.serverUrl ?? null;
   const dataFlag = flag(argv, 'data-dir');
+  const aiEnv: Partial<Record<AiEnvKey, string>> = {};
+  for (const k of AI_ENV_KEYS) {
+    const v = (env[k] || settings.ai?.[k] || (k === 'ANTHROPIC_API_KEY' ? settings.anthropicApiKey : '') || '').trim();
+    if (v) aiEnv[k] = v;
+  }
   return {
     remoteUrl: normalizeServerUrl(serverInput),
     dataDir: (typeof dataFlag === 'string' ? dataFlag : undefined) || env.FATE_DATA_DIR || settings.dataDir || defaultDataDir,
-    anthropicApiKey: (env.ANTHROPIC_API_KEY || settings.anthropicApiKey || '').trim() || null,
+    anthropicApiKey: aiEnv.ANTHROPIC_API_KEY ?? null,
+    aiEnv,
     devCommands: flag(argv, 'dev') !== undefined || truthy(env.FATE_DEV) || settings.devCommands === true,
     fullscreen: flag(argv, 'fullscreen') !== undefined || settings.fullscreen === true,
     devtools: flag(argv, 'devtools') !== undefined || truthy(env.FATE_DEVTOOLS),

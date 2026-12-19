@@ -61,12 +61,49 @@ npm run build
 | `FATE_DATA_DIR` | `./data` | Where accounts, characters and the AI cache are saved. |
 | `FATE_DEV` | off | `1` enables dev chat commands (`/level 10`, `/tp map`, `/spawn mob n`, `/advance`, `/item id n`, `/glyph n`, `/rank X`, `/heal`, `/where`, `/help`) and relaxed creation limits. `npm run dev` sets it. |
 | `FATE_STAFF_TOKENS` | — | Comma-separated account tokens that get the verified staff badge. A player's token is in the browser's `localStorage` under `fate.token`. |
-| `ANTHROPIC_API_KEY` | — | Enables the live AI director (Claude). Without it everything is procedural. |
-| `FATE_AI_MODEL` | `claude-opus-5-5` | Model for heavier decisions (skill ideation, quests). |
-| `FATE_AI_FAST_MODEL` | `claude-haiku-5-5` | Model for quick decisions (name judging, events, NPC lines). |
+| `GEMINI_API_KEY` / `GROQ_API_KEY` / `OPENROUTER_API_KEY` | — | Free LLM providers for the live AI director (see [AI (free options)](#ai-free-options)). |
+| `FATE_OLLAMA_URL` | — | Local Ollama (`http://127.0.0.1:11434/v1`); setting it enables Ollama. `FATE_OLLAMA_MODEL` / `FATE_OLLAMA_FAST_MODEL` pick models. |
+| `ANTHROPIC_API_KEY` | — | Claude (paid). Without any provider everything is procedural. |
+| `FATE_AI_PROVIDER` / `FATE_AI_PROVIDERS` | auto | Use one provider, or a comma list in fallback order (default `gemini,groq,openrouter,ollama,anthropic`, only those configured). |
+| `FATE_AI_MODEL` / `FATE_AI_FAST_MODEL` / `FATE_AI_BASE_URL` | preset | Override the heavy/fast model and base URL of the **first** provider in the chain. |
+| `FATE_AI_<PROVIDER>_RPM` / `_RPD` | preset | Per-model request budgets (e.g. `FATE_AI_GEMINI_RPD=500`), `0` = unlimited. |
 | `FATE_AI` | on | `off` forces procedural mode even when a key is set. |
 | `FATE_AI_BUDGET_PER_MIN` / `FATE_AI_CONCURRENCY` | `40` / `4` | AI rate and concurrency limits. |
 | `FATE_SERVER` (client) | `http://localhost:2567` | Where the Vite dev server proxies `/ws`. |
+
+## AI (free options)
+
+The AI director (name judging, skill ideas, world events, quests, NPC lines) can run for free.
+Every provider is optional; with none the game is fully procedural. Answers are cached (names and
+skills persistently), so the same request never spends quota twice.
+
+**Recommended free setup** (no credit card):
+
+1. **Gemini** as primary: create a key at [aistudio.google.com](https://aistudio.google.com/apikey)
+   → `GEMINI_API_KEY`. Models: `gemini-4-hydrogen` (heavy) and `gemini-3.5-flash-lite` (fast).
+2. **Groq** as backup: free key at [console.groq.com](https://console.groq.com/keys) →
+   `GROQ_API_KEY`. Models: `openai/gpt-oss-120b` and `openai/gpt-oss-20b`.
+
+With both keys set the server asks Gemini first; on a rate limit, quota error, outage or bad reply
+that model rests (honouring `Retry-After`) and Groq answers instead. If everything fails the
+procedural generators take over, so players never wait on the AI.
+
+- **Ollama** (fully local, free, unlimited): good if the host PC has a GPU. Install
+  [Ollama](https://ollama.com), `ollama pull gemma4:26b` and `ollama pull gemma4:e4b` (or set
+  `FATE_OLLAMA_MODEL` / `FATE_OLLAMA_FAST_MODEL` to models you have, e.g. `qwen3.8:27b` with
+  ~20 GB VRAM), then set `FATE_OLLAMA_URL=http://127.0.0.1:11434/v1`.
+- **OpenRouter**: `OPENROUTER_API_KEY` uses the `openrouter/free` router (about 50 requests/day free).
+- **Anthropic** (optional, paid): `ANTHROPIC_API_KEY` for Claude, used last in the chain by default.
+  A Claude Max/Pro chat subscription does not include API usage.
+
+Free-tier caveats: Gemini free-tier prompts and replies may be used by Google to improve its
+products (don't send anything private — the director only sends game data). Free limits are small and
+change without notice (Groq: 10 requests/minute and 100/day per model as of Dec 2026; Google shows
+your current Gemini limits in AI Studio). The built-in per-model budgets keep the server inside
+those limits; raise them with `FATE_AI_<PROVIDER>_RPM` / `_RPD` if your account allows more.
+
+Try it: `GEMINI_API_KEY=... npx tsx packages/server/src/ai/try.ts all Messi` prints which provider
+answered each call.
 
 ## Controls
 
@@ -132,7 +169,8 @@ built client from `fate://app/` (a stable origin, so your login token survives r
 ```json
 {
   "serverUrl": "",
-  "anthropicApiKey": "",
+  "GEMINI_API_KEY": "",
+  "GROQ_API_KEY": "",
   "fullscreen": false
 }
 ```
@@ -140,7 +178,7 @@ built client from `fate://app/` (a stable origin, so your login token survives r
 | Option | Command line | Environment | settings.json |
 |---|---|---|---|
 | Join a remote server instead of the embedded one (`play.example.com`, `ws://10.0.0.5:2567`, `wss://…/ws`) | `--server=<url>` (`--local` forces embedded) | `FATE_SERVER_URL` | `serverUrl` |
-| Live AI director (Claude) in the embedded server | — | `ANTHROPIC_API_KEY` | `anthropicApiKey` |
+| Live AI director in the embedded server ([free options](#ai-free-options)) | — | `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `FATE_OLLAMA_URL`, `FATE_AI_PROVIDER(S)`, `ANTHROPIC_API_KEY` | same names as top-level keys (`anthropicApiKey` still works) |
 | Save folder | `--data-dir=<path>` | `FATE_DATA_DIR` | `dataDir` |
 | Dev chat commands | `--dev` | `FATE_DEV=1` | `devCommands` |
 | Start fullscreen | `--fullscreen` | — | `fullscreen` |

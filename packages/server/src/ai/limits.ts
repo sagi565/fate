@@ -104,3 +104,40 @@ export async function withDeadline<T>(ms: number, fn: (signal: AbortSignal) => P
     clearTimeout(timer);
   }
 }
+
+/**
+ * Per-provider request budget: requests per minute and per rolling day, so a
+ * free tier is never pushed into 429s by our own traffic. 0 = unlimited.
+ */
+export class RateBudget {
+  private readonly minute: number[] = [];
+  private readonly day: number[] = [];
+
+  constructor(
+    readonly perMinute: number,
+    readonly perDay: number,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  private prune(t: number): void {
+    while (this.minute.length && t - this.minute[0]! >= 60_000) this.minute.shift();
+    while (this.day.length && t - this.day[0]! >= 86_400_000) this.day.shift();
+  }
+
+  /** Can a request go out right now? */
+  available(): boolean {
+    this.prune(this.now());
+    return (this.perMinute <= 0 || this.minute.length < this.perMinute) && (this.perDay <= 0 || this.day.length < this.perDay);
+  }
+
+  /** Record a request if the budget allows it. */
+  take(): boolean {
+    if (!this.available()) return false;
+    const t = this.now();
+    if (this.perMinute > 0) this.minute.push(t);
+    if (this.perDay > 0) this.day.push(t);
+    return true;
+  }
+
+  get usedToday(): number { this.prune(this.now()); return this.day.length; }
+}

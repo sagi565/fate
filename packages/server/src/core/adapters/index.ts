@@ -151,7 +151,8 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
       const ai = createAiDirector({ log: (...a: unknown[]) => log('ai', ...a) });
       const attach = fnOf<(kv: unknown) => void>(ai, 'attachStorage');
       if (attach && kvFromStore) attach.call(ai, kvFromStore(store));
-      status.ai = ai.online ? 'online' : 'procedural';
+      const providers = (fnOf<() => { providers?: string[] }>(ai, 'stats')?.call(ai).providers ?? []).join(' -> ');
+      status.ai = ai.online ? `online${providers ? ` (${providers})` : ''}` : 'procedural';
       return ai;
     } catch (e) {
       warn('createAiDirector threw, AI offline', e);

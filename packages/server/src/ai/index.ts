@@ -3,17 +3,20 @@
 //
 //   createAiDirector(): AiDirector
 //
-// Claude via the Anthropic API when ANTHROPIC_API_KEY is set; otherwise
-// `online` is false and every method resolves to null immediately so callers
-// use their procedural generators. All output is strict JSON, validated and
-// clamped by hand-written sanitizers, moderated (pornography only), cached
-// (LRU + persistent KV for things the world must stay consistent about),
-// rate limited, concurrency limited and bounded by hard per-method timeouts.
+// A fallback chain of LLM providers (see providers.ts): free ones first —
+// Gemini (GEMINI_API_KEY), Groq (GROQ_API_KEY), OpenRouter (OPENROUTER_API_KEY),
+// local Ollama (FATE_OLLAMA_URL) — then Claude (ANTHROPIC_API_KEY). With no
+// provider configured `online` is false and every method resolves to null
+// immediately so callers use their procedural generators. All output is strict
+// JSON, validated and clamped by hand-written sanitizers, moderated
+// (pornography only), cached (LRU + persistent KV for things the world must
+// stay consistent about), rate limited, concurrency limited and bounded by hard
+// per-method timeouts.
 //
-// Env: ANTHROPIC_API_KEY (enables AI), FATE_AI_MODEL (capable model, default
-// claude-opus-5-5), FATE_AI_FAST_MODEL (fast model, default claude-haiku-5-5),
-// FATE_AI_BUDGET_PER_MIN (default 40), FATE_AI_CONCURRENCY (default 4),
-// FATE_AI=off to force offline.
+// Env: provider keys above, FATE_AI_PROVIDER / FATE_AI_PROVIDERS (choose/order),
+// FATE_AI_MODEL / FATE_AI_FAST_MODEL / FATE_AI_BASE_URL (override the first
+// provider), FATE_AI_BUDGET_PER_MIN (default 40), FATE_AI_CONCURRENCY
+// (default 4), FATE_AI=off to force offline.
 // ============================================================================
 import type {
   AiDirector, ConceptEntry, DeedVector, EventContext, EventDecision, ForgeInput, QuestContext, QuestDraft, Rank, SkillIdea,
@@ -28,11 +31,13 @@ import {
 import {
   sanitizeConcept, sanitizeEventDecision, sanitizeNpcLine, sanitizeQuestDraft, sanitizeSkillIdeas,
 } from './sanitize';
+import { transportFromEnv, type ChainTransport } from './providers';
 import { createAnthropicTransport, RetryableAiError, type LlmTransport, type ModelTier } from './transport';
 
 export type { AiKv } from './limits';
 export { memoryKv } from './limits';
 export type { LlmTransport, JsonRequest, ModelTier } from './transport';
+export { resolveProviders, transportFromEnv, createChainTransport, PROVIDER_PRESETS, type ProviderName } from './providers';
 export { isPornographic } from './moderation';
 
 export type AiMethod = 'judgeName' | 'ideateSkills' | 'directEvent' | 'writeQuest' | 'npcLine';
@@ -68,6 +73,10 @@ const SCHEMA: Record<AiMethod, Record<string, unknown>> = {
 export interface AiStats {
   online: boolean;
   models: Record<ModelTier, string>;
+  /** fallback chain, in order (empty when offline or with an injected transport) */
+  providers: string[];
+  /** provider that produced the last live answer */
+  lastProvider: string | null;
   calls: number; cacheHits: number; failures: number; timeouts: number; refused: number; budgetDenied: number;
   inFlight: number; usedThisMinute: number;
 }
@@ -79,8 +88,12 @@ export interface FateAiDirector extends AiDirector {
 }
 
 export interface AiDirectorOptions {
-  /** undefined: read ANTHROPIC_API_KEY. null: force offline. */
+  /** undefined: read the provider keys from the environment. null: force offline. A string: Anthropic with that key. */
   apiKey?: string | null;
+  /** environment to read providers from (default process.env) */
+  env?: Readonly<Record<string, string | undefined>>;
+  /** fetch for OpenAI-compatible providers (tests) */
+  fetch?: typeof fetch;
   /** Inject a transport (tests, other hosts). Overrides apiKey. */
   transport?: LlmTransport;
   kv?: AiKv;
@@ -107,13 +120,15 @@ function envInt(name: string, fallback: number): number {
 export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
   const now = opts.now ?? Date.now;
   const log = opts.log ?? ((...a: unknown[]) => console.warn('[ai]', ...a));
-  const forcedOff = process.env.FATE_AI === 'off';
-  const apiKey = opts.apiKey === undefined ? process.env.ANTHROPIC_API_KEY : opts.apiKey;
+  const env = opts.env ?? process.env;
+  const forcedOff = env.FATE_AI === 'off';
   const transport: LlmTransport | null =
     opts.transport ??
-    (!forcedOff && apiKey
-      ? createAnthropicTransport({ apiKey, smartModel: process.env.FATE_AI_MODEL, fastModel: process.env.FATE_AI_FAST_MODEL })
-      : null);
+    (forcedOff || opts.apiKey === null ? null
+      : typeof opts.apiKey === 'string'
+        ? (opts.apiKey ? createAnthropicTransport({ apiKey: opts.apiKey, smartModel: env.FATE_AI_MODEL, fastModel: env.FATE_AI_FAST_MODEL }) : null)
+        : transportFromEnv(env, { fetch: opts.fetch, now: opts.now, log }));
+  const chain = transport && 'providers' in transport ? (transport as ChainTransport) : null;
   const online = !!transport?.online;
 
   const gate = new AiGate(
@@ -191,7 +206,8 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
     attachStorage(store) { kv = store; },
 
     stats: () => ({
-      online, models: transport?.models ?? { smart: 'offline', fast: 'offline' }, ...stats,
+      online, models: transport?.models ?? { smart: 'offline', fast: 'offline' },
+      providers: chain?.providers ?? [], lastProvider: chain?.lastProvider ?? null, ...stats,
       inFlight: gate.inFlight, usedThisMinute: gate.usedThisMinute,
     }),
 

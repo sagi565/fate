@@ -8,7 +8,7 @@
 //
 // Env: FATE_PORT (0 = any free port)  FATE_HOST (127.0.0.1)  FATE_DATA_DIR
 //      FATE_STATIC_DIR (optional client build to serve over HTTP)  FATE_DEV=1
-//      FATE_STAFF_TOKENS  ANTHROPIC_API_KEY (+ the other FATE_AI_* knobs)
+//      FATE_STAFF_TOKENS  GEMINI_API_KEY / GROQ_API_KEY / … (see server/src/ai/providers.ts)
 //
 // Protocol with the parent (IPC, when forked):
 //   child  → parent  { type: 'ready', port } | { type: 'error', message }

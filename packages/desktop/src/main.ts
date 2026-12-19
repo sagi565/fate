@@ -17,7 +17,7 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync, type WriteStream } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseSettings, partitionFor, resolveLaunchConfig, SETTINGS_TEMPLATE, type DesktopSettings, type LaunchConfig } from './config';
+import { AI_ENV_KEYS, parseSettings, partitionFor, resolveLaunchConfig, SETTINGS_TEMPLATE, type DesktopSettings, type LaunchConfig } from './config';
 
 const APP_SCHEME = 'fate';
 const APP_ORIGIN = `${APP_SCHEME}://app`;
@@ -83,8 +83,11 @@ function startEmbeddedServer(cfg: LaunchConfig): Promise<number> {
     FATE_DATA_DIR: cfg.dataDir,
     FATE_DEV: cfg.devCommands ? '1' : '0',
   };
-  if (cfg.anthropicApiKey) env.ANTHROPIC_API_KEY = cfg.anthropicApiKey;
-  else delete env.ANTHROPIC_API_KEY;
+  // AI provider keys and knobs: exactly what resolveLaunchConfig collected (env > settings.json)
+  for (const k of AI_ENV_KEYS) {
+    const v = cfg.aiEnv[k];
+    if (v) env[k] = v; else delete env[k];
+  }
 
   const child = fork(serverScript, [], {
     execPath: process.execPath,

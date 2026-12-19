@@ -42,8 +42,22 @@ describe('resolveLaunchConfig', () => {
     expect(resolveLaunchConfig(['--local'], { FATE_SERVER_URL: 'env.example' }, settings, base).remoteUrl).toBeNull();
     expect(resolveLaunchConfig([], { ANTHROPIC_API_KEY: 'from-env' }, settings, base).anthropicApiKey).toBe('from-env');
     expect(resolveLaunchConfig([], {}, settings, base).anthropicApiKey).toBe('from-file');
+    expect(resolveLaunchConfig([], {}, settings, base).aiEnv).toEqual({ ANTHROPIC_API_KEY: 'from-file' });
     expect(resolveLaunchConfig(['--data-dir=/flag'], { FATE_DATA_DIR: '/env' }, settings, base).dataDir).toBe('/flag');
     expect(resolveLaunchConfig([], { FATE_DATA_DIR: '/env' }, settings, base).dataDir).toBe('/env');
+  });
+});
+
+describe('AI provider settings', () => {
+  it('reads free-provider keys from settings.json and lets the environment win', () => {
+    const settings = parseSettings(JSON.stringify({
+      GEMINI_API_KEY: ' gem ', GROQ_API_KEY: 'groq', OPENROUTER_API_KEY: '', FATE_AI_PROVIDERS: 'groq,gemini',
+      FATE_OLLAMA_URL: 'http://127.0.0.1:11434/v1', UNRELATED: 'x',
+    }));
+    expect(settings.ai).toEqual({ GEMINI_API_KEY: 'gem', GROQ_API_KEY: 'groq', FATE_AI_PROVIDERS: 'groq,gemini', FATE_OLLAMA_URL: 'http://127.0.0.1:11434/v1' });
+    const c = resolveLaunchConfig([], { GROQ_API_KEY: 'env-groq' }, settings, '/d');
+    expect(c.aiEnv).toEqual({ GEMINI_API_KEY: 'gem', GROQ_API_KEY: 'env-groq', FATE_AI_PROVIDERS: 'groq,gemini', FATE_OLLAMA_URL: 'http://127.0.0.1:11434/v1' });
+    expect(c.anthropicApiKey).toBeNull();
   });
 });
 
