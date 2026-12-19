@@ -49,9 +49,13 @@ export function renderAuraSheet(style: Appearance['auraStyle'], glowHex: string,
       for (let i = 0; i < 5; i++) {
         const a = -Math.PI / 2 + (i - 2) * 0.32 + Math.sin(ph + i) * 0.05;
         const len = 26 + Math.sin(ph * 2 + i) * 4;
-        const lg = x.createLinearGradient(cx, mid, cx + Math.cos(a) * len, mid + Math.sin(a) * len);
-        lg.addColorStop(0, rgba(col, 0.3 * k)); lg.addColorStop(1, rgba(col, 0));
-        x.strokeStyle = lg; x.lineWidth = 1.4; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx, mid); x.lineTo(cx + Math.cos(a) * len, mid + Math.sin(a) * len); x.stroke();
+        // soft light shaft: a narrow wedge fading out along its length
+        const ex = cx + Math.cos(a) * len, ey = mid + Math.sin(a) * len;
+        const lg = x.createLinearGradient(cx, mid, ex, ey);
+        lg.addColorStop(0, rgba(col, 0)); lg.addColorStop(0.35, rgba(mix(col, [255, 255, 255], 0.3), 0.22 * k)); lg.addColorStop(1, rgba(col, 0));
+        const sp = 0.07, nx = -Math.sin(a), ny = Math.cos(a);
+        x.fillStyle = lg; x.beginPath(); x.moveTo(cx, mid);
+        x.lineTo(ex + nx * len * sp, ey + ny * len * sp); x.lineTo(ex - nx * len * sp, ey - ny * len * sp); x.closePath(); x.fill();
       }
     }
     // style particles: soft glowing motes
@@ -79,7 +83,10 @@ export function renderAuraSheet(style: Appearance['auraStyle'], glowHex: string,
         case 'sparks': case 'electric': {
           if (st === 'electric' && i % 3 === 0 && (f + i) % 4 === 0) {
             let X = cx + Math.cos(ang) * rad, Y = mid + Math.sin(ang) * rad * 1.3;
-            for (let s = 0; s < 5; s++) { const nx = X + (R() - 0.5) * 6, ny = Y + (R() - 0.5) * 6; x.strokeStyle = rgba(light, 0.9 * k); x.lineWidth = 0.6; x.lineCap = 'round'; x.beginPath(); x.moveTo(X + 0.5, Y + 0.5); x.lineTo(nx + 0.5, ny + 0.5); x.stroke(); X = nx; Y = ny; }
+            x.save(); x.shadowColor = rgba(col, 0.9); x.shadowBlur = 2.5 * K;
+            x.strokeStyle = rgba(light, 0.85 * k); x.lineWidth = 0.45; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(X + 0.5, Y + 0.5);
+            for (let s = 0; s < 5; s++) { const nx = X + (R() - 0.5) * 5, ny = Y + (R() - 0.5) * 5; x.lineTo(nx + 0.5, ny + 0.5); X = nx; Y = ny; }
+            x.stroke(); x.restore();
           } else {
             const X = cx + Math.cos(ang) * rad * (0.6 + t * 0.6), Y = mid + Math.sin(ang) * rad * 1.2 - t * 14;
             px(X, Y, light, (1 - t) * k);

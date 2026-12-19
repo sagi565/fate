@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import { PX, SOFT } from './textures';
 import { mix } from './color';
+import { snap as snapPx } from '../core/display';
 
 /** Depth bands, interleaved with T6's entity depths (core/world/entities.ts DEPTH). */
 export const FX_DEPTH = {
@@ -42,7 +43,7 @@ export interface Emit {
   wobble?: readonly [number, number];    // [amplitude px, frequency Hz] horizontal sway
   blend?: Blend;
   layer?: LayerName;
-  snap?: boolean;                        // round to whole pixels (crisp pixel particles)
+  snap?: boolean;                        // align to the backbuffer pixel grid (tiny crisp particles)
   follow?: () => { x: number; y: number } | undefined; // move with an anchor (x/y become offsets)
   scrollFactor?: number;
   originY?: number;
@@ -138,7 +139,7 @@ export class Particles {
       let x = p.x, y = p.y;
       if (e.wobble) x += Math.sin(p.phase + (p.age / 1000) * e.wobble[1] * Math.PI * 2) * e.wobble[0];
       if (e.follow) { const a = e.follow(); if (a) { x += a.x; y += a.y; } }
-      if (e.snap) { x = Math.round(x); y = Math.round(y); }
+      if (e.snap) { x = snapPx(x); y = snapPx(y); } // device-pixel grid, not world units: no 1-unit jitter at high zoom
 
       let s: number;
       switch (e.scaleEase) {

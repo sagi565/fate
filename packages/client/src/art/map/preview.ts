@@ -2,7 +2,7 @@
 // The output is painted at `scale` px per world unit (default: art resolution).
 import type { MapDef } from '@fate/shared';
 import { planMap, MapPlan } from './plan';
-import { renderSky, renderClouds, renderLayer } from './background';
+import { renderSky, renderClouds, renderLayer, renderRays } from './background';
 import { renderPortalSheet, PORTAL_W, PORTAL_H } from './portal';
 import { makeCanvas, ctx2d } from '../core/raster';
 import { RANK_HEX, hexToRgb, rgba } from '../core/color';
@@ -32,6 +32,8 @@ export function renderMapPreview(map: MapDef, camX: number, camY: number, vw = 6
     const bottomV = f * groundV + (1 - f) * vh * 0.8;
     tile(cv, f, bottomV - 360);
   });
+  const rays = renderRays(t, plan.seed, vw, vh);
+  if (rays) { x.globalCompositeOperation = 'lighter'; draw(rays, 0, 0); x.globalCompositeOperation = 'source-over'; }
   for (const pp of plan.props) if (!pp.front) draw(pp.art.canvas, pp.x - camX - pp.art.w / 2, pp.y + 2 - pp.art.h - camY);
   for (const g of [...plan.ground, ...plan.platforms, ...plan.ropes]) draw(g.canvas, g.x - camX, g.y - camY);
   for (const pp of plan.props) if (pp.front) draw(pp.art.canvas, pp.x - camX - pp.art.w / 2, pp.y + 2 - pp.art.h - camY);

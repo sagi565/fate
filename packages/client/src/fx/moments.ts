@@ -12,7 +12,7 @@ export function impact(ctx: FxCtx, x: number, y: number, element: string, power:
     ctx.glow(x, y, 0x7aff9a, 40, 360, { layer: 'front' });
     for (let i = 0; i < 6; i++) {
       ctx.p.emit({ frame: i % 2 ? 'plus' : 'plusBig', atlas: 'px', x: x + rnd(-12, 12), y: y + rnd(-6, 10), vy: rnd(-55, -30), drag: 1.2, life: rnd(600, 900), delay: i * 40,
-        tint: [0xd8ffc8, 0x4ae07a], blend: 'add', fadeIn: 0.1, snap: true });
+        tint: [0xd8ffc8, 0x4ae07a], blend: 'add', fadeIn: 0.1 });
     }
     return;
   }
@@ -92,7 +92,7 @@ export function death(ctx: FxCtx, x: number, y: number, colorHex: string): void 
       life: rnd(600, 900), scale: [0.25, rnd(0.55, 0.8)], scaleEase: 'out', alpha: [0.85, 0], rot: rnd(0, 6), vrot: rnd(-1.5, 1.5), tint: [mix(0xf0eaf8, c, 0.35), darken(c, 0.45)] });
   }
   // pixel fragments scatter
-  for (let i = 0; i < 14; i++) ctx.p.emit({ frame: pick(['p2', 'bit', 'p1']), atlas: 'px', x: x + rnd(-8, 8), y: by + rnd(-14, 14), vx: rnd(-90, 90), vy: rnd(-160, -40), ay: 380, life: rnd(500, 800), tint: pick([c, lighten(c, 0.4), 0xffffff]), snap: true });
+  for (let i = 0; i < 14; i++) ctx.p.emit({ frame: pick(['p2', 'bit', 'p1']), atlas: 'px', x: x + rnd(-8, 8), y: by + rnd(-14, 14), vx: rnd(-90, 90), vy: rnd(-160, -40), ay: 380, life: rnd(500, 800), tint: pick([c, lighten(c, 0.4), 0xffffff]) });
   // soul wisp rises
   for (let i = 0; i < 16; i++) {
     ctx.p.emit({ frame: 'core', x: x + Math.sin(i) * 3, y: by - i * 2, vy: -46, wobble: [5, 0.9], life: 900 + i * 20, delay: 180 + i * 28, scale: [0.42 - i * 0.015, 0.04],
@@ -106,7 +106,10 @@ export function levelUp(ctx: FxCtx, x: number, y: number, numbers: { spawn: (s: 
   ctx.screenFlash(0xfff4c0, 0.22, 380);
   // twin pillars: wide warm glow + narrow white core, anchored at the feet
   ctx.p.emit({ frame: 'shaft', x, y: fy + 4, originY: 1, life: 1500, scale: [1.5, 1.9], scaleY: 1.45, alpha: [0.95, 0], fadeIn: 0.06, fadeOut: 0.55, tint: gold, blend: 'add', layer: 'behind' });
-  ctx.p.emit({ frame: 'shaft', x, y: fy + 4, originY: 1, life: 1100, scale: [0.5, 0.25], scaleY: 4.5, alpha: [1, 0], fadeIn: 0.05, tint: 0xffffff, blend: 'add', layer: 'front' });
+  // the white core stays BEHIND the body: in front it would bleach the character into a silhouette
+  ctx.p.emit({ frame: 'shaft', x, y: fy + 4, originY: 1, life: 1100, scale: [0.55, 0.25], scaleY: 4.5, alpha: [1, 0], fadeIn: 0.05, tint: 0xfffbe8, blend: 'add', layer: 'behind' });
+  // a soft warm rim light in front, kept low and gentle so the face still reads
+  ctx.p.emit({ frame: 'glow', x, y: fy - 6, life: 900, scale: [0.5, 1.1], scaleY: 0.4, scaleEase: 'out', alpha: [0.4, 0], fadeIn: 0.08, tint: gold, blend: 'add', layer: 'front' });
   ctx.p.emit({ frame: 'decal', x, y: fy, life: 1300, scale: [0.2, 0.85], scaleEase: 'out', scaleY: 1, alpha: [1, 0], tint: gold, blend: 'add', layer: 'ground' });
   ctx.ring(x, fy, 0xfff0b0, 70, 700, { scaleY: 0.3, layer: 'ground' });
   ctx.ring(x, fy, gold, 46, 520, { scaleY: 0.3, layer: 'ground', delay: 140 });

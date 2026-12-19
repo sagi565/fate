@@ -1,16 +1,16 @@
 // Procedural FX texture atlases, painted at high resolution (world-unit frames).
 //   fx-soft : soft light (glows, smoke, slashes, shafts)
-//   fx-px   : small crisp particles (sparks, flakes, leaves, notes...) + the
-//             damage-number glyphs, lettered in a bold rounded game face
+//   fx-px   : small crisp particles (sparks, flakes, leaves, notes...)
+//   fx-num  : damage-number glyphs, lettered in a bold rounded game face
 // Everything is drawn white/grey so it can be tinted per skill / element at runtime.
 import type Phaser from 'phaser';
-import { GLYPHS } from './font';
 import { addCanvasTexture } from '../art/phaser';
 import { tagRes } from '../art/core/res';
 import { FONT_LABEL } from '../core/fonts';
 
 export const SOFT = 'fx-soft';
 export const PX = 'fx-px';
+export const NUM = 'fx-num';
 
 /** Painters work in WORLD units: the context is pre-scaled by the atlas resolution `f`. */
 type Painter = (ctx: CanvasRenderingContext2D, w: number, h: number, f: number) => void;
@@ -317,14 +317,20 @@ const PX_FRAMES: FrameDef[] = [
 
 // ------------------------------------------------------------------ number glyphs
 // Three sizes: s = small labels, n = normal numbers, c = crits / banners.
-// Bold rounded face, dark rounded outline, soft drop shadow, light-to-grey
-// vertical gradient (runtime tint turns it into a lit coloured gradient).
+// Every glyph is painted as TWO aligned frames so the runtime can colour them
+// independently (a single multiplicative tint would muddy everything):
+//   `${set}:${ch}`    fill : bold rounded face, near-white with a glossy top band
+//                            (corner tints turn it into a rich vertical gradient)
+//   `${set}:${ch}:e`  edge : thick rounded outline + soft drop shadow + faint outer glow
+//                            (tinted with a deep shade of the number's colour)
 type GlyphSet = 's' | 'n' | 'c';
 const GLYPH_SIZE: Record<GlyphSet, { size: number; outline: number; shadow: number }> = {
-  s: { size: 10, outline: 1.5, shadow: 0.9 },
-  n: { size: 19, outline: 2.4, shadow: 1.4 },
-  c: { size: 28, outline: 3.2, shadow: 2 },
+  s: { size: 10, outline: 1.6, shadow: 0.9 },
+  n: { size: 18, outline: 2.5, shadow: 1.5 },
+  c: { size: 29, outline: 3.4, shadow: 2.1 },
 };
+/** Characters the number atlas can draw. */
+export const NUMBER_CHARS = '0123456789+-!%,. ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const ADV = new Map<string, number>();
 let measureCtx: CanvasRenderingContext2D | null = null;
 function glyphFont(set: GlyphSet): string { return `700 ${GLYPH_SIZE[set].size}px ${FONT_LABEL}`; }
@@ -336,49 +342,72 @@ function measure(set: GlyphSet, ch: string): { w: number; asc: number } {
   return { w: ch === ' ' ? m.width * 0.55 : m.width, asc: cap };
 }
 
-function glyphFrame(set: GlyphSet, ch: string): FrameDef {
+function glyphFrames(set: GlyphSet, ch: string): FrameDef[] {
   const { size, outline, shadow } = GLYPH_SIZE[set];
   const { w: tw, asc } = measure(set, ch);
-  const pad = outline + 0.6;
+  const glow = outline * 0.9;
+  const pad = outline + glow + 0.4;
   const desc = size * 0.08;
   const w = Math.ceil(tw + pad * 2), h = Math.ceil(asc + desc + pad * 2 + shadow);
-  ADV.set(`${set}:${ch}`, tw + outline * 0.7);
-  return {
+  // numbers sit snug (outlines overlap a touch, like hand-kerned MMO digits)
+  ADV.set(`${set}:${ch}`, tw + outline * 0.45);
+  const bx = pad, by = pad + asc;
+  const prep = (ctx: CanvasRenderingContext2D) => {
+    ctx.font = glyphFont(set);
+    ctx.textBaseline = 'alphabetic';
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.miterLimit = 2;
+  };
+  const fill: FrameDef = {
     name: `${set}:${ch}`, w, h,
     paint: (ctx) => {
       if (ch === ' ') return;
-      const bx = pad, by = pad + asc;
-      ctx.font = glyphFont(set);
-      ctx.textBaseline = 'alphabetic';
-      ctx.lineJoin = 'round'; ctx.miterLimit = 2;
-      // soft drop shadow, then the dark rounded outline
-      ctx.strokeStyle = 'rgba(20,10,32,0.5)'; ctx.fillStyle = 'rgba(20,10,32,0.5)';
-      ctx.lineWidth = outline * 2;
-      ctx.strokeText(ch, bx, by + shadow); ctx.fillText(ch, bx, by + shadow);
-      ctx.strokeStyle = '#1b1026';
-      ctx.strokeText(ch, bx, by);
+      prep(ctx);
       const g = ctx.createLinearGradient(0, by - asc, 0, by);
-      g.addColorStop(0, '#ffffff'); g.addColorStop(0.42, '#f4f4f4'); g.addColorStop(0.58, '#d6d6d6'); g.addColorStop(1, '#a8a8a8');
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#fafafa'); g.addColorStop(1, '#e2e2e2');
       ctx.fillStyle = g;
       ctx.fillText(ch, bx, by);
-      // glossy top edge
+      // glossy top band (stays bright under any tint)
       ctx.save();
-      ctx.beginPath(); ctx.rect(0, 0, w, by - asc * 0.62); ctx.clip();
-      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(ch, bx, by);
+      ctx.globalCompositeOperation = 'source-atop';
+      const gl = ctx.createLinearGradient(0, by - asc, 0, by - asc * 0.45);
+      gl.addColorStop(0, 'rgba(255,255,255,0.9)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gl; ctx.fillRect(0, 0, w, by - asc * 0.45);
       ctx.restore();
     },
   };
+  const edge: FrameDef = {
+    name: `${set}:${ch}:e`, w, h,
+    paint: (ctx, _w, _h, f) => {
+      if (ch === ' ') return;
+      prep(ctx);
+      // faint outer glow, soft drop shadow, then the solid rounded outline
+      ctx.save();
+      ctx.shadowColor = 'rgba(255,255,255,0.35)'; ctx.shadowBlur = glow * f; // shadowBlur ignores the transform: convert to texels
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = outline * 2;
+      ctx.strokeText(ch, bx, by);
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = outline * 2;
+      ctx.strokeText(ch, bx, by + shadow); ctx.fillText(ch, bx, by + shadow);
+      ctx.strokeStyle = '#ffffff'; ctx.fillStyle = '#ffffff';
+      ctx.strokeText(ch, bx, by); ctx.fillText(ch, bx, by);
+    },
+  };
+  return [edge, fill];
 }
 
 /** Atlas resolution: soft light needs little, small sprites and glyphs need a lot. */
-const SOFT_RES = 2;
+const SOFT_RES = 3;
 const PX_RES = 6;
+/** Number glyphs are drawn up to ~1.7x during the pop: give them headroom. */
+const NUM_RES = 6;
 
 export function ensureFxTextures(scene: Phaser.Scene): void {
   buildAtlas(scene, SOFT, 512, SOFT_FRAMES, SOFT_RES);
+  buildAtlas(scene, PX, 160, PX_FRAMES, PX_RES);
   const glyphs: FrameDef[] = [];
-  for (const ch of Object.keys(GLYPHS)) for (const set of ['s', 'n', 'c'] as const) glyphs.push(glyphFrame(set, ch));
-  buildAtlas(scene, PX, 320, [...PX_FRAMES, ...glyphs], PX_RES);
+  for (const set of ['s', 'n', 'c'] as const) for (const ch of NUMBER_CHARS) glyphs.push(...glyphFrames(set, ch));
+  buildAtlas(scene, NUM, 600, glyphs, NUM_RES);
 }
 
 export const SMOKE_FRAMES = ['smoke0', 'smoke1', 'smoke2'];

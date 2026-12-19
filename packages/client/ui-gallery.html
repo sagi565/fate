@@ -8,15 +8,15 @@
     html, body { margin: 0; height: 100%; background: #07060c; overflow: hidden; }
     .g-world { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: auto; object-fit: cover; }
     #ui-root { position: fixed; inset: 0; }
-    .g-nav { position: fixed; right: 8px; bottom: 8px; z-index: 99999; font: 12px monospace; color: #a69fb5; background: #0009; padding: 4px 8px; text-decoration: none; border: 1px solid #333; }
+    .g-nav { position: fixed; right: 8px; bottom: 8px; z-index: 99999; font: 600 12px 'Nunito', system-ui, sans-serif; color: #d8d0ea; background: rgba(14,12,22,.85); padding: 5px 12px; text-decoration: none; border: 1px solid rgba(241,215,154,.3); border-radius: 999px; }
     .g-index { font-family: 'Nunito', system-ui, sans-serif; color: #efe8d8; padding: 32px 48px; height: 100%; overflow: auto; box-sizing: border-box;
       background: radial-gradient(ellipse at top, #2a1f40, #07060c 70%); }
-    .g-index h1 { color: #f1d79a; letter-spacing: 4px; margin: 0 0 4px; }
+    .g-index h1 { font-family: 'Cinzel', Georgia, serif; color: #f1d79a; letter-spacing: 4px; margin: 0 0 4px; }
     .g-index p { color: #a69fb5; margin: 0 0 24px; }
     .g-index h2 { color: #d8c08a; font-size: 16px; margin: 24px 0 8px; text-transform: uppercase; letter-spacing: 2px; }
     .g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-    .g-grid a { color: #efe8d8; text-decoration: none; padding: 10px 12px; background: #1a1528; border: 2px solid #2e2744; }
-    .g-grid a:hover { border-color: #a88552; background: #241d38; }
+    .g-grid a { color: #efe8d8; text-decoration: none; padding: 10px 14px; background: linear-gradient(180deg, #211b33, #17131f); border: 1px solid #2e2744; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.35); transition: border-color .15s, transform .15s; }
+    .g-grid a:hover { border-color: #c99a52; transform: translateY(-1px); }
     code { color: #f1d79a; }
   </style>
 </head>

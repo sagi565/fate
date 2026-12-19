@@ -26,6 +26,8 @@ export interface Theme {
   light: string;                           // key light tint (rim on terrain)
   water?: string;
   lava?: boolean;
+  /** soft light shafts + glow veil painted over the parallax (additive) */
+  rays?: { color: string; strength: number; from: 'sun' | 'top' | 'bottom'; count?: number };
 }
 
 export const THEMES: Record<Biome, Theme> = {
@@ -40,7 +42,7 @@ export const THEMES: Record<Biome, Theme> = {
     haze: '#cfe6f0', soil: '#8a5a3a', soilDeep: '#4a2e24', stone: '#9a8a7a',
     cap: 'grass', capColor: '#5ab048', capLight: '#a8e070', rope: 'rope',
     props: ['tree', 'tree', 'bush', 'fence', 'rock', 'sign', 'tallgrass'], smallProps: ['flowers', 'flowers', 'tallgrass', 'rock'],
-    ambient: 'pollen', light: '#fff2c0',
+    rays: { color: '#fff4c8', strength: 0.42, from: 'sun', count: 7 }, ambient: 'pollen', light: '#fff2c0',
   },
   forest: {
     sky: ['#2a5a5a', '#5a9a80', '#c8e0b0'], sun: { x: 0.3, y: 0.12, r: 12, color: '#fff8d8', kind: 'sun' },
@@ -53,7 +55,7 @@ export const THEMES: Record<Biome, Theme> = {
     haze: '#a8d0b8', soil: '#5a3e2e', soilDeep: '#2a1e1a', stone: '#6a6a5a',
     cap: 'moss', capColor: '#3f8a3a', capLight: '#88c860', rope: 'vine',
     props: ['tree', 'tree', 'log', 'mushroom', 'fern', 'rock', 'lamp'], smallProps: ['fern', 'mushroom', 'glowshroom', 'tallgrass'],
-    ambient: 'fireflies', light: '#e8ffc0',
+    rays: { color: '#f0ffc8', strength: 0.85, from: 'sun', count: 9 }, ambient: 'fireflies', light: '#e8ffc0',
   },
   city: {
     sky: ['#3a3a7a', '#c86a7a', '#ffc890'], sun: { x: 0.22, y: 0.62, r: 22, color: '#ffe0a0', kind: 'sun' },
@@ -66,7 +68,7 @@ export const THEMES: Record<Biome, Theme> = {
     haze: '#e8a8a0', soil: '#6a5a5a', soilDeep: '#3a3038', stone: '#8a8090',
     cap: 'cobble', capColor: '#a89aa0', capLight: '#e0d4d0', rope: 'ladder',
     props: ['house', 'house', 'lamp', 'banner', 'crate', 'barrel', 'stall', 'well'], smallProps: ['crate', 'barrel', 'flowers', 'lamp'],
-    ambient: 'petals', light: '#ffd8a0',
+    rays: { color: '#ffc890', strength: 0.6, from: 'sun', count: 6 }, ambient: 'petals', light: '#ffd8a0',
   },
   desert: {
     sky: ['#3a7ad0', '#90c0e8', '#fde4b0'], sun: { x: 0.65, y: 0.18, r: 20, color: '#fffbe0', kind: 'sun' },
@@ -79,7 +81,7 @@ export const THEMES: Record<Biome, Theme> = {
     haze: '#f8dcb0', soil: '#c08a50', soilDeep: '#7a4a30', stone: '#b89070',
     cap: 'sand', capColor: '#e8c078', capLight: '#fff0b8', rope: 'rope',
     props: ['cactus', 'palm', 'rock', 'bones', 'pot', 'pillar'], smallProps: ['rock', 'bones', 'pot', 'cactus'],
-    ambient: 'sand', light: '#fff0c0',
+    rays: { color: '#fff0c0', strength: 0.45, from: 'sun', count: 6 }, ambient: 'sand', light: '#fff0c0',
   },
   snow: {
     sky: ['#5a70b0', '#a8c0e8', '#f0f0ff'], sun: { x: 0.8, y: 0.16, r: 11, color: '#ffffff', kind: 'sun' },
@@ -92,7 +94,7 @@ export const THEMES: Record<Biome, Theme> = {
     haze: '#dce6f8', soil: '#6a6a80', soilDeep: '#3a3a52', stone: '#8a92a8',
     cap: 'snow', capColor: '#e8f0fa', capLight: '#ffffff', rope: 'rope',
     props: ['snowpine', 'snowpine', 'icecrystal', 'rock', 'snowman', 'lamp'], smallProps: ['icecrystal', 'rock', 'tallgrass'],
-    ambient: 'snow', light: '#e0f0ff',
+    rays: { color: '#e8f4ff', strength: 0.5, from: 'sun', count: 7 }, ambient: 'snow', light: '#e0f0ff',
   },
   volcano: {
     sky: ['#1a0e1e', '#5a1e22', '#c8502a'], sun: { x: 0.5, y: 0.3, r: 30, color: '#ff8a40', kind: 'eclipse' },
@@ -105,7 +107,7 @@ export const THEMES: Record<Biome, Theme> = {
     haze: '#a8402a', soil: '#3a2a2a', soilDeep: '#1a1218', stone: '#4a3a3a',
     cap: 'ash', capColor: '#5a4a4a', capLight: '#8a7a70', rope: 'chain',
     props: ['spire', 'brazier', 'skull', 'rock', 'bones'], smallProps: ['skull', 'rock', 'bones'],
-    ambient: 'embers', light: '#ff9a60', lava: true,
+    rays: { color: '#ff7030', strength: 0.6, from: 'bottom', count: 0 }, ambient: 'embers', light: '#ff9a60', lava: true,
   },
   ruins: {
     sky: ['#2a2a4a', '#5a6a8a', '#c8c0b0'], sun: { x: 0.7, y: 0.22, r: 14, color: '#f0f0e0', kind: 'moon' }, stars: 0.35,
@@ -118,7 +120,7 @@ export const THEMES: Record<Biome, Theme> = {
     haze: '#a8a8b0', soil: '#5a5a62', soilDeep: '#2a2a34', stone: '#8a8a92',
     cap: 'stone', capColor: '#9a9aa0', capLight: '#c8c8c8', rope: 'vine',
     props: ['pillar', 'pillar', 'statue', 'vines', 'crystal', 'banner', 'rock', 'torch'], smallProps: ['rock', 'vines', 'tallgrass', 'crystal'],
-    ambient: 'motes', light: '#d0e0ff',
+    rays: { color: '#c8dcff', strength: 0.6, from: 'sun', count: 7 }, ambient: 'motes', light: '#d0e0ff',
   },
   sky: {
     sky: ['#2a6ae0', '#70b0f8', '#e8f6ff'], sun: { x: 0.85, y: 0.12, r: 18, color: '#ffffff', kind: 'sun' },
@@ -131,7 +133,7 @@ export const THEMES: Record<Biome, Theme> = {
     haze: '#d8ecff', soil: '#b8b0c8', soilDeep: '#6a6a90', stone: '#d8d4e4',
     cap: 'cloud', capColor: '#f4f8ff', capLight: '#ffffff', rope: 'rope',
     props: ['windmill', 'crystal', 'banner', 'bush', 'rock'], smallProps: ['flowers', 'tallgrass', 'crystal'],
-    ambient: 'feathers', light: '#ffffff',
+    rays: { color: '#ffffff', strength: 0.5, from: 'sun', count: 8 }, ambient: 'feathers', light: '#ffffff',
   },
   abyss: {
     sky: ['#06040e', '#1a0e30', '#3a1a50'], stars: 0.6,
@@ -145,7 +147,7 @@ export const THEMES: Record<Biome, Theme> = {
     haze: '#3a2060', soil: '#2a1e3a', soilDeep: '#0e0a18', stone: '#3a2e4e',
     cap: 'crystal', capColor: '#5a3a8a', capLight: '#c890ff', rope: 'chain',
     props: ['crystal', 'crystal', 'glowshroom', 'spire', 'skull', 'vines'], smallProps: ['glowshroom', 'crystal', 'skull'],
-    ambient: 'wisps', light: '#c080ff',
+    rays: { color: '#7a68ff', strength: 0.38, from: 'top', count: 6 }, ambient: 'wisps', light: '#c080ff',
   },
   palace: {
     sky: ['#1e1a4a', '#6a4a8a', '#f0b880'], sun: { x: 0.5, y: 0.5, r: 26, color: '#ffe8b0', kind: 'sun' }, stars: 0.3,
@@ -158,6 +160,6 @@ export const THEMES: Record<Biome, Theme> = {
     haze: '#c8a0b8', soil: '#d8d0d8', soilDeep: '#7a7088', stone: '#e8e0e8',
     cap: 'marble', capColor: '#f0ecf4', capLight: '#ffffff', rope: 'chain',
     props: ['column', 'column', 'statue', 'banner', 'column', 'brazier', 'flowers'], smallProps: ['flowers', 'flowers', 'pot'],
-    ambient: 'petals', light: '#ffe8c0',
+    rays: { color: '#ffe0a0', strength: 0.65, from: 'sun', count: 9 }, ambient: 'petals', light: '#ffe8c0',
   },
 };

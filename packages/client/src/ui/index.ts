@@ -79,6 +79,14 @@ export function createUi(): UiApi & { unmount(): void } {
     scope.add(() => { window.removeEventListener('pointerdown', unlock, true); window.removeEventListener('keydown', unlock, true); });
 
     const portraitCache = new Map<string, string>();
+    // The art module paints portraits / badges at `size × min(4, ceil(dpr·2))` texels. Sizes here are UI units,
+    // and one unit is `unit × dpr` device pixels, so on big DPR-1 screens (1080p+, 1440p) the stock factor
+    // under-samples and the image is upscaled soft. Ask for enough texels to stay 1:1 or better.
+    const hiRes = (size: number) => {
+      const dpr = window.devicePixelRatio || 1;
+      const stock = Math.max(2, Math.min(4, Math.ceil(dpr * 2)));
+      return Math.round(size * Math.max(1, Math.min(3, (unit * dpr) / stock)));
+    };
     const ctx: Ctx = {
       store, art, audio, root: el, layers,
       s: () => store.get(),
@@ -86,9 +94,10 @@ export function createUi(): UiApi & { unmount(): void } {
       lookOf: (c) => ({ appearance: c.genome.appearance, palette: c.genome.palette, elements: c.genome.elements, rank: c.rank, rankPower: c.genome.rankPower, flags: c.genome.flags }),
       lookFromGenome: (g, rank, rankPower) => ({ appearance: g.appearance, palette: g.palette, elements: g.elements, rank, rankPower, flags: g.flags }),
       portrait: (look: CharacterLook, size?: number) => {
-        const key = JSON.stringify(look) + '|' + (size ?? 0);
+        const px = hiRes(size ?? 64);
+        const key = JSON.stringify(look) + '|' + px;
         let u = portraitCache.get(key);
-        if (u === undefined) { u = safe(() => art.portrait(look, size), ''); portraitCache.set(key, u); }
+        if (u === undefined) { u = safe(() => art.portrait(look, px), ''); portraitCache.set(key, u); }
         return u;
       },
       item: (id) => store.get().itemDefs[id],
@@ -96,7 +105,7 @@ export function createUi(): UiApi & { unmount(): void } {
         const d = store.get().itemDefs[id];
         return d ? safe(() => art.itemIcon(d), glyphUrl('question', { primary: '#6d6680' })) : glyphUrl('question', { primary: '#6d6680' });
       },
-      rankBadge: (rank: Rank, size?: number) => safe(() => art.rankBadge(rank, size), glyphUrl('shield', { primary: RANK_COLORS[rank] })),
+      rankBadge: (rank: Rank, size?: number) => safe(() => art.rankBadge(rank, hiRes(size ?? 32)), glyphUrl('shield', { primary: RANK_COLORS[rank] })),
       closers: [],
       closeTop: () => { for (const c of [...ctx.closers].sort((a, b) => b.p - a.p)) if (c.fn()) return true; return false; },
       staff: new Set<string>(),

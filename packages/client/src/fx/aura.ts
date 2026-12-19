@@ -68,17 +68,22 @@ export class AuraFx {
           // flowing flame-like aura tongues licking upward around the silhouette
           const side = Math.random() < 0.5 ? -1 : 1;
           ctx.p.emit({ frame: 'glow', x: cx + side * rnd(4, 11), y: feet - rnd(0, 10), vy: rnd(-60, -38), vx: -side * rnd(2, 8), wobble: [2, 1.4], life: rnd(650, 950),
-            scale: [rnd(0.22, 0.32), 0.04], scaleY: 2.2, alpha: [0.55, 0], fadeIn: 0.15, tint: [lighten(a.gold, 0.3), a.gold], blend: 'add', layer: Math.random() < 0.5 ? 'behind' : 'front', owner: a.owner, follow });
+            scale: [rnd(0.22, 0.32), 0.04], scaleY: 2.2, alpha: [0.5, 0], fadeIn: 0.15, tint: [lighten(a.gold, 0.15), a.gold], blend: 'add', layer: 'behind', owner: a.owner, follow });
         } else {
-          ctx.p.emit({ frame: pick(S ? ['ember', 'p2', 'p1'] : ['p1', 'p2']), atlas: 'px', x: cx + rnd(-13, 13), y: feet - rnd(0, 34), vy: rnd(-34, -14), wobble: [3, rnd(0.5, 1.2)], life: rnd(900, 1500),
-            alpha: [1, 0], fadeIn: 0.2, tint: [0xffffff, a.gold], blend: 'add', flicker: 0.3, owner: a.owner, follow, snap: true });
+          // motes rise around the silhouette; the ones drawn in front keep to the flanks and below
+          // the shoulders so additive light never washes over the face
+          const front = Math.random() < 0.4;
+          const side = Math.random() < 0.5 ? -1 : 1;
+          ctx.p.emit({ frame: pick(S ? ['ember', 'p2', 'p1'] : ['p1', 'p2']), atlas: 'px', x: cx + (front ? side * rnd(9, 14) : rnd(-13, 13)), y: feet - (front ? rnd(0, 18) : rnd(0, 34)), vy: rnd(-34, -14), wobble: [3, rnd(0.5, 1.2)], life: rnd(900, 1500),
+            alpha: [front ? 0.85 : 1, 0], fadeIn: 0.2, tint: [lighten(a.gold, 0.6), a.gold], blend: 'add', flicker: 0.3, layer: front ? 'front' : 'behind', owner: a.owner, follow });
         }
       }
       if (S) {
         a.glint -= dtMs;
         if (a.glint <= 0) {
           a.glint = rnd(500, 1300) / pw;
-          ctx.p.emit({ frame: pick(['star7', 'star4']), atlas: 'px', x: cx + rnd(-14, 14), y: feet - rnd(10, 44), life: 420, scale: [0.4, 1.1], scaleEase: 'pop', alpha: [1, 0], vrot: 2, tint: [0xffffff, 0xfff2b0], blend: 'add', layer: 'front', owner: a.owner, follow });
+          const side = Math.random() < 0.5 ? -1 : 1;
+          ctx.p.emit({ frame: pick(['star7', 'star4']), atlas: 'px', x: cx + side * rnd(11, 16), y: feet - rnd(6, 40), life: 420, scale: [0.4, 1.1], scaleEase: 'pop', alpha: [1, 0], vrot: 2, tint: [0xffffff, 0xfff2b0], blend: 'add', layer: 'front', owner: a.owner, follow });
         }
       }
     }

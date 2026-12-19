@@ -1,9 +1,10 @@
-// Damage numbers: pop with squash, arc upward, stack per target, crit/heal/element styles.
+// Damage numbers: premium MMO-style pop. Each glyph is two aligned sprites from the fx-num atlas,
+// a deep-coloured rounded outline under a glossy gradient face, so every style keeps rich colour.
+// Numbers pop with a springy overshoot, arc upward, stack per target, and crits get a hot glow.
 import Phaser from 'phaser';
 import type { StatusId } from '@fate/shared';
-import { PX, glyphAdvance } from './textures';
-import { GLYPHS } from './font';
-import { darken, elementStyle, lighten, mix } from './color';
+import { NUM, NUMBER_CHARS, SOFT, glyphAdvance } from './textures';
+import { darken, elementStyle, lighten, mix, saturate } from './color';
 import type { Layer } from './types-internal';
 
 export interface NumberSpec {
@@ -18,7 +19,9 @@ export interface NumberSpec {
 
 interface Pop {
   c: Phaser.GameObjects.Container;
-  glyphs: Phaser.GameObjects.Image[];
+  imgs: Phaser.GameObjects.Image[];
+  glow: Phaser.GameObjects.Image | null;
+  width: number;
   age: number; life: number;
   x: number; y: number; vx: number; vy: number; gy: number;
   kind: NumberSpec['kind'];
@@ -27,16 +30,29 @@ interface Pop {
   big: boolean;
   hold: boolean;
   tagged: boolean;
+  /** Extra upward offset from newer numbers pushing the column (eased into `liftShown`). */
+  lift: number; liftShown: number;
 }
+
+interface Palette { top: number; bottom: number; edge: number; glow?: number }
 
 const STATUS_COLOR: Record<StatusId, number> = {
   burn: 0xff7a2a, chill: 0x9ae8ff, freeze: 0x7ad0ff, shock: 0xffe23a, poison: 0x8ae040, bleed: 0xff3a4a, stun: 0xffd060,
   slow: 0x9ab0ff, blind: 0xa0a0b0, confuse: 0xff8ae0, root: 0x6ad84a, knockup: 0xffffff, silence: 0xc0a0ff, weaken: 0xb08aff, slip: 0xffe04a,
 };
 
+const CHARSET = new Set(NUMBER_CHARS);
+const INK = 0x1a0c22;
+/** Deep, saturated outline colour for a face colour: reads as "coloured ink", never as grey. */
+const deep = (c: number, k = 0.7): number => mix(darken(saturate(c, 0.25), k), INK, 0.35);
+const smooth = (k: number): number => k * k * (3 - 2 * k);
+/** Most numbers that may climb on top of each other for one target before a new column starts. */
+const MAX_STACK = 5;
+
 export class DamageNumbers {
   private live: Pop[] = [];
-  private glyphPool: Phaser.GameObjects.Image[] = [];
+  private imgPool: Phaser.GameObjects.Image[] = [];
+  private glowPool: Phaser.GameObjects.Image[] = [];
   private containerPool: Phaser.GameObjects.Container[] = [];
   private clock = 0;
 
@@ -44,48 +60,93 @@ export class DamageNumbers {
 
   spawn(spec: NumberSpec): void { this.make(spec); }
 
+  private img(): Phaser.GameObjects.Image {
+    return this.imgPool.pop() ?? this.scene.make.image({ key: NUM, frame: 'n:0' }, false);
+  }
+
   private make(spec: NumberSpec): Pop {
     const now = this.clock;
-    // stacking: numbers for the same target within a short window climb on top of each other
-    // each new number for the same target sits on top of the still-rising ones
-    const recent = this.live.filter((p) => p.targetId === spec.targetId && now - p.born < 700 && p.kind !== 'label' && p.kind !== 'banner');
+    const isLabel = spec.kind === 'label' || spec.kind === 'banner';
+    const set: 's' | 'n' | 'c' = spec.kind === 'crit' || spec.kind === 'banner' ? 'c' : spec.kind === 'label' ? 's' : 'n';
+
+    // stacking (MapleStory-style): a new number lands at the bottom of the target's column and
+    // pushes the still-rising ones up one line; the column is capped so rapid multi-hits stay tidy
     let baseY = spec.y;
     let under: Pop | null = null;
-    if (recent.length && recent.length < 8) {
-      for (const p of recent) { const y = p.y - (p.big ? 23 : 15) * p.baseScale - (spec.status ? 9 : 0); if (y < baseY) { baseY = y; under = p; } }
+    if (!isLabel) {
+      const col = this.live.filter((p) => p.targetId === spec.targetId && now - p.born < 700 && p.kind !== 'label' && p.kind !== 'banner');
+      if (col.length) {
+        for (const p of col) if (!under || p.y > under.y) under = p;
+        baseY = under!.y;
+        const lineH = (set === 'c' ? 25 : 17) * (spec.big ? 1.25 : 1) + (spec.status ? 8 : 0);
+        const tagId = `${spec.targetId}:label`;
+        for (const p of this.live) if (p.targetId === spec.targetId || p.targetId === tagId) p.lift += lineH;
+        // oldest numbers beyond the cap bow out quickly
+        col.sort((a, b) => b.born - a.born);
+        for (let i = MAX_STACK - 1; i < col.length; i++) col[i].life = Math.min(col[i].life, col[i].age + 160);
+      }
     }
-    const set: 's' | 'n' | 'c' = spec.kind === 'crit' || spec.kind === 'banner' ? 'c' : spec.kind === 'label' ? 's' : 'n';
+
     const c = this.containerPool.pop() ?? this.scene.make.container({}, false);
-    c.setVisible(true).setActive(true).setAlpha(1).setScale(1);
+    c.setVisible(true).setActive(true).setAlpha(1).setScale(1).setRotation(0);
     this.layer.add(c);
 
-    const chars = spec.text.toUpperCase().split('').filter((ch) => GLYPHS[ch]);
-    const glyphs: Phaser.GameObjects.Image[] = [];
+    const chars = spec.text.toUpperCase().split('').filter((ch) => CHARSET.has(ch));
     let width = 0;
     for (const ch of chars) width += glyphAdvance(set, ch);
-    let x = -width / 2;
-    const [top, bottom] = this.colors(spec);
-    chars.forEach((ch, i) => {
-      const g = this.glyphPool.pop() ?? this.scene.make.image({ key: PX, frame: `${set}:0` }, false);
-      g.setTexture(PX, `${set}:${ch}`).setOrigin(0, 1).setVisible(true).setAlpha(1);
-      // a slight per-glyph baseline wave makes long numbers feel hand-set
-      g.setPosition(x, spec.kind === 'crit' ? Math.sin(i * 1.7) * 1.2 : 0);
-      g.setTint(top, top, bottom, bottom);
-      x += glyphAdvance(set, ch);
-      c.add(g);
-      glyphs.push(g);
-    });
+    const pal = this.palette(spec);
 
-    const isLabel = spec.kind === 'label' || spec.kind === 'banner';
+    // crit / banner: a hot soft glow behind the digits
+    let glow: Phaser.GameObjects.Image | null = null;
+    if (pal.glow !== undefined) {
+      glow = this.glowPool.pop() ?? this.scene.make.image({ key: SOFT, frame: 'glow' }, false);
+      glow.setTexture(SOFT, 'glow').setOrigin(0.5).setBlendMode(Phaser.BlendModes.ADD).setTint(pal.glow).setVisible(true).setAlpha(0.8);
+      c.add(glow);
+    }
+
+    // edges first (all of them), then faces, so neighbouring outlines never cut into a digit
+    const imgs: Phaser.GameObjects.Image[] = [];
+    const lay = (edge: boolean) => {
+      let x = -width / 2;
+      chars.forEach((ch, i) => {
+        const g = this.img();
+        g.setTexture(NUM, edge ? `${set}:${ch}:e` : `${set}:${ch}`).setOrigin(0, 1).setVisible(true).setAlpha(1).setBlendMode(Phaser.BlendModes.NORMAL);
+        // a slight per-glyph baseline wave makes crits feel hand-set
+        g.setPosition(x, spec.kind === 'crit' ? Math.sin(i * 1.7) * 1.1 : 0);
+        if (edge) g.setTint(pal.edge); else g.setTint(pal.top, pal.top, pal.bottom, pal.bottom);
+        x += glyphAdvance(set, ch);
+        c.add(g);
+        imgs.push(g);
+      });
+    };
+    lay(true); lay(false);
+    // glyph frames carry their outline padding on the left: centre the ink, not the frame
+    const fr = imgs[0]?.frame;
+    if (fr) { const padL = (fr.width - glyphAdvance(set, chars[0])) * 0.5; for (const g of imgs) g.x -= padL; }
+    const h0 = imgs[0]?.frame.height ?? 20;
+    if (glow) glow.setPosition(0, -h0 * 0.48).setScale((width + 26) / 64 * 1.1, h0 * 1.6 / 64);
+
     const life = spec.kind === 'banner' ? 1800 : spec.kind === 'crit' ? 1250 : spec.kind === 'heal' ? 1150 : isLabel ? 1000 : 950;
     const pop: Pop = {
-      c, glyphs, age: 0, life,
+      c, imgs, glow, width, age: 0, life,
       x: spec.x + (isLabel ? 0 : (Math.random() - 0.5) * 10), y: baseY,
       vx: isLabel ? 0 : (Math.random() - 0.5) * 24, vy: spec.kind === 'heal' ? -52 : isLabel ? -26 : -130, gy: spec.kind === 'heal' ? 30 : isLabel ? 0 : 215,
-      kind: spec.kind, targetId: spec.targetId, born: now, baseScale: spec.big ? 1.25 : 1, big: set === 'c', hold: true, tagged: !!spec.status && !isLabel,
+      kind: spec.kind, targetId: spec.targetId, born: now, baseScale: spec.big ? 1.25 : 1, big: set === 'c', hold: true, tagged: !!spec.status && !isLabel, lift: 0, liftShown: 0,
     };
+    if (!under && !isLabel) {
+      // neighbouring targets (a pack of mobs, a boss and its adds) would overprint each other's
+      // numbers: slide a fresh column sideways until it sits clear of other columns at this height
+      const h = set === 'c' ? 24 : 16;
+      for (let tries = 0; tries < 3; tries++) {
+        const hit = this.live.find((q) => q !== pop && q.targetId !== spec.targetId && !q.targetId.endsWith(':label') && q.kind !== 'banner'
+          && Math.abs((q.y - q.liftShown) - pop.y) < h && Math.abs(q.x - pop.x) < (q.width + width) / 2);
+        if (!hit) break;
+        const dir = pop.x >= hit.x ? 1 : -1;
+        pop.x = hit.x + dir * ((hit.width + width) / 2 + 1);
+      }
+    }
     // a stacked number rides along with the one beneath it so the column rises as one
-    if (under) { pop.vy = under.vy; pop.gy = under.gy; pop.vx = under.vx; pop.x = under.x + (Math.random() - 0.5) * 4; pop.age = 0; pop.hold = false; }
+    if (under) { pop.vy = under.vy; pop.gy = under.gy; pop.vx = under.vx; pop.x = under.x + (Math.random() - 0.5) * 4; pop.hold = false; }
     this.live.push(pop);
     this.place(pop);
 
@@ -97,22 +158,22 @@ export class DamageNumbers {
     return pop;
   }
 
-  private colors(spec: NumberSpec): [number, number] {
+  private palette(spec: NumberSpec): Palette {
     switch (spec.kind) {
       case 'crit': {
-        // crits are always hot (gold -> ember) with a hint of the element in the base
+        // crits are always hot (pale gold -> ember) with a hint of the element in the base
         const el = elementStyle(spec.element);
-        const base = !spec.element || spec.element === 'none' ? 0xff4a2a : mix(0xff5a24, el.main, 0.3);
-        return [0xfff6a8, base];
+        const base = !spec.element || spec.element === 'none' ? 0xff3c12 : mix(0xff3c12, el.main, 0.3);
+        return { top: 0xfff4a8, bottom: base, edge: mix(0x4a0a06, darken(base, 0.75), 0.3), glow: mix(0xff8a2a, base, 0.4) };
       }
-      case 'heal': return [0xc8ffb0, 0x3ad86a];
-      case 'hurt': return [0xffb0c0, 0xe0304a];
-      case 'miss': return [0xe8e8f0, 0x9a9ab0];
-      case 'label': { const c = spec.color ?? 0xffffff; return [lighten(c, 0.35), c]; }
-      case 'banner': { const c = spec.color ?? 0xffd86a; return [lighten(c, 0.7), darken(c, 0.12)]; }
+      case 'heal': return { top: 0xeaffd8, bottom: 0x3ad86a, edge: 0x0c3a1c };
+      case 'hurt': return { top: 0xffdce2, bottom: 0xff3656, edge: 0x4a0618 };
+      case 'miss': return { top: 0xf6f6ff, bottom: 0xb4b6cc, edge: 0x262434 };
+      case 'label': { const c = spec.color ?? 0xffffff; return { top: lighten(c, 0.5), bottom: c, edge: deep(c, 0.72) }; }
+      case 'banner': { const c = spec.color ?? 0xffd86a; return { top: lighten(c, 0.75), bottom: darken(c, 0.05), edge: deep(c, 0.75), glow: c }; }
       default: {
-        const el = elementStyle(spec.element);
-        return [lighten(el.number, 0.45), darken(el.number, 0.05)];
+        const n = elementStyle(spec.element).number;
+        return { top: lighten(n, 0.65), bottom: darken(saturate(n, 0.22), 0.04), edge: deep(n) };
       }
     }
   }
@@ -120,22 +181,31 @@ export class DamageNumbers {
   private place(p: Pop): void {
     const t = p.age / p.life;
     const ms = p.age;
-    // pop: scale overshoot with squash (wide & short on impact, then tall, then settle)
+    // pop: springy overshoot with squash (wide & short on impact, then a touch tall, then settle)
     let sx = 1, sy = 1;
     const big = p.kind === 'crit' || p.kind === 'banner';
-    const popMs = big ? 140 : 110;
+    const popMs = big ? 150 : 115;
     if (ms < popMs) {
-      const k = ms / popMs;
-      const s = (big ? 1.7 : 1.55) - (big ? 0.7 : 0.55) * k;
-      sx = s * (1.18 - 0.18 * k); sy = s * (0.82 + 0.18 * k);
-    } else if (ms < popMs + 110) {
-      const k = (ms - popMs) / 110;
-      sx = 1 + Math.sin(k * Math.PI) * -0.06; sy = 1 + Math.sin(k * Math.PI) * 0.08;
+      const k = smooth(ms / popMs);
+      const s = (big ? 1.75 : 1.5) - (big ? 0.75 : 0.5) * k;
+      sx = s * (1.14 - 0.14 * k); sy = s * (0.86 + 0.14 * k);
+    } else if (ms < popMs + 140) {
+      const k = (ms - popMs) / 140;
+      const w = Math.sin(k * Math.PI) * (1 - k * 0.5);
+      sx = 1 - w * 0.05; sy = 1 + w * 0.07;
     }
     let jx = 0, jy = 0;
-    if (p.kind === 'crit' && ms < 260) { jx = (Math.random() - 0.5) * 2; jy = (Math.random() - 0.5) * 2; }
-    const a = t < 0.72 ? 1 : 1 - (t - 0.72) / 0.28;
-    p.c.setPosition(p.x + jx, p.y + jy).setScale(sx * p.baseScale, sy * p.baseScale).setAlpha(a);
+    if (p.kind === 'crit' && ms < 240) { const a = 1 - ms / 240; jx = (Math.random() - 0.5) * 2.2 * a; jy = (Math.random() - 0.5) * 2.2 * a; }
+    // fade + a gentle shrink as the number drifts away
+    const fadeK = t < 0.7 ? 0 : (t - 0.7) / 0.3;
+    const a = 1 - smooth(fadeK);
+    const shrink = 1 - fadeK * 0.12;
+    p.c.setPosition(p.x + jx, p.y - p.liftShown + jy).setScale(sx * p.baseScale * shrink, sy * p.baseScale * shrink).setAlpha(a);
+    if (p.glow) {
+      // glow flares on impact, then breathes down
+      const g = ms < 120 ? 0.35 + 0.65 * (ms / 120) : Math.max(0.3, 1 - (ms - 120) / 700);
+      p.glow.setAlpha(g * 0.95);
+    }
   }
 
   update(dtMs: number): void {
@@ -151,6 +221,7 @@ export class DamageNumbers {
         p.vx *= Math.exp(-3 * dt);
         p.x += p.vx * dt; p.y += p.vy * dt;
       }
+      p.liftShown += (p.lift - p.liftShown) * (1 - Math.exp(-dtMs / 45));
       this.place(p);
     }
   }
@@ -159,7 +230,8 @@ export class DamageNumbers {
     const p = this.live[i];
     this.live[i] = this.live[this.live.length - 1];
     this.live.pop();
-    for (const g of p.glyphs) { p.c.remove(g); g.setVisible(false); this.glyphPool.push(g); }
+    for (const g of p.imgs) { p.c.remove(g); g.setVisible(false); this.imgPool.push(g); }
+    if (p.glow) { p.c.remove(p.glow); p.glow.setVisible(false); this.glowPool.push(p.glow); }
     p.c.setVisible(false).setActive(false);
     this.containerPool.push(p.c);
   }

@@ -15,6 +15,8 @@ export const FRAME_W = 48;
 export const FRAME_H = 64;
 export const ANCHOR_X = 24;
 export const ANCHOR_Y = 61;
+/** Body scale inside the (unchanged) 48×64 frame: a bit larger reads better on screen. */
+export const CHAR_SCALE = 1.1;
 
 const rad = (d: number) => (d * Math.PI) / 180;
 
@@ -72,7 +74,7 @@ export interface DrawOpts { rank: string; flags: string[]; seed: number }
 
 export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, o: DrawOpts) {
   r.mats = kit.mats;
-  r.setT({ ox: ANCHOR_X + pose.x, oy: ANCHOR_Y, sx: pose.sx, sy: pose.sy, shear: pose.lean * 0.42 });
+  r.setT({ ox: ANCHOR_X + pose.x, oy: ANCHOR_Y, sx: pose.sx * CHAR_SCALE, sy: pose.sy * CHAR_SCALE, shear: pose.lean * 0.42 });
   const S = skeleton(kit, pose);
   const back = pose.view === 'back';
   const G = {
@@ -355,16 +357,20 @@ function drawTorso(c: Ctx) {
   }
 }
 
-const DIGITS: Record<number, string[]> = {
-  1: ['010', '110', '010', '010'], 2: ['111', '001', '010', '111'], 3: ['111', '011', '001', '111'],
-  4: ['101', '101', '111', '001'], 5: ['111', '110', '001', '110'], 6: ['011', '100', '111', '111'],
-  7: ['111', '001', '010', '010'], 8: ['111', '111', '101', '111'], 9: ['111', '111', '001', '110'],
-};
+// seven-segment strokes (a b c d e f g) -> smooth rounded numerals
+const SEG: Record<number, string> = { 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abfgcd' };
 function drawDigit(c: Ctx, d: number, x: number, y: number) {
-  const rows = DIGITS[d] ?? DIGITS[7];
-  rows.forEach((row, j) => [...row].forEach((ch, i) => {
-    if (ch === '1') c.r.px(x + i, y + j, c.kit.id.white, 3, { g: c.G.torso });
-  }));
+  const segs = SEG[d] ?? SEG[7];
+  const w = 2.4, h = 4.2, sl = 0.35; // slight italic slant
+  const P = (u: number, v: number): [number, number] => [x + u * w - v * sl + sl, y + v * h];
+  const S2: Record<string, [number, number, number, number]> = {
+    a: [0, 0, 1, 0], b: [1, 0, 1, 0.5], c: [1, 0.5, 1, 1], d: [0, 1, 1, 1], e: [0, 0.5, 0, 1], f: [0, 0, 0, 0.5], g: [0, 0.5, 1, 0.5],
+  };
+  for (const k of segs) {
+    const [u0, v0, u1, v1] = S2[k];
+    const [x0, y0] = P(u0, v0), [x1, y1] = P(u1, v1);
+    c.r.capsule(x0, y0, x1, y1, 0.42, 0.42, c.kit.id.white, { g: c.G.torso, line: -1, level: 3 });
+  }
 }
 
 // ============================================================== head & face
@@ -395,8 +401,9 @@ function arc(r: Raster, cx: number, cy: number, rx: number, ry: number, a0: numb
 }
 
 /**
- * Hi-res anime face: big glossy eyes (white, gradient iris, pupil, two catch
- * lights, a bold upper lash), soft brows, a small expressive mouth and blush.
+ * Hi-res anime face: big glossy eyes (white, layered gradient iris, pupil,
+ * a big + a small catch light, lash-shadow band, a bold tapered upper lash
+ * with an outer flick), soft brows, a small expressive mouth and blush.
  * Faces 3/4 right: the near eye is larger, the far eye slightly foreshortened.
  */
 function drawFace(c: Ctx) {
@@ -405,96 +412,110 @@ function drawFace(c: Ctx) {
   const x = S.hx, y = S.hy;
   const es = app.eyeStyle % 6;
   const glowEyes = es === 5 || c.o.flags.includes('celestial') || c.o.rank === 'S';
-  const iris = glowEyes ? id.glowE : id.iris;
+  const iris = glowEyes ? id.irisGlow : id.iris;
   const angry = pose.eyes === 'focus' || pose.eyes === 'wince';
   const g = c.G.head;
+  const L = { line: -1, g };
 
-  // blush first (under the eyes)
-  r.ellipse(x - 0.7, y + 3.5, 1.15, 0.55, id.blushSoft, { line: -1, level: 2, g });
-  r.ellipse(x + 6.7, y + 3.3, 0.7, 0.5, id.blushSoft, { line: -1, level: 2, g });
+  // blush (soft, under the eyes) + three tiny hatch strokes on the near cheek
+  const blush = kit.mats[id.blush]!.ramp[3];
+  r.glazeEllipse(x - 0.5, y + 4.3, 2.1, 1.1, blush, 0.55, [g]);
+  r.glazeEllipse(x + 6.9, y + 4.1, 1.2, 0.9, blush, 0.45, [g]);
 
   const eye = (cx: number, cy: number, near: boolean) => {
     const sc = near ? 1 : 0.84;
-    let rx = 1.28 * sc, ry = es === 3 ? 1.95 : es === 4 ? 1.05 : es === 2 ? 1.45 : es === 1 ? 1.6 : 1.8;
+    const rx = 1.5 * sc;
+    const ry = (es === 3 ? 2.45 : es === 4 ? 1.45 : es === 2 ? 1.95 : es === 1 ? 2.1 : 2.3) * (near ? 1 : 0.97);
     const inner = near ? 1 : -1; // direction of the nose-side corner
+    const outer = -inner;
     switch (pose.eyes) {
-      case 'closed': // happy closed lid
-        arc(r, cx, cy + 0.2, rx * 1.05, 0.9, 200, 340, 0.26, 0.26, id.ink, 0, g);
+      case 'closed': // happy closed lid (upward arc) with a tiny lash flick
+        arc(r, cx, cy + 0.9, rx * 1.1, 1.0, 200, 340, 0.28, 0.3, id.ink, 0, g);
+        r.capsule(cx + outer * rx * 1.02, cy + 0.6, cx + outer * (rx + 0.6), cy + 0.25, 0.24, 0.08, id.ink, { ...L, level: 0 });
         return;
       case 'dead':
-        r.line(cx - 0.9, cy - 0.9, cx + 0.9, cy + 0.9, id.ink, 0, { w: 0.55, g });
-        r.line(cx - 0.9, cy + 0.9, cx + 0.9, cy - 0.9, id.ink, 0, { w: 0.55, g });
+        r.line(cx - 1, cy - 1, cx + 1, cy + 1, id.ink, 0, { w: 0.55, g });
+        r.line(cx - 1, cy + 1, cx + 1, cy - 1, id.ink, 0, { w: 0.55, g });
         return;
-      case 'wince': {
+      case 'wince': { // > <
         const d = near ? 1 : -1;
-        r.capsule(cx - d * 0.9, cy - 0.9, cx + d * 0.7, cy, 0.3, 0.26, id.ink, { level: 0, line: -1, g });
-        r.capsule(cx + d * 0.7, cy, cx - d * 0.9, cy + 0.9, 0.26, 0.3, id.ink, { level: 0, line: -1, g });
+        r.capsule(cx - d * 1.0, cy - 1.0, cx + d * 0.8, cy + 0.05, 0.32, 0.26, id.ink, { ...L, level: 0 });
+        r.capsule(cx + d * 0.8, cy + 0.05, cx - d * 1.0, cy + 1.0, 0.26, 0.32, id.ink, { ...L, level: 0 });
         return;
       }
     }
     const half = pose.eyes === 'half';
     const focus = pose.eyes === 'focus' || es === 4;
-    const lid = half ? cy - 0.05 : focus ? cy - ry * 0.42 : es === 2 ? cy - ry * 0.55 : -1e9;
-    const keep = (_lx: number, ly: number) => ly > lid;
-    // white of the eye
-    r.ellipse(cx, cy, rx, ry, id.eyeWhite, { line: -1, level: 4, g, keep });
-    // iris: deep at the top, glowing toward the bottom
-    const ix = cx + 0.22 * sc, iy = cy + 0.12;
-    const irx = rx * 0.74, iry = ry * 0.84;
-    r.ellipse(ix, iy, irx, iry, iris, { line: -1, level: 1, clip: id.eyeWhite, g });
-    r.ellipse(ix, iy + iry * 0.28, irx * 0.86, iry * 0.66, iris, { line: -1, level: 2, clip: iris, g });
-    r.ellipse(ix, iy + iry * 0.55, irx * 0.62, iry * 0.36, iris, { line: -1, level: 3, clip: iris, g });
+    // upper lid line: a gentle slope (down toward the nose when focused)
+    const lidTop = half ? cy + 0.1 : focus ? cy - ry * 0.4 : es === 2 ? cy - ry * 0.78 : cy - ry * 0.92;
+    const lidAt = (lx: number) => lidTop + (focus ? ((lx - cx) * inner) * 0.22 : 0);
+    const keep = (lx: number, ly: number) => ly > lidAt(lx);
+    // white of the eye (slightly squared toward the bottom)
+    r.ellipse(cx, cy, rx, ry, id.eyeWhite, { ...L, level: 3.4, keep });
+    // iris: big, a touch toward the facing side, dark top -> glowing bottom
+    const ix = cx + 0.18 * sc, iy = cy + 0.15;
+    const irx = rx * 0.84, iry = ry * 0.88;
+    r.ellipse(ix, iy, irx, iry, iris, { ...L, level: 1, clip: id.eyeWhite });
+    r.ellipse(ix, iy + iry * 0.22, irx * 0.88, iry * 0.72, iris, { ...L, level: 2, clip: iris });
+    r.ellipse(ix, iy + iry * 0.52, irx * 0.66, iry * 0.4, iris, { ...L, level: 3, clip: iris });
     // pupil
-    r.ellipse(ix + 0.04, iy - iry * 0.05, irx * 0.4, iry * 0.46, iris, { line: -1, level: 0, clip: iris, g });
-    // catch lights
+    r.ellipse(ix + 0.04, iy - iry * 0.06, irx * 0.42, iry * 0.48, iris, { ...L, level: 0, clip: iris });
+    // lash shadow across the top of the eye
+    for (const cm of [id.eyeWhite, iris]) r.ellipse(cx, lidAt(cx) - ry * 0.2, rx * 1.3, ry * 0.5, cm, { ...L, level: cm === iris ? 0.4 : 1.6, clip: cm, keep });
+    // catch lights: a big soft one upper-left, a small one lower-right
     if (!half) {
-      r.ellipse(ix - irx * 0.38, iy - iry * 0.42, 0.42 * sc, 0.48 * sc, id.eyeWhite, { line: -1, level: 4, g, keep });
-      r.ellipse(ix + irx * 0.42, iy + iry * 0.48, 0.2 * sc, 0.2 * sc, id.eyeWhite, { line: -1, level: 4, g, keep });
-      if (es === 3) r.ellipse(ix + irx * 0.1, iy + iry * 0.05, 0.16, 0.16, id.eyeWhite, { line: -1, level: 4, g });
+      r.ellipse(ix - irx * 0.36, iy - iry * 0.36, 0.52 * sc, 0.62 * sc, id.eyeWhite, { ...L, level: 4, keep });
+      r.ellipse(ix + irx * 0.42, iy + iry * 0.46, 0.24 * sc, 0.24 * sc, id.eyeWhite, { ...L, level: 4, keep });
+      if (es === 3) r.ellipse(ix + irx * 0.05, iy + iry * 0.06, 0.17, 0.17, id.eyeWhite, { ...L, level: 4 });
     }
-    // upper lash: bold, tapered, a flick at the outer corner
-    if (lid > -1e8) {
-      r.capsule(cx - rx * 1.05, lid + (focus ? -inner * 0.25 : 0.05), cx + rx * 1.05, lid + (focus ? inner * 0.25 : 0.05), 0.34, 0.34, id.ink, { level: 0, line: -1, g });
+    // upper lash: bold, tapered toward the nose, thick at the outer corner
+    if (focus || half) {
+      const xa = cx - rx * 1.08, xb = cx + rx * 1.08;
+      const wa = inner < 0 ? 0.48 : 0.26, wb = inner < 0 ? 0.26 : 0.48;
+      r.capsule(xa, lidAt(xa) + 0.05, xb, lidAt(xb) + 0.05, wa, wb, id.ink, { ...L, level: 0 });
     } else {
-      arc(r, cx, cy + 0.05, rx * 1.02, ry * 1.0, 192, 338, 0.24, 0.4, id.ink, 0, g);
+      const a0 = outer < 0 ? 188 : 200, a1 = outer < 0 ? 340 : 352;
+      arc(r, cx, cy + 0.12, rx * 1.06, ry * 1.0, a0, a1, outer < 0 ? 0.5 : 0.24, outer < 0 ? 0.24 : 0.5, id.ink, 0, g);
     }
-    const outer = -inner;
-    if (es === 1 || es === 3 || es === 0) {
-      const ox = cx + outer * rx * 0.98, oy = (lid > -1e8 ? lid : cy - ry * 0.45);
-      r.capsule(ox, oy, ox + outer * 0.55, oy - (es === 1 ? 0.55 : 0.35), 0.28, 0.1, id.ink, { level: 0, line: -1, g });
+    // outer flick
+    if (es !== 4) {
+      const ox = cx + outer * rx * 1.0, oy = (focus || half) ? lidAt(ox) : es === 2 ? lidAt(ox) + 0.2 : cy - ry * 0.42;
+      r.capsule(ox, oy + 0.05, ox + outer * 0.7, oy - (es === 1 ? 0.75 : 0.45), 0.32, 0.08, id.ink, { ...L, level: 0 });
     }
-    // soft lower lid
-    arc(r, cx, cy, rx * 0.95, ry * 0.98, 60, 120, 0.1, 0.1, id.skin, 1, g);
+    // lower lash hint at the outer corner
+    arc(r, cx, cy, rx * 0.98, ry * 0.98, outer > 0 ? 20 : 120, outer > 0 ? 60 : 160, 0.13, 0.1, id.ink, 0, g);
   };
-  const ey = y + 1.75;
-  eye(x + 0.6, ey, true);
-  eye(x + 5.55, ey - 0.05, false);
+  const ey = y + 1.55;
+  eye(x + 0.5, ey, true);
+  eye(x + 5.5, ey - 0.05, false);
 
   // brows (bangs may cover them)
-  const by = (pose.eyes === 'focus' || pose.eyes === 'wince' ? y - 0.7 : y - 1.35) - (app.eyeStyle % 6 === 3 ? 0.25 : 0);
-  const tilt = angry ? 0.55 : -0.15;
-  r.capsule(x - 0.5, by - 0.15, x + 1.7, by + tilt, 0.26, 0.3, id.hair, { level: 1, line: -1, g });
-  r.capsule(x + 4.6, by + tilt, x + 6.4, by - 0.1, 0.28, 0.22, id.hair, { level: 1, line: -1, g });
+  const by = (angry ? y - 1.15 : y - 1.75) - (es === 3 ? 0.25 : 0);
+  const tilt = angry ? 0.6 : -0.2;
+  r.capsule(x - 0.9, by - 0.15, x + 1.6, by + tilt, 0.24, 0.32, id.hair, { ...L, level: 0.6 });
+  r.capsule(x + 4.6, by + tilt, x + 6.6, by - 0.1, 0.3, 0.2, id.hair, { ...L, level: 0.6 });
 
   // mouth
-  const mx = x + 3.1, my = y + 5.0;
+  const mx = x + 3.1, my = y + 5.25;
   switch (pose.mouth) {
     case 'open':
-      r.ellipse(mx, my + 0.1, 0.78, 0.66, id.mouth, { level: 0, line: -1, g });
-      r.ellipse(mx + 0.05, my + 0.4, 0.5, 0.3, id.mouth, { level: 3, line: -1, clip: id.mouth, g });
+      r.ellipse(mx, my + 0.15, 0.85, 0.8, id.mouth, { ...L, level: 0, keep: (_lx, ly) => ly > my - 0.45 });
+      r.ellipse(mx + 0.1, my + 0.62, 0.55, 0.3, id.tongue, { ...L, level: 2, clip: id.mouth });
       break;
     case 'grit':
-      r.ellipse(mx, my, 1.1, 0.52, id.ink, { level: 0, line: -1, g });
-      r.ellipse(mx, my, 0.86, 0.32, id.white, { level: 4, line: -1, clip: id.ink, g });
+      r.ellipse(mx, my, 1.15, 0.58, id.mouth, { ...L, level: 0 });
+      r.ellipse(mx, my - 0.06, 0.92, 0.34, id.white, { ...L, level: 3.5, clip: id.mouth });
+      r.line(mx - 1.4, my - 0.5, mx + 0.6, my - 0.5, id.mouth, 0, { w: 0.14, g });
       break;
     case 'smile':
-      arc(r, mx, my - 0.75, 0.85, 0.75, 25, 155, 0.2, 0.2, id.mouth, 0, g);
+      r.ellipse(mx, my - 0.05, 0.8, 0.55, id.mouth, { ...L, level: 0, keep: (_lx, ly) => ly > my - 0.15 });
+      r.ellipse(mx + 0.05, my + 0.25, 0.45, 0.22, id.tongue, { ...L, level: 2, clip: id.mouth });
       break;
-    default:
-      r.capsule(mx - 0.5, my, mx + 0.45, my + 0.08, 0.17, 0.2, id.mouth, { level: 1, line: -1, g });
+    default: // soft little smile
+      arc(r, mx, my - 0.55, 0.62, 0.55, 30, 150, 0.14, 0.14, id.mouth, 0.3, g);
   }
   // nose hint
-  r.ellipse(x + 7.3, y + 2.7, 0.32, 0.22, id.skin, { level: 1, line: -1, g });
+  r.capsule(x + 7.4, y + 2.75, x + 7.25, y + 3.15, 0.2, 0.14, id.skin, { ...L, level: 0.8 });
 }
 
 // ============================================================== hair
@@ -514,6 +535,66 @@ function fringe(style: number, lx: number, seed: number): number {
     case 11: return -3.6 + zig * 0.6;
     default: return -2.6 + zig * 1.4;
   }
+}
+
+const LOCK_BASE = -3.4;
+type Lock = [number, number, number, number]; // tip x, tip y (head-local), root half-width, bend
+
+/** Fringe locks per hair style (null = the style keeps its sculpted edge). */
+function bangLocks(st: number, seed: number): Lock[] | null {
+  const R = rng(seed + 31);
+  const j = (k: number) => (R() - 0.5) * k;
+  let L: Lock[];
+  switch (st) {
+    case 6: case 8: case 9: return null;
+    case 1: L = [[-1.9, -0.9, 1.7, 0.9], [0.5, 0.3, 1.8, 0.8], [2.9, -1.2, 1.7, 0.7], [5.0, 0.1, 1.8, 0.8], [7.1, -1.4, 1.6, 0.6], [8.6, -3.3, 1.3, 0.4]]; break;
+    case 2: L = [[-1.9, -0.4, 1.5, -0.5], [0.2, -1.0, 1.6, -0.6], [2.2, -2.2, 1.4, -0.4], [4.2, -2.0, 1.4, 0.5], [6.1, -1.0, 1.6, 0.7], [7.9, -0.3, 1.5, 0.6], [8.9, -2.0, 1.1, 0.4]]; break;
+    case 4: L = [[-1.9, -1.2, 1.4, 0.2], [0.1, -1.0, 1.5, 0.2], [2.1, -1.2, 1.5, 0.2], [4.1, -1.0, 1.5, 0.2], [6.1, -1.1, 1.5, 0.2], [7.9, -1.5, 1.4, 0.2], [9.0, -2.6, 1.0, 0.2]]; break;
+    case 5: L = [[-2.0, -0.8, 1.7, 1.1], [0.4, -0.2, 1.7, -0.6], [2.7, -1.4, 1.8, 1.0], [4.8, -0.4, 1.7, -0.8], [7.0, -1.2, 1.6, 0.9], [8.6, -3.0, 1.3, 0.6]]; break;
+    case 10: L = [[-1.7, -2.6, 1.5, 0.9], [0.7, -1.6, 1.8, 1.0], [3.1, -0.4, 1.9, 1.1], [5.5, 0.7, 1.9, 1.0], [7.6, 0.9, 1.6, 0.8], [8.9, -1.0, 1.2, 0.5]]; break;
+    default: L = [[-1.8, -1.3, 1.6, 0.6], [0.5, -0.8, 1.7, 0.7], [2.8, -1.6, 1.6, 0.6], [4.9, -0.8, 1.7, 0.7], [6.9, -1.7, 1.6, 0.5], [8.5, -3.1, 1.2, 0.4]];
+  }
+  return L.map(([x, y, w, b]) => [x + j(0.3), y + j(0.5), w, b] as Lock);
+}
+
+/** A tapered, gently curved lock of hair (root -> pointed tip). */
+function hairLock(r: Raster, x0: number, y0: number, x1: number, y1: number, w: number, bend: number, m: number, g: number, keep?: (lx: number, ly: number) => boolean) {
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const cx = (x0 + x1) / 2 + nx * bend, cy = (y0 + y1) / 2 + ny * bend;
+  const N = 9;
+  const left: number[] = [], right: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, u = 1 - t;
+    const px = u * u * x0 + 2 * u * t * cx + t * t * x1, py = u * u * y0 + 2 * u * t * cy + t * t * y1;
+    const tx = 2 * u * (cx - x0) + 2 * t * (x1 - cx), ty = 2 * u * (cy - y0) + 2 * t * (y1 - cy);
+    const tl = Math.hypot(tx, ty) || 1;
+    const hw = w * Math.pow(u, 0.85) * (t < 0.15 ? 0.85 + t : 1);
+    left.push(px - (ty / tl) * hw, py + (tx / tl) * hw);
+    right.unshift(px + (ty / tl) * hw, py - (tx / tl) * hw);
+  }
+  // right is built reversed as pairs; fix pair order
+  const R2: number[] = [];
+  for (let i = 0; i < right.length; i += 2) R2.push(right[i], right[i + 1]);
+  r.poly([...left, ...R2], m, { g, line: 0, keep });
+}
+
+/** A flat-ended cloth strip along a quadratic curve (scarf tails, ribbons, sashes). */
+function ribbon(r: Raster, x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, w0: number, w1: number, m: number, g: number, bias = 0) {
+  const N = 10;
+  const L: number[] = [], Rt: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, u = 1 - t;
+    const px = u * u * x0 + 2 * u * t * cx + t * t * x1, py = u * u * y0 + 2 * u * t * cy + t * t * y1;
+    const tx = 2 * u * (cx - x0) + 2 * t * (x1 - cx), ty = 2 * u * (cy - y0) + 2 * t * (y1 - cy);
+    const tl = Math.hypot(tx, ty) || 1;
+    const hw = w0 + (w1 - w0) * t;
+    L.push(px - (ty / tl) * hw, py + (tx / tl) * hw);
+    Rt.push(px + (ty / tl) * hw, py - (tx / tl) * hw);
+  }
+  const back: number[] = [];
+  for (let i = Rt.length - 2; i >= 0; i -= 2) back.push(Rt[i], Rt[i + 1]);
+  r.poly([...L, ...back], m, { g, bias });
 }
 
 function drawHairBack(c: Ctx) {
@@ -562,6 +643,7 @@ function drawHair(c: Ctx) {
   const rx = kit.body.headRx + 0.8, ry = kit.body.headRy + 0.4;
   const backEdge = st === 8 ? -4 : st === 6 ? -3.5 : -3;
   const lowBack = st === 2 || st === 4 || st === 10 ? 6 : st === 8 || st === 6 ? 0.5 : 3.2;
+  const locks = !back ? bangLocks(st, seed) : null;
 
   if (st === 9) {
     // curly: cloud of puffs
@@ -581,12 +663,31 @@ function drawHair(c: Ctx) {
       // side hair flows into the fringe over ~2 units instead of a hard step
       const t = Math.max(0, Math.min(1, (X - backEdge + 1.2) / 2.4));
       const e = t * t * (3 - 2 * t);
-      return Y < lowBack + (fringe(st, X, seed) - lowBack) * e;
+      const edge = locks ? LOCK_BASE : fringe(st, X, seed);
+      return Y < lowBack + (edge - lowBack) * e;
     },
   });
   if (back) { shine(c, hx - 1, hy - 3.5); return; }
   // sideburn/front lock in front of the ear
-  if (st !== 6 && st !== 8) r.poly([hx - 3.6, hy - 2, hx - 1.4, hy - 2, hx - 1.8, hy + 2.2 + (st === 4 || st === 2 || st === 10 ? 3.5 : 0), hx - 3.2, hy + 1.5], id.hair, { g, line: 0 });
+  if (st !== 6 && st !== 8) {
+    const long = st === 4 || st === 2 || st === 10;
+    hairLock(r, hx - 3.4, hy - 4.5, hx - 2.3 + pose.sway * -0.1, hy + (long ? 5.6 : 2.4), 1.45, -0.35, id.hair, g);
+  }
+  // fringe: separate tapered locks, each its own contour group (strand lines)
+  if (locks) {
+    const lsw = pose.sway * 0.12, llf = pose.lift * 0.25;
+    const sweep = st === 10 ? 3.2 : st === 2 ? 0 : 0.4;
+    for (const [tx, ty, w, bend] of locks) {
+      // only the part below the cap's edge is painted: the crown keeps one smooth shading
+      hairLock(r, hx + tx - 1.8 - sweep, hy - 7.2, hx + tx - lsw, hy + ty - llf, w, bend, id.hair, g, (_lx, ly) => ly > hy + LOCK_BASE - 0.7);
+    }
+    // strand separations: thin shadow-toned grooves between the locks
+    for (let i = 0; i < locks.length - 1; i++) {
+      const [ax, ay] = locks[i], [bx, by] = locks[i + 1];
+      const gx = hx + (ax + bx) / 2 - lsw, gy = hy + Math.min(ay, by) - llf - 0.4;
+      r.capsule(gx - 0.6 - sweep * 0.3, gy - 1.6, gx - 0.05, gy, 0.1, 0.24, id.hair, { clip: id.hair, line: -1, level: 1.2 });
+    }
+  }
   // style flourishes
   switch (st) {
     case 1: { // spiky: crown spikes sweeping back
@@ -659,14 +760,17 @@ function drawHeadwear(c: Ctx) {
   switch (app.headwear) {
     case 'hood': {
       r.ellipse(hx - 0.8, hy - 0.8, B.headRx + 1.6, B.headRy + 1.4, id.prim, {
-        g, keep: (lx, ly) => c.back || !(lx - hx > -2.4 && ly - hy > -3.8 && ly - hy < 8),
+        g, keep: (lx, ly) => c.back || ((lx - hx - 4.2) / 6.8) ** 2 + ((ly - hy - 2.4) / 6.4) ** 2 > 1,
       });
       r.poly([hx - 8, hy - 3, hx - 5, hy - 6, hx - 11 - sw * 0.8, hy + 1 - lf * 0.5], id.prim, { g });
       if (!c.back) {
-        r.line(hx - 2.4, hy - 3.6, hx - 2.4, hy + 6, id.prim, 1);
+        // inner shadow of the hood opening
+        arc(r, hx + 4.2, hy + 2.4, 7.0, 6.6, 150, 285, 0.45, 0.2, id.prim, 1, g);
         // fringe peeking out
-        r.poly([hx - 1.8, hy - 4, hx + 6, hy - 4, hx + 5, hy - 2.2, hx + 2, hy - 1.2, hx - 1, hy - 2.6], id.hair, { g, line: -1 });
-        r.line(hx - 1.8, hy - 4.6, hx + 6.5, hy - 4.6, id.primDark, 1);
+        const hg = c.G.hair;
+        for (const [tx, ty] of [[-0.4, -1.2], [2.4, -0.7], [5.0, -1.1], [7.3, -2.0]] as const) {
+          hairLock(r, hx + tx - 1.6, hy - 5.6, hx + tx, hy + ty, 2.0, 0.6, id.hair, hg);
+        }
       }
       break;
     }
@@ -739,30 +843,44 @@ function drawHeadwear(c: Ctx) {
       break;
     }
     case 'headband': {
-      const y = hy - 3.6;
-      if (c.back) { r.rect(hx - 8.5, y, 17, 2, id.sec, { g, clipAny: true }); }
+      // a band that wraps the head (curves with it), sits high on the forehead
+      const y = hy - 5.0;
+      const bandY = (X: number) => y + 0.5 * Math.cos(((X + 0.4) / 9) * Math.PI * 0.5) * -1 + (X > 0 ? X * 0.06 : 0);
+      if (c.back) { r.rect(hx - 8.8, y, 17.6, 1.7, id.sec, { g, clipAny: true }); }
       else {
-        r.poly([hx - 8.4, y - 0.4, hx + 8.6, y + 0.2, hx + 8.4, y + 2.2, hx - 8.4, y + 1.8], id.sec, { g, keep: (lx, ly) => true });
-        // metal plate with a seed-made emblem (never an existing symbol)
-        r.rect(hx + 0.4, y - 0.6, 6, 3.2, id.metal, { g });
+        const top: number[] = [], bot: number[] = [];
+        for (let i = 0; i <= 8; i++) {
+          const X = -8.9 + (i / 8) * 17.9;
+          top.push(hx + X, bandY(X) - 0.1);
+          bot.unshift(hx + X, bandY(X) + 1.7);
+        }
+        const B2: number[] = [];
+        for (let i = 0; i < bot.length; i += 2) B2.push(bot[i], bot[i + 1]);
+        r.poly([...top, ...B2], id.sec, { g });
+        // metal plate with a seed-made engraving (never an existing symbol)
+        const px0 = hx + 1.2, py0 = bandY(3.8) - 0.55;
+        r.poly([px0, py0 + 0.2, px0 + 5.4, py0, px0 + 5.4, py0 + 2.7, px0, py0 + 2.9], id.metal, { g });
         const R = rng(c.o.seed + 101);
-        const sym = [R() < 0.5, R() < 0.5, R() < 0.5, R() < 0.6];
-        if (sym[0]) r.px(hx + 2.5, y + 0.4, id.metal, 0);
-        if (sym[1]) r.px(hx + 3.5, y + 1.4, id.metal, 0);
-        if (sym[2]) r.px(hx + 4.5, y + 0.4, id.metal, 0);
-        if (sym[3]) { r.px(hx + 2.5, y + 1.4, id.metal, 0); r.px(hx + 4.5, y + 1.4, id.metal, 0); }
+        const k = R.int(0, 2);
+        const ex = px0 + 2.7, ey = py0 + 1.4;
+        if (k === 0) arc(r, ex, ey, 1.0, 0.75, 200, 520, 0.14, 0.14, id.metal, 0, g);
+        else if (k === 1) { r.line(ex - 1.4, ey + 0.3, ex - 0.5, ey - 0.6, id.metal, 0, { w: 0.25, g }); r.line(ex - 0.5, ey - 0.6, ex + 0.4, ey + 0.3, id.metal, 0, { w: 0.25, g }); r.line(ex + 0.4, ey + 0.3, ex + 1.3, ey - 0.6, id.metal, 0, { w: 0.25, g }); }
+        else { r.ellipse(ex - 0.8, ey, 0.4, 0.4, id.metal, { g, level: 0, line: -1 }); r.ellipse(ex + 0.8, ey, 0.4, 0.4, id.metal, { g, level: 0, line: -1 }); }
       }
-      // trailing tails
-      r.capsule(hx - 8, y + 1, hx - 12 - sw * 1.2, y + 3 - lf * 0.4, 1.1, 0.8, id.sec, { g });
-      r.capsule(hx - 8, y + 1.4, hx - 11 - sw, y + 6 - lf * 0.5, 1.0, 0.7, id.sec, { g });
+      // knot + trailing ribbon tails
+      const kx = hx - 8.4, ky = bandY(-8.4) + 0.9;
+      ribbon(r, kx, ky, kx - 2.6 - sw * 0.8, ky + 0.6 - lf * 0.4, kx - 5.2 - sw * 1.4, ky + 2.4 - lf * 0.6, 0.85, 0.7, id.sec, g);
+      ribbon(r, kx, ky + 0.3, kx - 1.8 - sw * 0.6, ky + 2.4 - lf * 0.5, kx - 3.4 - sw, ky + 5.2 - lf * 0.7, 0.8, 0.62, id.sec, g, -0.12);
+      r.ellipse(kx + 0.2, ky, 1.0, 0.9, id.sec, { g });
       break;
     }
     case 'helmet': {
       r.ellipse(hx - 0.4, hy - 1.5, B.headRx + 1.2, B.headRy + 0.8, id.metalT, {
-        g, keep: (lx, ly) => c.back || !(lx - hx > -2.2 && ly - hy > -2.6 && ly - hy < 5.5),
+        g, keep: (lx, ly) => c.back || ((lx - hx - 4.0) / 6.3) ** 2 + ((ly - hy - 2.2) / 5.4) ** 2 > 1,
       });
-      r.rect(hx - 9.2, hy - 3, 18.8, 1.4, id.metalT, { g, clip: id.metalT, level: 1, line: -1 });
-      if (!c.back) r.line(hx + 7.5, hy - 2, hx + 7.5, hy + 3.5, id.metalT, 2);
+      // brow ridge following the face opening + a crest line over the dome
+      if (!c.back) arc(r, hx + 4.0, hy + 2.2, 6.5, 5.6, 195, 300, 0.55, 0.4, id.metalT, 3, g);
+      arc(r, hx - 0.4, hy - 1.5, B.headRx + 0.4, B.headRy, 215, 280, 0.35, 0.35, id.metalT, 1, g);
       // plume
       r.capsule(hx - 1, hy - 9, hx - 7 - sw, hy - 11 - lf * 0.5, 1.8, 1.1, id.red, { g });
       r.capsule(hx - 7 - sw, hy - 11 - lf * 0.5, hx - 10 - sw * 1.4, hy - 7 - lf * 0.4, 1.1, 0.5, id.red, { g });
@@ -771,10 +889,9 @@ function drawHeadwear(c: Ctx) {
     case 'halo': {
       const bob = Math.round(pose.lift * 0.3 + (pose.y > 0 ? 0 : 0));
       const y = hy - 12.5 - bob;
-      for (let a = 0; a < 360; a += 10) {
-        const x = hx - 0.5 + Math.cos(rad(a)) * 6.5, yy = y + Math.sin(rad(a)) * 1.7;
-        r.px(x, yy, id.glowE, Math.sin(rad(a)) > 0 ? 4 : 3, { g });
-      }
+      // smooth glowing ring: back half dimmer, front half bright
+      arc(r, hx - 0.5, y, 6.5, 1.7, 180, 360, 0.42, 0.42, id.glowE, 3, g);
+      arc(r, hx - 0.5, y, 6.5, 1.7, 0, 180, 0.48, 0.48, id.glowE, 4, g);
       break;
     }
     case 'leaves': {
@@ -854,14 +971,10 @@ function drawBackAccessory(c: Ctx) {
       break;
     }
     case 'scarf': {
-      // trailing tails behind (wrap is drawn later in front)
-      const sx = -1, sy = n + 1.2;
-      const m1x = sx - 5 - sw * 1.3, m1y = sy + 2 - lf * 0.6;
-      const e1x = m1x - 5 - sw * 1.6, e1y = m1y + 3 - lf * 0.9 + Math.sin(sw) * 1.2;
-      r.capsule(sx, sy, m1x, m1y, 1.8, 1.6, id.acc, { g });
-      r.capsule(m1x, m1y, e1x, e1y, 1.6, 1.3, id.acc, { g });
-      r.capsule(sx, sy + 1, m1x + 1, m1y + 3, 1.5, 1.4, id.acc, { g, bias: -0.15 });
-      r.px(e1x - 1, e1y + 0.5, id.acc, 1, { g });
+      // trailing tails behind (wrap is drawn later in front): two flowing cloth strips
+      const sx = -1.5, sy = n + 1.0;
+      ribbon(r, sx, sy, sx - 5 - sw * 1.2, sy + 0.5 - lf * 0.6, sx - 9.5 - sw * 1.8, sy + 3.2 - lf * 0.9 + Math.sin(sw) * 0.8, 1.55, 1.3, id.acc, g);
+      ribbon(r, sx, sy + 1.2, sx - 3.5 - sw * 0.9, sy + 3.5 - lf * 0.5, sx - 6.5 - sw * 1.2, sy + 7.5 - lf * 0.8, 1.35, 1.15, id.acc, g, -0.15);
       break;
     }
   }
@@ -879,9 +992,11 @@ function drawNeckAccessory(c: Ctx) {
 
 function drawScarfFront(c: Ctx) {
   const { r, S, kit } = c;
-  const n = S.neckY;
-  r.capsule(-2.5, n + 0.6, 3.2, n + 0.9, 2.0, 2.0, kit.id.acc, { g: c.G.neck });
-  r.line(-2, n + 1.6, 3, n + 1.8, kit.id.acc, 1);
+  const n = S.neckY, g = c.G.neck;
+  // soft wrap: a thick rounded band hugging the neck, with a fold line and a knot
+  r.poly([-3.4, n - 1.0, 1.0, n - 1.5, 4.4, n - 0.6, 4.6, n + 1.6, 1.0, n + 2.4, -3.2, n + 2.0], kit.id.acc, { g, cx: 0.6, hw: 4.6 });
+  arc(r, 0.6, n - 3.2, 4.2, 4.6, 60, 120, 0.12, 0.12, kit.id.acc, 1, g);
+  r.ellipse(-2.2, n + 1.6, 1.4, 1.2, kit.id.acc, { g, bias: -0.05 });
 }
 
 // ============================================================== weapons
@@ -1039,7 +1154,8 @@ function drawSmear(c: Ctx) {
     const th = 0.8 + t * t * 5.5;
     pts.push(piv[0] + Math.sin(a) * (R - th), piv[1] - Math.cos(a) * (R - th));
   }
-  r.poly(pts, kit.id.smear, { g: c.G.fx, line: -1, flat: true, level: 3 });
+  // painted only where nothing is yet: the arc sweeps behind the body, never across the face
+  r.poly(pts, kit.id.smear, { g: c.G.fx, line: -1, flat: true, level: 3, under: true });
 }
 
 function drawEffects(c: Ctx) {

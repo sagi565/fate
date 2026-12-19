@@ -64,6 +64,7 @@ class FxEngine implements FxApi {
   /** Tear everything down (called automatically on scene shutdown). */
   detach(): void {
     if (!this.ctx) return;
+    this.restoreFlashes(true);
     this.feel?.reset();
     this.ents?.clear(); this.skills?.clear(); this.auras?.clear(); this.weather?.clear(); this.numbers?.clear();
     this.ctx.p.destroy();
@@ -105,7 +106,7 @@ class FxEngine implements FxApi {
       numbers.spawn({ x, y: headY, targetId: e.targetId, text, kind, element: e.element, status: e.status, big: boss && e.crit });
       if (e.amount > 0) {
         damageEvent(ctx, e, boss);
-        this.hitFlash(ref);
+        if (!e.heal) this.hitFlash(ref); // heals glow green (impact), they must not blank the sprite white
         if (!e.heal && (mine || onMe)) {
           stop = Math.max(stop, e.crit ? 95 : boss ? 60 : 45);
           shake = Math.max(shake, onMe ? 3 : e.crit ? (boss ? 5 : 3.5) : boss ? 2 : 1.2);
@@ -119,29 +120,44 @@ class FxEngine implements FxApi {
     if (stop > 0 && now - this.lastHitStop > 110) { this.feel?.hitStop(stop); this.lastHitStop = now; }
     if (shake > 0) this.feel?.shake(shake, shake > 3 ? 260 : 160);
     if (flash > 0 && now - this.lastFlash > 450) { ctx.screenFlash(0xffffff, flash, 120); this.lastFlash = now; }
-    if (hurt && now - this.lastHurt > 300) { ctx.screenFlash(0xff2040, 0.16, 260); this.lastHurt = now; }
+    if (hurt && now - this.lastHurt > 300) { ctx.screenVignette(0xc01028, 0.38, 420); this.lastHurt = now; }
   }
 
-  private flashing = new WeakMap<Phaser.GameObjects.Sprite, { tl: number; tr: number; bl: number; br: number; fill: boolean; tinted: boolean; until: number }>();
+  /** Sprites currently flashed white, with the tint to restore (real-time, immune to hit-stop). */
+  private flashing = new Map<Phaser.GameObjects.Sprite, { tl: number; tr: number; bl: number; br: number; tinted: boolean; until: number }>();
 
-  /** One-frame-ish white flash on the hit sprite; restores whatever tint the owner had set. */
+  private lastFlashed = new WeakMap<Phaser.GameObjects.Sprite, number>();
+
+  /** Brief white flash on the hit sprite; restores whatever tint the owner had set. */
   private hitFlash(ref: EntityRef | undefined): void {
     const spr = ref?.sprite;
     if (!spr || !this.ctx || !spr.active) return;
     const now = performance.now();
     let st = this.flashing.get(spr);
-    if (!st || now > st.until + 50) {
-      st = { tl: spr.tintTopLeft, tr: spr.tintTopRight, bl: spr.tintBottomLeft, br: spr.tintBottomRight, fill: spr.tintFill, tinted: spr.isTinted, until: 0 };
+    // rapid multi-hits would strobe the sprite solid white: at most one flash per ~150 ms per target
+    if (!st && now - (this.lastFlashed.get(spr) ?? -1e9) < 150) return;
+    if (!st) {
+      // A fill-tint is itself a flash (ours or the owner's): never capture it as the "real" tint,
+      // or the sprite would be restored to solid white and stay that way.
+      const tinted = spr.isTinted && !spr.tintFill;
+      st = { tl: spr.tintTopLeft, tr: spr.tintTopRight, bl: spr.tintBottomLeft, br: spr.tintBottomRight, tinted, until: 0 };
       this.flashing.set(spr, st);
     }
-    st.until = now + 45;
+    st.until = now + 50;
+    this.lastFlashed.set(spr, now);
     spr.setTintFill(0xffffff);
-    const restore = st;
-    this.ctx.scene.time.delayedCall(45, () => {
-      if (!spr.active || performance.now() < restore.until - 5) return;
-      if (restore.tinted) { spr.setTint(restore.tl, restore.tr, restore.bl, restore.br); spr.tintFill = restore.fill; } else spr.clearTint();
+  }
+
+  private restoreFlashes(force = false): void {
+    if (!this.flashing.size) return;
+    const now = performance.now();
+    for (const [spr, st] of this.flashing) {
+      if (!force && now < st.until) continue;
       this.flashing.delete(spr);
-    });
+      if (!spr.active) continue;
+      spr.tintFill = false;
+      if (st.tinted) spr.setTint(st.tl, st.tr, st.bl, st.br); else spr.clearTint();
+    }
   }
 
   death(x: number, y: number, color: string): void { if (this.ctx) death(this.ctx, x, y, color); }
@@ -162,6 +178,7 @@ class FxEngine implements FxApi {
     if (!this.ctx || !this.feel) return;
     const d = Math.min(dt, 50);
     this.feel.update();
+    this.restoreFlashes();
     const scaled = d * this.feel.timeScale;
     this.ctx.p.update(scaled);
     this.numbers?.update(d); // numbers keep moving through hit-stop: they read better that way
