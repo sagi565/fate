@@ -288,7 +288,7 @@ export function hairShape(id: HairStyleId, R: Rng): HairShape {
 }
 
 /** Styles that get extra face-framing side locks (MapleStory-style layered hair). */
-const SIDELOCKS = new Set<HairStyleId>(['short', 'spiky', 'messy', 'ponytail', 'twintails', 'sideswept', 'bun', 'flare', 'braid', 'pigtails', 'curly', 'undercut']);
+const SIDELOCKS = new Set<HairStyleId>(['short', 'spiky', 'messy', 'ponytail', 'twintails', 'sideswept', 'bun', 'flare', 'braid', 'pigtails', 'curly']);
 const AHOGE = new Set<HairStyleId>(['short', 'messy', 'ponytail', 'twintails', 'sideswept', 'bun', 'braid', 'pigtails', 'shaggy', 'long', 'waves', 'bob', 'hime']);
 
 /**
