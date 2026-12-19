@@ -1,0 +1,13 @@
+// ============================================================================
+// @fate/skill-forge — skills invented from the meaning of a name, balanced by
+// a strict rank/level Power Budget; plus the Advancement Review.
+// ============================================================================
+export { forgeJob, forgeSeed, planJob, basicAttackFor, templateIdea, ENGINE_VERSION } from './forge';
+export { compileIdea, sanitizeIdea, parseMechanicString, classify, describe, type CompileContext, type Mechanic } from './compile';
+export { skillBudget, skillCost, balanceSkill, rankCoefficient, componentCost, mpCostFor, KIND_BUDGET, LIMITS, MIN_FILL } from './budget';
+export { deedVectorFromLedger, deedFingerprint, dominantDeeds, neutralDeeds, DEED_AXES } from './deeds';
+export { reviewAdvancement, performanceScore, categoryScores, nameFloor } from './review';
+export { jobTitleFor, jobFlavor, baseTitle, RANK_FAMILY } from './jobs';
+export { SKILL_IDEA_SCHEMA, SKILL_IDEA_JSON_SCHEMA } from './schema';
+export { skillVisual, ELEMENT_COLORS } from './visual';
+export { MOTIFS, motifsFor, rankMotifs, scoreMotif, wordMotif, motifById, type Motif, type SkillTemplate } from './motifs';

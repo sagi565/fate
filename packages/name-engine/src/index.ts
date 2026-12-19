@@ -1,0 +1,207 @@
+// ============================================================================
+// @fate/name-engine — a name becomes a destiny.
+//
+//   validateName(raw)                → NameValidation   (letters only, 3–16, porn-only block)
+//   analyzeName(display)             → NameGenome       (pure, deterministic, browser-safe)
+//   analyzeNameWithAi(display, judge)→ Promise<NameGenome> (AI judges unknown words only)
+//   omenFor(genome)                  → one evocative line, never leaks rank
+//   explainScores(genome)            → human readable breakdown
+//   lookupConcept(word)              → ConceptEntry | undefined
+// ============================================================================
+import { hash64, type ConceptEntry, type ConceptTier, type Element, type Archetype, type NameGenome } from '@fate/shared';
+import { lookupEntry, type LexEntry } from './lexicon/index';
+import { segmentName, type Overrides, type Segment } from './segment';
+import { ALGO_VERSION, BANDS, COHERENCE_K, scoreSegments, type ScoreResult } from './score';
+import { ARCHETYPES_ALL, ELEMENTS_ALL, buildGenomeParts } from './genome';
+import { validateName } from './validate';
+import { omenFor } from './omen';
+import { tierForP } from './lexicon/dsl';
+
+export { ALGO_VERSION, BANDS } from './score';
+export { validateName } from './validate';
+export { omenFor } from './omen';
+export { segmentName } from './segment';
+export type { Segment } from './segment';
+
+/** Internal analysis (exposed for tests and the server's naming-rite logs). */
+export interface NameAnalysis {
+  genome: NameGenome;
+  segments: Segment[];
+  result: ScoreResult;
+}
+
+function flagsFor(segs: Segment[], r: ScoreResult, canonical: string): Set<string> {
+  const flags = new Set<string>();
+  for (const s of segs) {
+    if (s.via === 'echo') flags.add('echo');
+    if (s.via === 'stutter') { flags.add('echo'); flags.add('stutter'); }
+    if (s.via === 'mirror') flags.add('mirror');
+    if (s.via === 'plural') flags.add('swarm');
+    if (s.via === 'derived') flags.add('derived');
+    if (s.via === 'ai') flags.add('ai');
+    if (s.role === 'connector') flags.add('connector');
+    if (s.role === 'noise') flags.add('noise');
+  }
+  const main = r.main?.entry;
+  if (main?.icon && r.main?.seg.via === 'exact') flags.add('icon');
+  if (main?.kind === 'compound') flags.add('compound');
+  if (main?.tongue) flags.add('foreign');
+  if (main && (main.kind === 'common' || main.kind === 'name')) flags.add('mundane');
+  if (main?.kind === 'name') flags.add('person');
+  if (r.content.some((s) => s.seg.via !== 'mirror' && s.entry?.tags.some((t) => t === 'divine' || t === 'celestial' || t === 'holy' || t === 'angel'))) flags.add('celestial');
+  if (r.coherence === 'duality') flags.add('duality');
+  if (r.words >= 3) flags.add('fused');
+  if (r.content.some((s) => !s.entry)) flags.add('unwritten');
+  if (r.invented && r.pron < 0.36) flags.add('glitch');
+  if (canonical.length >= 3 && canonical === [...canonical].reverse().join('')) flags.add('palindrome');
+  return flags;
+}
+
+function analyzeInternal(display: string, overrides?: Overrides): NameAnalysis {
+  const clean = (display ?? '').normalize('NFKC').trim().replace(/[^A-Za-z]/g, '');
+  const canonical = clean.toLowerCase();
+  const segments = segmentName(clean || 'x', overrides);
+  const result = scoreSegments(segments, canonical, clean);
+  const seed = hash64(`fate-seed|${canonical}|${ALGO_VERSION}`);
+  const flags = flagsFor(segments, result, canonical);
+  const parts = buildGenomeParts(result, flags, canonical, seed);
+  const genome: NameGenome = {
+    canonical,
+    display: clean,
+    algoVersion: ALGO_VERSION,
+    birthRank: result.rank,
+    rankPower: result.rankPower,
+    scores: {
+      C: result.C, A: result.A, P: result.P, Q: result.Q, J: result.J,
+      words: result.words, fusion: result.fusion, score: result.score,
+    },
+    conceptTier: result.main?.entry ? tierForP(result.P) : 10,
+    elements: parts.elements,
+    archetype: parts.archetype,
+    tags: parts.tags,
+    concept: parts.concept,
+    temperament: parts.temperament,
+    palette: parts.palette,
+    appearance: parts.appearance,
+    flags: [...flags].sort(),
+    seed,
+  };
+  return { genome, segments, result };
+}
+
+/** Pure, deterministic analysis. Call validateName first; invalid characters are stripped. */
+export function analyzeName(display: string): NameGenome {
+  return analyzeInternal(display).genome;
+}
+
+/** Full analysis including segmentation and scoring internals. */
+export function analyzeNameDetailed(display: string): NameAnalysis {
+  return analyzeInternal(display);
+}
+
+// ---------------------------------------------------------------------------
+// AI-assisted analysis (Fate Director): only words the lexicon has never seen
+// ---------------------------------------------------------------------------
+
+export type NameJudge = (word: string) => Promise<Partial<ConceptEntry> | null>;
+
+const clampN = (x: unknown, lo: number, hi: number, dflt: number): number =>
+  typeof x === 'number' && Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : dflt;
+
+/** AI ceilings: the AI may recognise fame, but cannot mint the very top of the S pool. */
+export const AI_LIMITS = { C: 94, A: 94, P: 98 } as const;
+
+/** Sanitise an AI judgement into a lexicon entry (clamped, validated, tagged 'ai'). */
+export function sanitizeJudgement(word: string, j: Partial<ConceptEntry>): LexEntry {
+  const elements = (Array.isArray(j.elements) ? j.elements : [])
+    .map((e) => String(e).toLowerCase())
+    .filter((e): e is Element => (ELEMENTS_ALL as readonly string[]).includes(e))
+    .slice(0, 2);
+  const archetype = (ARCHETYPES_ALL as readonly string[]).includes(String(j.archetype)) ? (j.archetype as Archetype) : 'ordinary';
+  const P = clampN(j.P, 0, AI_LIMITS.P, 20);
+  const tags = (Array.isArray(j.tags) ? j.tags : [])
+    .map((t) => String(t).toLowerCase().replace(/[^a-z_]/g, '').slice(0, 24))
+    .filter(Boolean)
+    .slice(0, 8);
+  const concept = typeof j.concept === 'string' ? j.concept.replace(/[\r\n\t]/g, ' ').trim().slice(0, 80) : '';
+  const tier = clampN(j.tier, 1, 10, tierForP(P)) as ConceptTier;
+  return {
+    word,
+    C: clampN(j.C, 0, AI_LIMITS.C, 20),
+    A: clampN(j.A, 0, AI_LIMITS.A, 20),
+    P,
+    tier: Math.round(tier) as ConceptTier,
+    elements: elements.length ? elements : ['none'],
+    archetype,
+    tags: [...new Set([...tags, 'ai'])],
+    concept: concept || `the one called ${word}`,
+    icon: !!j.icon,
+    kind: j.icon ? 'icon' : 'concept',
+  };
+}
+
+/**
+ * Like analyzeName, but words absent from the lexicon are judged by `judge` (the AI
+ * Director). The result is still deterministic given the judgement, so callers should
+ * cache judgements by word. A failing or null judge leaves the word "unwritten".
+ */
+export async function analyzeNameWithAi(display: string, judge?: NameJudge): Promise<NameGenome> {
+  const first = analyzeInternal(display);
+  if (!judge) return first.genome;
+  const unknown = [...new Set(first.segments.filter((s) => s.role === 'unknown' && s.text.length >= 3).map((s) => s.text))];
+  if (!unknown.length) return first.genome;
+  const overrides = new Map<string, LexEntry>();
+  const results = await Promise.all(unknown.map(async (w) => {
+    try { return [w, await judge(w)] as const; } catch { return [w, null] as const; }
+  }));
+  for (const [w, j] of results) if (j) overrides.set(w, sanitizeJudgement(w, j));
+  if (!overrides.size) return first.genome;
+  return analyzeInternal(display, overrides).genome;
+}
+
+// ---------------------------------------------------------------------------
+// Explanations & lookup
+// ---------------------------------------------------------------------------
+
+export function explainScores(genome: NameGenome): string[] {
+  const { segments, result: r } = analyzeInternal(genome.display);
+  const s = genome.scores;
+  const segText = segments.map((g) => {
+    const tag = g.role === 'word'
+      ? g.via === 'exact' ? '' : ` (${g.via}${g.entry ? ` of ${g.entry.word}` : ''})`
+      : ` (${g.role})`;
+    return `${g.text}${tag}`;
+  }).join(' + ');
+  const lines = [
+    `Name: ${genome.display} — segments: ${segText}`,
+    `Content words: ${s.words}, coherence: ${r.coherence} (k=${r.k.toFixed(3)}, base ${COHERENCE_K[r.coherence]}), fusion ×${s.fusion}`,
+    `C classicness ${s.C} · A aura ${s.A} · P power ${s.P} · Q quality ${s.Q} · J fate ${s.J >= 0 ? '+' : ''}${s.J}`,
+    `Score = (0.40·${s.C} + 0.30·${s.A} + 0.15·${s.P} + 0.15·${s.Q} ${s.J >= 0 ? '+' : '−'} ${Math.abs(s.J)}) × ${s.fusion} = ${s.score}`,
+    `Rank ${genome.birthRank}${r.gated ? ' (held back by the classicness gate)' : ''}, band ${BANDS[genome.birthRank].join('–')}, rank power ${genome.rankPower}`,
+    `Concept tier T${genome.conceptTier}: ${genome.concept}`,
+    `Elements ${genome.elements.join('/')} · archetype ${genome.archetype} · temperament ${genome.temperament}`,
+  ];
+  if (genome.flags.length) lines.push(`Flags: ${genome.flags.join(', ')}`);
+  if (genome.flags.includes('ai')) lines.push('Some words were judged live by the Fate Director; the segment list above shows them as unwritten.');
+  return lines;
+}
+
+/** Public lexicon lookup (curated concepts, icons, compounds, common words, names). */
+export function lookupConcept(word: string): ConceptEntry | undefined {
+  const e = lookupEntry(word);
+  if (!e || e.kind === 'blocked' || e.kind === 'connector') return undefined;
+  const out: ConceptEntry = {
+    word: e.word, C: e.C, A: e.A, P: e.P, tier: e.tier, elements: [...e.elements], archetype: e.archetype,
+    tags: [...e.tags], concept: e.concept,
+  };
+  if (e.icon) out.icon = true;
+  return out;
+}
+
+/** Convenience for UIs: validation + analysis + omen in one call. */
+export function nameRite(raw: string): { validation: ReturnType<typeof validateName>; genome?: NameGenome; omen?: string } {
+  const validation = validateName(raw);
+  if (!validation.ok) return { validation };
+  const genome = analyzeName(validation.display);
+  return { validation, genome, omen: omenFor(genome) };
+}

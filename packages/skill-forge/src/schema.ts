@@ -1,0 +1,55 @@
+// ============================================================================
+// The contract the live AI (Fate Director) writes against. Paste this into the
+// prompt. The AI invents WHAT a skill is; the forge decides HOW STRONG it is.
+// ============================================================================
+export const SKILL_IDEA_JSON_SCHEMA = {
+  type: 'array',
+  minItems: 1,
+  maxItems: 5,
+  items: {
+    type: 'object',
+    required: ['name', 'kind', 'mechanics'],
+    properties: {
+      name: { type: 'string', maxLength: 32, description: 'Evocative English skill name, may use {Name} for the character name.' },
+      fantasy: { type: 'string', maxLength: 140, description: 'One flavor line, in-world voice.' },
+      description: { type: 'string', maxLength: 160, description: 'What it does, in plain words. No numbers.' },
+      kind: { enum: ['active', 'passive', 'ultimate', 'utility'] },
+      mechanics: {
+        type: 'array', minItems: 1, maxItems: 3,
+        items: {
+          type: 'object',
+          properties: {
+            creates: { type: 'string', description: 'The THING made or thrown (noun): "football", "banana peel", "sapling turret", "pool of hot oil", "wall of thorns", "three shadow clones".' },
+            motion: { type: 'string', description: 'How it moves / what you do (verbs + modifiers): "kicked, curving, fast", "lobbed, splits into seeds", "rains down from the sky", "dashes forward", "slashes in a wide arc", "summons", "transforms into a giant ...".' },
+            behavior: { type: 'string', description: 'What it does once it exists: "fights beside you", "shoots seeds at foes", "heals allies", "blocks and guards you", "orbits you", "explodes on contact", "lingers", "surrounds you", "boosts speed and attack".' },
+            onHit: { type: 'string', description: 'Status on hit: slip, stun, burn, freeze, chill, shock, poison, bleed, slow, blind, confuse, roots them, knocks them up, silence, weaken. Words like "may"/"always" change the chance.' },
+            target: { type: 'string', description: '"self" or "party" for buffs and heals.' },
+            element: { enum: ['none', 'fire', 'water', 'earth', 'wind', 'lightning', 'ice', 'light', 'dark', 'nature', 'void', 'metal', 'spirit'] },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
+export const SKILL_IDEA_SCHEMA = `Return ONLY a JSON array of 1-5 SkillIdea objects:
+[{
+  "name": string,            // evocative, <= 32 chars, may contain {Name}
+  "fantasy": string,         // one flavor line
+  "description": string,     // plain words, NO numbers (the game computes numbers)
+  "kind": "active" | "passive" | "ultimate" | "utility",
+  "mechanics": [             // 1-3 parts; each becomes one effect component
+    { "creates"?: string,    // the thing: "football", "banana peel", "sapling turret", "pool of hot oil", "wall of thorns", "shadow clones"
+      "motion"?: string,     // verbs+modifiers: kicked/thrown/fired/lobbed/rains down/dashes/slashes/summons/raises/transforms into; curving, bouncing, piercing, homing, splits into, in a fan, fast, heavy
+      "behavior"?: string,   // fights beside you | shoots X at foes | heals allies | guards you | orbits you | explodes on contact | lingers | surrounds you | boosts speed and attack
+      "onHit"?: string,      // slip | stun | burn | freeze | chill | shock | poison | bleed | slow | blind | confuse | roots them | knocks them up | silence | weaken ("may" = rare, "always" = certain)
+      "target"?: "self" | "party",
+      "element"?: "none"|"fire"|"water"|"earth"|"wind"|"lightning"|"ice"|"light"|"dark"|"nature"|"void"|"metal"|"spirit" }
+  ]
+}]
+Rules:
+- Invent skills from the MEANING of the name (a football star kicks balls, a tree grows fighting saplings, a banana slips enemies on peels).
+- Never write numbers, damage, cooldowns or costs: the Skill Forge balances every idea to the character's rank/level Power Budget.
+- "passive" ideas become permanent stat bonuses (describe them with words like speed, attack, defense, crit, regeneration, lifesteal, mana, jump).
+- "ultimate" only when the request says the character may receive one.
+- Keep it playable in a 2D side-scroller: things are thrown, kicked, summoned, raised, dashed through, or fill an area.`;

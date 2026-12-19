@@ -1,0 +1,850 @@
+// ============================================================================
+// Game — the authoritative core. Owns sessions, online players, map instances,
+// the 30Hz simulation loop / 20Hz snapshots, the SystemContext handed to
+// pluggable systems, and routing of client messages.
+// ============================================================================
+import { performance } from 'node:perf_hooks';
+import { randomBytes } from 'node:crypto';
+import {
+  RANK_INDEX, RANKS, S_SEAT_FRACTION, S_SEAT_MAX, S_SEAT_MIN, SERVER_TICK_HZ, SNAPSHOT_HZ, encode,
+  type AiDirector, type C2S, type CharacterState, type ItemDef, type MapDef, type MobDef, type Rank, type S2C, type Stats,
+} from '@fate/shared';
+import type { GameSystem, KeyValueStore, OnlinePlayer, SystemContext } from './system';
+import type { Adapters } from './adapters';
+import { Accounts, type Account } from './accounts';
+import { Progression, canAdvance } from './progression';
+import { Inventory } from './inventory';
+import { createCharacterState, bumpDeed, STAT_KEYS, emptyLedger } from './character';
+import { withTimeout } from './adapters/load';
+import { MAPS, MAP_INDEX, TOWN_MAP_ID, startMapFor } from '../content/maps';
+import { MOB_MAP } from '../content/mobs';
+import { MapInstance } from '../world/mapInstance';
+import { Player, type PvpFlag } from '../world/player';
+import type { AttackSource, Combatant, WorldHost } from '../world/types';
+
+export const SERVER_VERSION = '0.1.0';
+export type Log = (scope: string, ...args: unknown[]) => void;
+
+export interface Session {
+  readonly id: string;
+  readonly ip: string;
+  account?: Account;
+  player?: Player;
+  creating: boolean;
+  send(msg: S2C): void;
+  sendRaw(raw: string): void;
+  close(code?: number, reason?: string): void;
+}
+
+export interface GameOptions {
+  store: KeyValueStore & { flush?(): void };
+  adapters: Adapters;
+  log: Log;
+  /** dev cheats (/level, /tp, …) and relaxed creation limits */
+  dev?: boolean;
+  staffTokens?: string[];
+  now?: () => number;
+}
+
+/** Messages the core always handles itself (never routed to systems). */
+const CORE_ONLY: ReadonlySet<C2S['t']> = new Set<C2S['t']>([
+  'hello', 'checkName', 'createCharacter', 'login', 'input', 'cast', 'basicAttack', 'usePortal', 'respawn', 'ping',
+  'advanceJob', 'allocateStat', 'setHotbar', 'npcInteract',
+]);
+const NAME_AI_TIMEOUT_MS = 4000;
+const NPC_LINE_TIMEOUT_MS = 1500;
+
+/** Optional extra wiring a social system may expose (T4). */
+interface SocialHooks {
+  pvpPermission?(attackerId: string, targetId: string): string | null;
+  onPlayerAttack?(attackerId: string, targetId: string): void;
+  clanNameOf?(playerId: string): string | undefined;
+  xpMultiplier?(playerId: string): number;
+}
+
+export interface TickStats { ticks: number; avgMs: number; maxMs: number; lastMs: number; players: number }
+
+export class Game {
+  readonly maps = new Map<string, MapInstance>();
+  readonly online = new Map<string, Player>();
+  readonly sessions = new Map<string, Session>();
+  readonly accounts: Accounts;
+  readonly ai: AiDirector;
+  readonly progression: Progression;
+  readonly items: Inventory;
+  readonly ctx: SystemContext;
+  readonly adapters: Adapters;
+  readonly store: KeyValueStore & { flush?(): void };
+  readonly dev: boolean;
+  systems: GameSystem[] = [];
+  private social: SocialHooks | null = null;
+
+  private readonly byName = new Map<string, Player>();
+  private readonly sessionOf = new Map<string, Session>();
+  private readonly routes = new Map<C2S['t'], GameSystem>();
+  private readonly itemIndex: Map<string, ItemDef>;
+  private readonly host: WorldHost;
+  private readonly logFn: Log;
+  private readonly clock: () => number;
+  private timers: NodeJS.Timeout[] = [];
+  private lastTick = 0;
+  private secondAcc = 0;
+  private seatCache = { at: 0, available: true };
+  readonly tickStats: TickStats = { ticks: 0, avgMs: 0, maxMs: 0, lastMs: 0, players: 0 };
+
+  constructor(opts: GameOptions) {
+    this.store = opts.store;
+    this.adapters = opts.adapters;
+    this.logFn = opts.log;
+    this.dev = opts.dev ?? false;
+    this.clock = opts.now ?? Date.now;
+    this.accounts = new Accounts(this.store, opts.staffTokens ?? []);
+    this.ai = this.adapters.createAi(this.store);
+    this.itemIndex = new Map(this.adapters.items.map((i) => [i.id, i]));
+    this.progression = new Progression(this);
+    this.items = new Inventory(this);
+    this.host = this.createHost();
+    for (const m of MAPS) this.maps.set(m.id, new MapInstance(m, this.host));
+    this.ctx = this.createContext();
+  }
+
+  async init(): Promise<void> {
+    this.systems = await this.adapters.loadSystems(this.ctx);
+    this.social = (this.systems.find((s) => typeof (s as SocialHooks).pvpPermission === 'function') as SocialHooks | undefined) ?? null;
+    for (const sys of this.systems) {
+      for (const t of sys.handles ?? []) {
+        if (CORE_ONLY.has(t)) continue;
+        if (this.routes.has(t)) { this.log('core', `message '${t}' claimed by both ${this.routes.get(t)!.name} and ${sys.name}; keeping the first`); continue; }
+        this.routes.set(t, sys);
+      }
+    }
+    this.log('core', `adapters: ${JSON.stringify(this.adapters.status())}`);
+  }
+
+  now(): number { return this.clock(); }
+  log(scope: string, ...args: unknown[]): void { this.logFn(scope, ...args); }
+  itemDef(id: string): ItemDef | undefined { return this.itemIndex.get(id); }
+  mobDef(id: string): MobDef | undefined { return MOB_MAP.get(id); }
+  mapOf(p: OnlinePlayer): MapInstance | undefined { return this.maps.get(p.mapId); }
+
+  /** Call a hook on every system, isolating failures. */
+  hook(name: string, fn: (s: GameSystem) => void): void {
+    for (const s of this.systems) {
+      try { fn(s); } catch (err) { this.log('system', `${s.name}.${name} threw`, err); }
+    }
+  }
+
+  // ==========================================================================
+  // loop
+  // ==========================================================================
+  start(): void {
+    this.lastTick = performance.now();
+    this.timers.push(setInterval(() => this.tick(), 1000 / SERVER_TICK_HZ));
+    this.timers.push(setInterval(() => this.broadcastSnapshots(), 1000 / SNAPSHOT_HZ));
+    this.timers.push(setInterval(() => this.saveAll(), 10_000));
+  }
+
+  stop(): void {
+    for (const t of this.timers) clearInterval(t);
+    this.timers = [];
+    this.saveAll();
+    this.store.flush?.();
+  }
+
+  tick(): void {
+    const t0 = performance.now();
+    const dt = Math.max(1, Math.min(100, t0 - this.lastTick));
+    this.lastTick = t0;
+    for (const inst of this.maps.values()) {
+      try { inst.step(dt); } catch (err) { this.log('world', `map ${inst.map.id} step failed`, err); }
+    }
+    for (const s of this.systems) {
+      if (!s.onTick) continue;
+      try { s.onTick(dt); } catch (err) { this.log('system', `${s.name}.onTick threw`, err); }
+    }
+    const now = this.now();
+    for (const p of this.online.values()) {
+      if (p.vitalsDirty && now - p.lastVitalsSent >= 200) {
+        p.vitalsDirty = false; p.lastVitalsSent = now;
+        p.send({ t: 'selfPatch', patch: { hp: p.char.hp, mp: p.char.mp } });
+      }
+    }
+    this.secondAcc += dt;
+    if (this.secondAcc >= 1000) { this.secondAcc -= 1000; this.everySecond(); }
+    const ms = performance.now() - t0;
+    const st = this.tickStats;
+    st.ticks++; st.lastMs = ms; st.maxMs = Math.max(st.maxMs, ms); st.avgMs = st.avgMs * 0.98 + ms * 0.02; st.players = this.online.size;
+  }
+
+  private everySecond(): void {
+    const now = this.now();
+    const hour = new Date(now).getHours();
+    for (const p of this.online.values()) {
+      const c = p.char;
+      bumpDeed(c.ledger, 'playTimeSec');
+      if (hour < 5) bumpDeed(c.ledger, 'nightPlaySec');
+      if (c.partyId) bumpDeed(c.ledger, 'partyTimeSec');
+      if (!p.alive) {
+        if (p.animUntil === Number.MAX_SAFE_INTEGER && now - (p.lastCombatAt || now) > 60_000) this.respawn(p);
+        continue;
+      }
+      // regeneration: every 3s; faster out of combat
+      if (c.ledger.playTimeSec % 3 === 0) {
+        const calm = now - p.lastCombatAt > 6000 ? 3 : 1;
+        const regen = p.buffs.filter((b) => b.stat === 'regen').reduce((a, b) => a + b.pct, 0) / 100;
+        const mpRegen = p.buffs.filter((b) => b.stat === 'mpregen').reduce((a, b) => a + b.pct, 0) / 100;
+        if (c.hp < c.derived.maxHp) p.hp = c.hp + c.derived.maxHp * (0.01 * calm + regen * 0.2);
+        if (c.mp < c.derived.maxMp) p.addMp(Math.max(1, Math.round(c.derived.maxMp * (0.015 * calm + mpRegen * 0.2))));
+      }
+    }
+  }
+
+  private broadcastSnapshots(): void {
+    for (const inst of this.maps.values()) {
+      if (inst.players.size === 0) continue;
+      const raw = encode(inst.snapshot());
+      for (const p of inst.players.values()) this.sessionOf.get(p.id)?.sendRaw(raw);
+    }
+  }
+
+  saveChar(c: CharacterState): void { this.store.set('characters', c.id, c); }
+  saveAll(): void { for (const p of this.online.values()) this.saveChar(p.char); }
+
+  // ==========================================================================
+  // messaging
+  // ==========================================================================
+  send(playerId: string, msg: S2C): void { this.online.get(playerId)?.send(msg); }
+
+  broadcastMap(mapId: string, msg: S2C): void {
+    const inst = this.maps.get(mapId);
+    if (!inst || inst.players.size === 0) return;
+    const raw = encode(msg);
+    for (const p of inst.players.values()) this.sessionOf.get(p.id)?.sendRaw(raw);
+  }
+
+  broadcastAll(msg: S2C): void {
+    const raw = encode(msg);
+    for (const p of this.online.values()) this.sessionOf.get(p.id)?.sendRaw(raw);
+  }
+
+  notify(p: Player, kind: Extract<S2C, { t: 'notify' }>['kind'], text: string): void { p.send({ t: 'notify', kind, text }); }
+  private err(s: Session, code: string, message: string): void { s.send({ t: 'error', code, message }); }
+
+  // ==========================================================================
+  // rules
+  // ==========================================================================
+  sSeatAvailable(): boolean {
+    const now = this.now();
+    if (now - this.seatCache.at < 5000) return this.seatCache.available;
+    const wau = this.accounts.weeklyActive(now);
+    const seats = Math.min(S_SEAT_MAX, Math.max(S_SEAT_MIN, Math.ceil(S_SEAT_FRACTION * wau)));
+    let held = 0;
+    for (const c of this.store.all<CharacterState>('characters')) if (c.rank === 'S') held++;
+    this.seatCache = { at: now, available: held < seats };
+    return this.seatCache.available;
+  }
+
+  canAttack(attackerId: string, targetId: string): boolean {
+    if (attackerId === targetId) return false;
+    const a = this.online.get(attackerId), b = this.online.get(targetId);
+    if (!a || !b || a.mapId !== b.mapId || !a.alive || !b.alive) return false;
+    const map = MAP_INDEX.get(a.mapId);
+    if (!map) return false;
+    const dueling = this.dueling(a, b);
+    if (!dueling && this.now() < b.respawnShieldUntil) return false;
+    const contestedOk = () => a.char.level >= 30 && b.char.level >= 30 && Math.abs(a.char.level - b.char.level) <= 15;
+    if (this.social?.pvpPermission) {
+      const reason = this.social.pvpPermission(attackerId, targetId);
+      if (!reason) return false;
+      return reason === 'contested' ? contestedOk() : true;
+    }
+    if (dueling) return true;
+    if (map.town) return false;
+    if (a.char.partyId && a.char.partyId === b.char.partyId) return false;
+    if (map.pvp === 'arena') return true;
+    if (map.pvp === 'contested') return contestedOk();
+    if (b.pvpFlags.has('outlaw')) return true;
+    if (flagRefs(a.pvpFlags.get('vendetta')).includes(targetId) || flagRefs(b.pvpFlags.get('vendetta')).includes(attackerId)) return true;
+    if (b.pvpFlags.has('bounty')) return true;
+    return false;
+  }
+
+  private dueling(a: Player, b: Player): boolean {
+    return flagRefs(a.pvpFlags.get('duel')).includes(b.id) && flagRefs(b.pvpFlags.get('duel')).includes(a.id);
+  }
+
+  // ==========================================================================
+  // world host (callbacks from map instances)
+  // ==========================================================================
+  private createHost(): WorldHost {
+    return {
+      now: () => this.now(),
+      canAttack: (a, b) => this.canAttack(a, b),
+      mobDef: (id) => this.mobDef(id),
+      partyOf: (id) => this.online.get(id)?.char.partyId,
+      broadcast: (mapId, msg) => this.broadcastMap(mapId, msg),
+      log: (scope, ...args) => this.log(scope, ...args),
+      refreshDerived: (id) => { const p = this.online.get(id); if (p) this.progression.refresh(p.char, p); },
+      bossLine: (mapId, text) => {
+        this.broadcastMap(mapId, { t: 'notify', kind: 'event', text });
+        this.broadcastMap(mapId, { t: 'chat', channel: 'map', from: 'Fate', text, time: this.now(), system: true });
+      },
+      onHitDealt: (src: AttackSource, _target: Combatant, amount: number) => {
+        if (src.ownerKind !== 'player') return;
+        const p = this.online.get(src.ownerId);
+        if (!p) return;
+        const l = p.char.ledger;
+        bumpDeed(l, 'damageDealt', amount);
+        bumpDeed(l, src.hitKind === 'melee' ? 'meleeHits' : src.hitKind === 'ranged' ? 'rangedHits' : 'magicHits');
+      },
+      onHealDone: (ownerId, amount) => {
+        const p = this.online.get(ownerId);
+        if (p) bumpDeed(p.char.ledger, 'healingDone', amount);
+      },
+      onPvpHit: (a, b) => { try { this.social?.onPlayerAttack?.(a, b); } catch (err) { this.log('system', 'social.onPlayerAttack threw', err); } },
+      pvpHpFloor: (a, b) => { const pa = this.online.get(a), pb = this.online.get(b); return pa && pb && this.dueling(pa, pb) ? 1 : 0; },
+      clanOf: (id) => { try { return this.social?.clanNameOf?.(id); } catch { return undefined; } },
+      onMobKilled: (mapId, mob, killerId) => this.onMobKilled(mapId, mob, killerId),
+      onPlayerKilled: (mapId, playerId, killerId) => this.onPlayerKilled(mapId, playerId, killerId),
+    };
+  }
+
+  private onMobKilled(mapId: string, mob: Parameters<WorldHost['onMobKilled']>[1], killerIdRaw: string | undefined): void {
+    const inst = this.maps.get(mapId);
+    if (!inst) return;
+    const contributors = [...mob.contributors.entries()].filter(([id]) => this.online.has(id) && this.online.get(id)!.mapId === mapId);
+    const total = contributors.reduce((a, [, d]) => a + d, 0);
+    if (total <= 0) return;
+    contributors.sort((a, b) => b[1] - a[1]);
+    const killerId = killerIdRaw && this.online.has(killerIdRaw) ? killerIdRaw : contributors[0][0];
+    const killer = this.online.get(killerId);
+    const def = mob.def;
+
+    for (const [pid, dmg] of contributors) {
+      const p = this.online.get(pid)!;
+      const share = dmg / total;
+      const diff = p.char.level - def.level;
+      const lvlFactor = diff > 10 ? Math.max(0.1, 1 - 0.08 * (diff - 10)) : diff < -10 ? 1.1 : 1;
+      const xp = Math.max(1, Math.round(def.xp * share * lvlFactor));
+      let routed = false;
+      for (const s of this.systems) {
+        if (!s.distributeXp) continue;
+        try {
+          const out = s.distributeXp(pid, xp, mapId, def.level);
+          if (Array.isArray(out)) {
+            routed = true;
+            for (const r of out) { const rp = this.online.get(r.playerId); if (rp) this.progression.grantXp(rp, r.xp, `kill:${def.id}`); }
+            break;
+          }
+        } catch (err) { this.log('system', `${s.name}.distributeXp threw`, err); }
+      }
+      if (!routed) this.progression.grantXp(p, Math.round(xp * (this.social?.xpMultiplier?.(pid) ?? 1)), `kill:${def.id}`);
+      if (def.boss) {
+        bumpDeed(p.char.ledger, 'bossKills');
+        if (def.level > p.char.level) bumpDeed(p.char.ledger, 'bossKillsAboveLevel');
+        this.progression.grantFatePoints(p.char, Math.max(10, Math.round(150 * share)), `boss:${def.id}`, p);
+      }
+      if (contributors.some(([oid]) => oid !== pid && RANK_INDEX[this.online.get(oid)!.char.rank] < RANK_INDEX[p.char.rank])) bumpDeed(p.char.ledger, 'helpedLowerRank');
+    }
+    if (killer) bumpDeed(killer.char.ledger, 'kills');
+
+    // loot
+    const fte = killer?.char.stats.fte ?? 0;
+    const rng = inst.rng;
+    const [gmin, gmax] = def.glyph;
+    const glyph = Math.round(rng.range(gmin, gmax) * (1 + fte * 0.002));
+    let k = 0;
+    const spot = () => mob.x + (k++ - 1) * 16 * (k % 2 === 0 ? 1 : -1);
+    if (glyph > 0 && rng.chance(def.boss ? 1 : 0.7)) inst.addDrop('glyph', 1, spot(), mob.y, killerId, glyph);
+    for (const d of def.drops) {
+      if (!this.itemDef(d.itemId)) continue;
+      if (rng.chance(Math.min(1, d.chance * (1 + fte * 0.003)))) inst.addDrop(d.itemId, 1, spot(), mob.y, killerId);
+    }
+    this.hook('onKill', (s) => s.onKill?.(killerId, { kind: 'mob', id: mob.id, mobId: def.id, boss: def.boss, level: def.level, mapId }));
+    if (def.boss) this.broadcastAll({ t: 'chat', channel: 'world', from: 'Fate', text: `${def.name} has fallen to ${killer?.name ?? 'the unknown'} in ${inst.map.name}.`, time: this.now(), system: true });
+  }
+
+  private onPlayerKilled(mapId: string, playerId: string, killerId: string | undefined): void {
+    const p = this.online.get(playerId);
+    if (!p) return;
+    const c = p.char;
+    p.lastCombatAt = this.now();
+    bumpDeed(c.ledger, 'deaths');
+    const map = MAP_INDEX.get(mapId);
+    const killer = killerId ? this.online.get(killerId) : undefined;
+    if (killer) {
+      bumpDeed(killer.char.ledger, 'pvpWins');
+      bumpDeed(c.ledger, 'pvpLosses');
+      this.hook('onKill', (s) => s.onKill?.(killer.id, { kind: 'player', id: p.id, level: c.level, mapId }));
+      this.broadcastMap(mapId, { t: 'chat', channel: 'map', from: 'Fate', text: `${killer.name} defeated ${p.name}.`, time: this.now(), system: true });
+    } else if (RANK_INDEX[c.rank] >= RANK_INDEX.B) {
+      this.progression.grantFatePoints(c, -10 * (map?.rankReq ? 3 : 1), 'death', p);
+    }
+    if (map?.pvp === 'contested') {
+      c.xp = Math.max(0, c.xp - Math.round(c.xpToNext * 0.03));
+      p.send({ t: 'selfPatch', patch: { xp: c.xp } });
+    }
+    this.hook('onDeath', (s) => s.onDeath?.(playerId, killerId));
+    p.send({ t: 'notify', kind: 'warning', text: 'You have fallen. Your name endures — respawn in Hearthmere.' });
+  }
+
+  // ==========================================================================
+  // system context
+  // ==========================================================================
+  private createContext(): SystemContext {
+    const charFor = (id: string): CharacterState | undefined => this.online.get(id)?.char ?? this.store.get<CharacterState>('characters', id);
+    return {
+      players: () => this.online.values(),
+      playerById: (id) => this.online.get(id),
+      playerByName: (name) => this.byName.get(String(name).toLowerCase()),
+      playersOnMap: (mapId) => [...(this.maps.get(mapId)?.players.values() ?? [])],
+      map: (id) => MAP_INDEX.get(id),
+      maps: () => MAPS,
+      mobDef: (id) => this.mobDef(id),
+      itemDef: (id) => this.itemDef(id),
+      itemDefs: () => [...this.itemIndex.values()],
+      send: (id, msg) => this.send(id, msg),
+      broadcastMap: (mapId, msg) => this.broadcastMap(mapId, msg),
+      broadcastAll: (msg) => this.broadcastAll(msg),
+      grantXp: (id, amount, reason) => { const p = this.online.get(id); if (p) this.progression.grantXp(p, amount, reason); },
+      grantGlyph: (id, amount) => { const p = this.online.get(id); if (p) this.progression.grantGlyph(p, amount); else { const c = charFor(id); if (c) { c.glyph = Math.max(0, c.glyph + amount); this.saveChar(c); } } },
+      grantFatePoints: (id, amount, reason) => { const c = charFor(id); if (c) { this.progression.grantFatePoints(c, amount, reason, this.online.get(id)); this.saveChar(c); } },
+      giveItem: (id, itemId, qty) => {
+        const c = charFor(id);
+        if (!c) return false;
+        const ok = this.items.give(c, itemId, qty);
+        const p = this.online.get(id);
+        if (ok && p) this.items.patchInventory(p);
+        if (ok && !p) this.saveChar(c);
+        return ok;
+      },
+      takeItem: (id, uid, qty) => {
+        const c = charFor(id);
+        if (!c) return false;
+        const ok = this.items.take(c, uid, qty);
+        const p = this.online.get(id);
+        if (ok && p) this.items.patchInventory(p);
+        if (ok && !p) this.saveChar(c);
+        return ok;
+      },
+      setRank: (id, rank, reason) => { const c = charFor(id); if (c && RANKS.includes(rank)) this.progression.setRank(c, rank, reason); },
+      pushSelf: (id) => { const p = this.online.get(id); if (p) p.send({ t: 'self', character: p.char }); },
+      setPvpFlag: (id, flag, on, meta) => {
+        const p = this.online.get(id);
+        if (!p) return;
+        if (on) p.pvpFlags.set(flag as PvpFlag, meta ?? {}); else p.pvpFlags.delete(flag as PvpFlag);
+      },
+      canAttack: (a, b) => this.canAttack(a, b),
+      spawnMobs: (mapId, mobId, count, x, w, opts) => this.maps.get(mapId)?.spawnMobs(mobId, count, x, w, opts) ?? [],
+      despawnTagged: (mapId, tag) => this.maps.get(mapId)?.despawnTagged(tag),
+      setMapEvent: (mapId, event) => { const inst = this.maps.get(mapId); if (inst) inst.event = event; },
+      now: () => this.now(),
+      log: (scope, ...args) => this.log(scope, ...args),
+      ai: this.ai,
+      storage: this.store,
+      sSeatAvailable: () => this.sSeatAvailable(),
+      snapOf: (id) => { const p = this.online.get(id); return p ? this.maps.get(p.mapId)?.playerSnap(p) : undefined; },
+    };
+  }
+
+  // ==========================================================================
+  // sessions
+  // ==========================================================================
+  connect(s: Session): void { this.sessions.set(s.id, s); }
+
+  disconnect(s: Session): void {
+    this.sessions.delete(s.id);
+    const p = s.player;
+    if (!p || this.sessionOf.get(p.id) !== s) return;
+    this.leaveWorld(p);
+    if (s.account) this.accounts.touch(s.account, this.now());
+  }
+
+  private leaveWorld(p: Player): void {
+    this.hook('onPlayerLeave', (sys) => sys.onPlayerLeave?.(p));
+    this.maps.get(p.mapId)?.removePlayer(p.id);
+    this.online.delete(p.id);
+    this.byName.delete(p.name.toLowerCase());
+    this.sessionOf.delete(p.id);
+    if (!p.alive) { p.char.hp = Math.max(1, Math.round(p.char.derived.maxHp * 0.5)); p.char.mapId = TOWN_MAP_ID; }
+    this.saveChar(p.char);
+  }
+
+  async handle(s: Session, msg: C2S): Promise<void> {
+    if (!msg || typeof msg !== 'object' || typeof (msg as { t?: unknown }).t !== 'string') return;
+    try {
+      switch (msg.t) {
+        case 'hello': return this.onHello(s, msg);
+        case 'ping': s.send({ t: 'pong', ts: Number(msg.ts) || 0, serverTime: this.now() }); return;
+        case 'checkName': return this.onCheckName(s, msg.name);
+        case 'createCharacter': return await this.onCreate(s, msg.name);
+        case 'login': return this.onLogin(s, msg.token);
+        default: break;
+      }
+      const p = s.player;
+      if (!p) { this.err(s, 'not_in_world', 'Create or log in to a character first.'); return; }
+      if (msg.t === 'chat' && typeof msg.text === 'string' && msg.text.startsWith('/') && (this.dev || p.staff) && this.devCommand(p, msg.text)) return;
+      const sys = this.routes.get(msg.t);
+      if (sys?.onMessage) { await sys.onMessage(p, msg); return; }
+      await this.coreMessage(p, msg);
+    } catch (err) {
+      this.log('net', `handler for '${msg.t}' failed`, err);
+      this.err(s, 'server', 'Something went wrong.');
+    }
+  }
+
+  private onHello(s: Session, msg: Extract<C2S, { t: 'hello' }>): void {
+    const acc = this.accounts.byTokenValue(msg.token);
+    if (acc) s.account = acc;
+    s.send({ t: 'welcome', serverTime: this.now(), version: SERVER_VERSION });
+  }
+
+  private onCheckName(s: Session, raw: unknown): void {
+    const name = String(raw ?? '').slice(0, 64);
+    const v = this.adapters.names.validateName(name);
+    if (!v.ok) { s.send({ t: 'nameCheck', name, available: false, reason: v.message ?? v.error }); return; }
+    const av = this.accounts.nameAvailability(v.canonical, this.now());
+    if (!av.available) {
+      s.send({ t: 'nameCheck', name: v.display, available: false, reason: av.reason === 'taken' ? 'That name is already written in the Book of Fate.' : 'That name is resting. It returns to the world soon.' });
+      return;
+    }
+    let omen: string | undefined;
+    try { omen = this.adapters.names.omenFor(this.adapters.names.analyzeName(v.display)); } catch { omen = undefined; }
+    s.send({ t: 'nameCheck', name: v.display, available: true, ...(omen ? { omen } : {}) });
+  }
+
+  private async onCreate(s: Session, raw: unknown): Promise<void> {
+    if (s.creating) return;
+    if (s.player) { this.err(s, 'in_world', 'You are already in the world.'); return; }
+    s.creating = true;
+    try {
+      const now = this.now();
+      const names = this.adapters.names;
+      const v = names.validateName(String(raw ?? '').slice(0, 64));
+      if (!v.ok) { this.err(s, `name_${v.error ?? 'invalid'}`, v.message ?? 'That name cannot be written.'); return; }
+      const account = s.account ?? this.accounts.create(now);
+      s.account = account;
+      if (!this.dev && !account.staff && this.accounts.creationsLeft(account, now) <= 0) {
+        this.err(s, 'create_limit', 'Fate allows two new names per day. Return tomorrow.');
+        return;
+      }
+      if (!this.accounts.nameAvailability(v.canonical, now).available) { this.err(s, 'name_taken', 'That name is already written in the Book of Fate.'); return; }
+
+      const genome = this.ai.online
+        ? await names.analyzeNameWithAi(v.display, this.ai, NAME_AI_TIMEOUT_MS)
+        : names.analyzeName(v.display);
+      if (!this.accounts.claimName(v.canonical, 'pending', this.now())) { this.err(s, 'name_taken', 'Someone wrote that name a heartbeat before you.'); return; }
+
+      const charId = `c_${randomBytes(8).toString('hex')}`;
+      let rank: Rank = genome.birthRank;
+      const titles: string[] = [];
+      if (rank === 'S' && !this.sSeatAvailable()) { rank = 'A'; titles.push('Unseated Sovereign'); }
+      const forge = this.adapters.forge;
+      const out = forge.forgeJob({
+        genome, rank, rankPower: genome.rankPower, jobIndex: 0, level: 1, deeds: forge.deedVectorFromLedger(emptyLedger()), previousSkills: [],
+      }, null);
+      const starting: { itemId: string; qty: number; uid: string }[] = [];
+      const char = createCharacterState({
+        id: charId, genome, rank, job: out.job, skills: [...out.newSkills, ...out.upgradedSkills], mapId: startMapFor(rank),
+        startingItems: starting, titles, now: this.now(),
+      });
+      for (const [id, qty] of [['potion_hp_s', 20], ['potion_mp_s', 10], ['scroll_return', 1]] as const) this.items.give(char, id, qty);
+      const weaponId = `wpn_${genome.appearance.weapon}_t1`;
+      if (genome.appearance.weapon !== 'none' && this.itemDef(weaponId)) {
+        char.equipment.weapon = { itemId: weaponId, qty: 1, uid: `i_${randomBytes(6).toString('hex')}` };
+      }
+      this.progression.refresh(char);
+      char.hp = char.derived.maxHp; char.mp = char.derived.maxMp;
+      if (account.staff) char.titles.push('Staff');
+
+      this.store.set('names', v.canonical, { canonical: v.canonical, charId, status: 'active', since: this.now() });
+      this.saveChar(char);
+      this.accounts.noteCreation(account, charId, this.now());
+      this.log('core', `created ${genome.display} (${genome.birthRank}${rank !== genome.birthRank ? `→${rank}` : ''}, power ${genome.rankPower}, ${genome.archetype})`);
+
+      s.send({
+        t: 'characterCreated', token: account.token, character: char,
+        reveal: { rank: genome.birthRank, rankPower: genome.rankPower, concept: genome.concept, omen: names.omenFor(genome) },
+      });
+      this.enterWorld(s, char, account);
+    } finally {
+      s.creating = false;
+    }
+  }
+
+  private onLogin(s: Session, token: unknown): void {
+    const account = this.accounts.byTokenValue(typeof token === 'string' ? token : undefined);
+    if (!account) { this.err(s, 'bad_token', 'That token is not known to Fate.'); return; }
+    s.account = account;
+    const charId = account.lastCharId ?? account.characterIds[account.characterIds.length - 1];
+    const char = charId ? this.store.get<CharacterState>('characters', charId) : undefined;
+    if (!char) { this.err(s, 'no_character', 'This account has no character yet.'); return; }
+    if (s.player && s.player.id === char.id) { s.send({ t: 'loggedIn', character: char }); return; }
+    if (s.player) this.leaveWorld(s.player);
+    this.accounts.touch(account, this.now());
+    s.send({ t: 'loggedIn', character: char });
+    this.enterWorld(s, char, account);
+  }
+
+  private enterWorld(s: Session, char: CharacterState, account: Account): void {
+    const existing = this.online.get(char.id);
+    if (existing) {
+      const old = this.sessionOf.get(char.id);
+      this.leaveWorld(existing);
+      if (old && old !== s) { old.player = undefined; old.send({ t: 'error', code: 'session_replaced', message: 'This character logged in elsewhere.' }); old.close(4000, 'replaced'); }
+    }
+    const p = new Player(char, (m) => s.send(m), account.id, !!account.staff, this.adapters.forge.basicAttackFor(char.genome), this.now());
+    s.player = p;
+    this.online.set(p.id, p);
+    this.byName.set(p.name.toLowerCase(), p);
+    this.sessionOf.set(p.id, s);
+    this.progression.refresh(char);
+    if (char.hp <= 0) char.hp = Math.max(1, Math.round(char.derived.maxHp * 0.5));
+    let mapId = this.maps.has(char.mapId) ? char.mapId : TOWN_MAP_ID;
+    const req = MAP_INDEX.get(mapId)?.rankReq;
+    if (req && RANK_INDEX[char.rank] < RANK_INDEX[req]) mapId = TOWN_MAP_ID;
+    const spawn = this.defaultSpawn(MAP_INDEX.get(mapId)!);
+    this.placeOnMap(p, mapId, spawn.x, spawn.y, null);
+    p.respawnShieldUntil = this.now() + 3000;
+    this.hook('onPlayerJoin', (sys) => sys.onPlayerJoin?.(p));
+  }
+
+  // ==========================================================================
+  // maps
+  // ==========================================================================
+  defaultSpawn(map: MapDef): { x: number; y: number } {
+    if (map.town) return { x: Math.round(map.width * 0.44), y: map.groundY };
+    const p = map.portals[0];
+    return p ? { x: p.x + 36, y: p.y } : { x: 100, y: map.groundY };
+  }
+
+  /** Move a player into a map instance and send mapEnter. `from` null = login. */
+  placeOnMap(p: Player, mapId: string, x: number, y: number, from: string | null): void {
+    const inst = this.maps.get(mapId);
+    if (!inst) return;
+    if (from) this.maps.get(from)?.removePlayer(p.id);
+    inst.addPlayer(p, x, y);
+    const l = p.char.ledger;
+    if (!l.mapsVisited.includes(mapId)) { l.mapsVisited.push(mapId); l.sinceAdvance.mapsVisited += 1; }
+    const mobDefs = inst.mobDefIds().map((id) => this.mobDef(id)).filter((m): m is MobDef => !!m);
+    p.send({ t: 'mapEnter', map: inst.map, mobDefs, itemDefs: [...this.itemIndex.values()], youId: p.id, spawnX: x, spawnY: y });
+    for (const other of inst.players.values()) if (other.transform) p.send({ t: 'transform', entityId: other.id, visual: other.transform.visual });
+    if (from && from !== mapId) this.hook('onMapChange', (s) => s.onMapChange?.(p, from, mapId));
+  }
+
+  changeMap(p: Player, mapId: string, portalId?: string): boolean {
+    const map = MAP_INDEX.get(mapId);
+    if (!map) return false;
+    const portal = portalId ? map.portals.find((q) => q.id === portalId) : undefined;
+    const spot = portal ? { x: portal.x, y: portal.y } : this.defaultSpawn(map);
+    this.placeOnMap(p, mapId, spot.x, spot.y, p.mapId);
+    return true;
+  }
+
+  teleportTown(p: Player): void { this.changeMap(p, TOWN_MAP_ID); }
+
+  respawn(p: Player): void {
+    if (p.alive) return;
+    const c = p.char;
+    c.hp = Math.max(1, Math.round(c.derived.maxHp * 0.5));
+    c.mp = Math.max(c.mp, Math.round(c.derived.maxMp * 0.5));
+    p.animOverride = null; p.animUntil = 0;
+    p.statuses.clear();
+    const now = this.now();
+    p.respawnShieldUntil = now + 3000;
+    p.invulnUntil = now + 3000;
+    this.changeMap(p, TOWN_MAP_ID);
+    p.send({ t: 'selfPatch', patch: { hp: c.hp, mp: c.mp } });
+  }
+
+  private usePortal(p: Player, portalId: string): void {
+    const inst = this.mapOf(p);
+    const portal = inst?.map.portals.find((q) => q.id === portalId);
+    if (!inst || !portal) { p.send({ t: 'error', code: 'portal', message: 'There is no gate here.' }); return; }
+    if (!p.alive) return;
+    if (Math.abs(portal.x - p.x) > 52 || Math.abs(portal.y - p.y) > 70) { p.send({ t: 'error', code: 'portal_far', message: 'Step closer to the gate.' }); return; }
+    const target = MAP_INDEX.get(portal.toMap);
+    if (!target) return;
+    const req = portal.rankReq ?? target.rankReq;
+    if (req && RANK_INDEX[p.char.rank] < RANK_INDEX[req]) {
+      p.send({ t: 'error', code: 'rank_gate', message: `The gate does not open for you. ${target.name} admits rank ${req} and above.` });
+      return;
+    }
+    this.changeMap(p, target.id, portal.toPortal);
+  }
+
+  // ==========================================================================
+  // core message handlers
+  // ==========================================================================
+  private async coreMessage(p: Player, msg: C2S): Promise<void> {
+    const inst = this.mapOf(p);
+    switch (msg.t) {
+      case 'input': {
+        const i = msg.input;
+        if (!i || typeof i.seq !== 'number') return;
+        if (p.inputs.length < 90) p.inputs.push({ seq: i.seq, left: !!i.left, right: !!i.right, up: !!i.up, down: !!i.down, jump: !!i.jump, dtMs: Number(i.dtMs) || 0 });
+        return;
+      }
+      case 'cast': {
+        const skill = p.char.skills.find((s) => s.id === msg.skillId);
+        if (!skill || !inst) { p.send({ t: 'error', code: 'skill', message: 'You do not know that skill.' }); return; }
+        const err = inst.castSkill(p, skill, Number(msg.aimX), Number(msg.aimY), msg.facing === -1 ? -1 : 1, false);
+        if (err && err !== 'cooldown' && err !== 'busy') p.send({ t: 'error', code: `cast_${err}`, message: CAST_ERRORS[err] ?? 'You cannot do that now.' });
+        return;
+      }
+      case 'basicAttack': {
+        if (!inst) return;
+        const facing = msg.facing === -1 ? -1 : 1;
+        inst.castSkill(p, p.basic, p.x + facing * 200, p.y - 22, facing, true);
+        return;
+      }
+      case 'usePortal': return this.usePortal(p, String(msg.portalId));
+      case 'respawn': return this.respawn(p);
+      case 'pickup': {
+        if (!inst || !p.alive) return;
+        const d = inst.takeDrop(p);
+        if (!d) return;
+        if (d.itemId === 'glyph') { this.progression.grantGlyph(p, d.glyph ?? 0); p.send({ t: 'notify', kind: 'loot', text: `+${d.glyph ?? 0} Glyph` }); return; }
+        if (!this.items.give(p.char, d.itemId, d.qty)) { inst.addDrop(d.itemId, d.qty, d.x, d.y, p.id); p.send({ t: 'error', code: 'full', message: 'Your bag is full.' }); return; }
+        this.items.patchInventory(p);
+        p.send({ t: 'notify', kind: 'loot', text: `Picked up ${this.itemDef(d.itemId)?.name ?? d.itemId}${d.qty > 1 ? ` ×${d.qty}` : ''}` });
+        return;
+      }
+      case 'allocateStat': {
+        const stat = msg.stat as keyof Stats;
+        const amount = Math.floor(Number(msg.amount));
+        if (!STAT_KEYS.includes(stat) || !(amount > 0) || amount > p.char.freeStatPoints) return;
+        p.char.stats[stat] += amount;
+        p.char.freeStatPoints -= amount;
+        this.progression.refresh(p.char, p);
+        p.send({ t: 'selfPatch', patch: { stats: p.char.stats, freeStatPoints: p.char.freeStatPoints, derived: p.char.derived } });
+        return;
+      }
+      case 'setHotbar': {
+        const slot = Math.floor(Number(msg.slot));
+        if (!(slot >= 0 && slot < 10)) return;
+        const ref = msg.ref;
+        if (ref !== null && !p.char.skills.some((s) => s.id === ref) && !this.itemDef(String(ref)) && !p.char.inventory.some((e) => e.uid === ref)) return;
+        p.char.hotbar[slot] = ref === null ? null : String(ref);
+        p.send({ t: 'selfPatch', patch: { hotbar: p.char.hotbar } });
+        return;
+      }
+      case 'useItem': return this.items.use(p, String(msg.uid));
+      case 'equip': return this.items.equip(p, String(msg.uid));
+      case 'unequip': return this.items.unequip(p, String(msg.slot));
+      case 'shopBuy': return this.items.buy(p, String(msg.npcId), String(msg.itemId), Number(msg.qty));
+      case 'shopSell': return this.items.sell(p, String(msg.uid), Number(msg.qty));
+      case 'npcInteract': return await this.npcInteract(p, String(msg.npcId));
+      case 'advanceJob': return await this.progression.advanceJob(p);
+      case 'chat': return this.chat(p, msg);
+      default:
+        p.send({ t: 'error', code: 'unavailable', message: `'${msg.t}' is not available on this server yet.` });
+    }
+  }
+
+  private async npcInteract(p: Player, npcId: string): Promise<void> {
+    const inst = this.mapOf(p);
+    const npc = inst?.map.npcs.find((n) => n.id === npcId);
+    if (!inst || !npc) return;
+    if (Math.abs(npc.x - p.x) > 220 || Math.abs(npc.y - p.y) > 160) { p.send({ t: 'error', code: 'npc_far', message: 'Walk closer to talk.' }); return; }
+    const c = p.char;
+    if (npc.role === 'shop' && this.routes.has('shopBuy')) {
+      // the economy system opens its own shop window from onNpcInteract
+      this.hook('onNpcInteract', (s) => s.onNpcInteract?.(p, npc.id));
+      return;
+    }
+    let lines = [...npc.lines];
+    if (this.ai.online) {
+      const recent = [`level ${c.level}`, `${c.ledger.kills} kills`, `${c.ledger.deaths} deaths`, c.job.title];
+      const line = await withTimeout(this.ai.npcLine({ npcName: npc.name, npcRole: npc.role, playerName: c.genome.display, rank: c.rank, concept: c.genome.concept, recent }), NPC_LINE_TIMEOUT_MS);
+      if (line) lines = [line, ...lines];
+    }
+    const dialog: Extract<S2C, { t: 'npcDialog' }> = { t: 'npcDialog', npcId: npc.id, name: npc.name, lines };
+    if (npc.role === 'shop') {
+      const shop = this.items.shopFor(p, npc.id);
+      if (shop) dialog.shop = shop.shop.items.map((i) => ({ itemId: i.id, price: this.adapters.shops.buyPrice(i, c.rank) }));
+    }
+    if (npc.role === 'job') {
+      dialog.canAdvance = canAdvance(c);
+      if (!dialog.canAdvance) {
+        const next = [1, 10, 30, 60, 100, 150][c.job.index + 1];
+        dialog.lines = [...dialog.lines, next ? `Return at level ${next}. Your next chapter waits.` : 'Your story is complete. Live it well.'];
+      }
+    }
+    for (const s of this.systems) {
+      if (!s.onNpcInteract) continue;
+      try {
+        const extra = s.onNpcInteract(p, npc.id);
+        if (extra?.lines?.length) dialog.lines = [...dialog.lines, ...extra.lines];
+        if (extra?.quests?.length) dialog.quests = [...(dialog.quests ?? []), ...extra.quests];
+      } catch (err) { this.log('system', `${s.name}.onNpcInteract threw`, err); }
+    }
+    p.send(dialog);
+  }
+
+  private chat(p: Player, msg: Extract<C2S, { t: 'chat' }>): void {
+    const text = String(msg.text ?? '').trim().slice(0, 200);
+    if (!text) return;
+    const line: S2C = { t: 'chat', channel: msg.channel, from: p.name, fromRank: p.char.rank, text, time: this.now() };
+    switch (msg.channel) {
+      case 'world': this.broadcastAll(line); return;
+      case 'whisper': {
+        const to = msg.to ? this.byName.get(msg.to.toLowerCase()) : undefined;
+        if (!to) { p.send({ t: 'error', code: 'whisper', message: 'No one by that name is listening.' }); return; }
+        to.send(line); p.send(line); return;
+      }
+      case 'party':
+      case 'clan': {
+        const key = msg.channel === 'party' ? p.char.partyId : p.char.clanId;
+        if (!key) { p.send({ t: 'error', code: 'chat', message: `You are not in a ${msg.channel}.` }); return; }
+        for (const o of this.online.values()) if ((msg.channel === 'party' ? o.char.partyId : o.char.clanId) === key) o.send(line);
+        return;
+      }
+      default: this.broadcastMap(p.mapId, line);
+    }
+  }
+
+  // ==========================================================================
+  // dev / staff commands
+  // ==========================================================================
+  /** Returns false for commands it does not know (they fall through to chat systems). */
+  private devCommand(p: Player, text: string): boolean {
+    const [cmd, ...args] = text.slice(1).trim().split(/\s+/);
+    if (!DEV_COMMANDS.has(cmd)) return false;
+    const c = p.char;
+    const reply = (t: string) => p.send({ t: 'chat', channel: 'system', from: 'Fate', text: t, time: this.now(), system: true });
+    switch (cmd) {
+      case 'level': {
+        const target = Math.max(1, Math.min(200, Number(args[0]) || c.level + 1));
+        while (c.level < target) this.progression.grantXp(p, c.xpToNext - c.xp, 'dev');
+        reply(`Level ${c.level}.`); return true;
+      }
+      case 'xp': this.progression.grantXp(p, Number(args[0]) || 100, 'dev'); return true;
+      case 'glyph': this.progression.grantGlyph(p, Number(args[0]) || 1000); return true;
+      case 'fp': this.progression.grantFatePoints(c, Number(args[0]) || 100, 'dev', p); return true;
+      case 'rank': if (RANKS.includes(args[0] as Rank)) this.progression.setRank(c, args[0] as Rank, 'dev'); return true;
+      case 'tp': if (!this.changeMap(p, args[0] ?? TOWN_MAP_ID, args[1])) reply('Unknown map.'); return true;
+      case 'heal': p.hp = c.derived.maxHp; p.addMp(c.derived.maxMp); return true;
+      case 'spawn': { const ids = this.mapOf(p)?.spawnMobs(args[0] ?? 'puddle_slime', Number(args[1]) || 1, p.x - 100, 200) ?? []; reply(`Spawned ${ids.length}.`); return true; }
+      case 'advance': void this.progression.advanceJob(p, true); return true;
+      case 'item': { const ok = this.items.give(c, args[0] ?? '', Number(args[1]) || 1); if (ok) this.items.patchInventory(p); reply(ok ? 'Given.' : 'Unknown item.'); return true; }
+      case 'where': reply(`${p.mapId} @ ${Math.round(p.x)},${Math.round(p.y)}`); return true;
+      case 'stats': reply(`tick avg ${this.tickStats.avgMs.toFixed(2)}ms max ${this.tickStats.maxMs.toFixed(2)}ms, ${this.online.size} online, adapters ${JSON.stringify(this.adapters.status())}`); return true;
+      case 'help': default: reply('Commands: /level n, /xp n, /glyph n, /fp n, /rank X, /tp map [portal], /heal, /spawn mob n, /advance, /item id n, /where, /stats'); return true;
+    }
+  }
+}
+
+const DEV_COMMANDS = new Set(['level', 'xp', 'glyph', 'fp', 'rank', 'tp', 'heal', 'spawn', 'advance', 'item', 'where', 'stats', 'help']);
+
+/** ids referenced by a pvp flag's meta: opponentId / targetId / with / target / targets[] */
+function flagRefs(m: Record<string, unknown> | undefined): unknown[] {
+  if (!m) return [];
+  const list = Array.isArray(m.targets) ? m.targets : [];
+  return [m.opponentId, m.targetId, m.with, m.target, ...list].filter((v) => v !== undefined);
+}
+
+const CAST_ERRORS: Record<string, string> = {
+  dead: 'You cannot act while fallen.', passive: 'That skill is always active.', stunned: 'You cannot act right now.',
+  silenced: 'You are silenced.', mp: 'Not enough MP.',
+};

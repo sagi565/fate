@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fate — FX & Audio Gallery (T9)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { color-scheme: dark; --ink: #ece4f8; --mute: #a596c0; --gold: #f4c860; --panel: rgba(28, 22, 42, .92); --line: #3a2f52; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(ellipse at 30% 0%, #2a2044, #0c0a14 70%); color: var(--ink); font: 13px/1.35 'Pixelify Sans', system-ui, sans-serif; min-height: 100vh; }
+    header { display: flex; align-items: baseline; gap: 14px; padding: 14px 22px 10px; }
+    header h1 { margin: 0; font-size: 22px; letter-spacing: .05em; color: var(--gold); text-shadow: 0 2px 0 #3a2410; }
+    header p { margin: 0; color: var(--mute); }
+    .wrap { display: flex; gap: 16px; padding: 0 22px 22px; align-items: flex-start; }
+    #stage-wrap { position: relative; flex: none; }
+    #stage { width: 1280px; height: 720px; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 18px 60px rgba(0,0,0,.55); }
+    #stage canvas { display: block; image-rendering: pixelated; }
+    .stats { position: absolute; left: 10px; bottom: 8px; font: 12px 'Silkscreen', monospace; color: #fff; opacity: .7; text-shadow: 0 1px 0 #000; pointer-events: none; }
+    #panel { flex: 1; min-width: 300px; max-width: 520px; max-height: calc(100vh - 80px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 14px 14px; }
+    section h3 { margin: 12px 0 6px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); font-family: 'Silkscreen', monospace; font-weight: 400; }
+    .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+    button { font: inherit; color: var(--ink); background: linear-gradient(#3a2f58, #2a2142); border: 1px solid #54457a; border-bottom-color: #1c162e; border-radius: 6px; padding: 5px 10px; cursor: pointer; transition: transform .06s, background .12s; }
+    button:hover { background: linear-gradient(#4a3c70, #33285a); border-color: #7a64b0; }
+    button:active { transform: translateY(1px); }
+    .vol { display: flex; align-items: center; gap: 10px; margin: 4px 0; }
+    .vol span { width: 56px; color: var(--mute); text-transform: capitalize; }
+    .vol input { flex: 1; accent-color: var(--gold); }
+  </style>
+</head>
+<body>
+  <header><h1>Fate · FX &amp; Audio</h1><p>Every effect is procedural. Click anything; space fires the free kick.</p></header>
+  <div class="wrap">
+    <div id="stage-wrap"><div id="stage"></div></div>
+    <aside id="panel"></aside>
+  </div>
+  <script type="module" src="/src/fx/gallery.ts"></script>
+</body>
+</html>

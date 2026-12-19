@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fate — Art Gallery (T7)</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #14101c; color: #e8e2f0; font: 13px/1.4 system-ui, sans-serif; }
+    header { padding: 18px 24px 4px; }
+    h1 { margin: 0; font-size: 20px; letter-spacing: .04em; }
+    h2 { margin: 28px 24px 10px; font-size: 15px; color: #f0c860; letter-spacing: .06em; text-transform: uppercase; }
+    .row { display: flex; flex-wrap: wrap; gap: 14px; padding: 0 24px; align-items: flex-end; }
+    .card { background: #1e1828; border: 1px solid #2e2640; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .card .lbl { font-size: 11px; color: #a89cc0; text-align: center; max-width: 220px; }
+    canvas, img { image-rendering: pixelated; image-rendering: crisp-edges; }
+    .stage { background: linear-gradient(#3a5a8a, #7ab0d8 70%, #5a8a4a 70%); }
+    .sheet { background: #2a2238; }
+  </style>
+</head>
+<body>
+  <header><h1>Fate — procedural art gallery</h1><div id="stats"></div></header>
+  <main id="root"></main>
+  <script type="module" src="/src/art/gallery.ts"></script>
+</body>
+</html>

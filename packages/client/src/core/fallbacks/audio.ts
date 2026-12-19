@@ -1,0 +1,10 @@
+// Placeholder AudioApi — silent. Used only when src/audio (T9) is missing.
+import type { AudioApi } from '../../contracts';
+
+export const fallbackAudio: AudioApi = {
+  unlock() {},
+  sfx() {},
+  music() {},
+  leitmotif() {},
+  setVolume() {},
+};

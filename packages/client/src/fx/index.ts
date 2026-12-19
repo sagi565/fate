@@ -1,0 +1,176 @@
+// ============================================================================
+// FX engine (T9). Implements FxApi from ../contracts.
+//
+// Wiring (T6):
+//   fx.attach(scene, id => ({ x, y, facing, sprite?, boss? }))   // y = feet by default
+//   fx.useAudio(audio); fx.setLocalPlayer(myId);                 // optional extras
+//   fx.setGroundProbe((x, y) => groundY | undefined);            // optional, for rain splashes
+//   every frame:  fx.update(time, deltaMs)
+//   on snapshot:  fx.syncProjectiles(list, alpha) / syncSummons / syncZones
+// Depth bands: see FX_DEPTH (entities should sit between 10 and 50).
+// ============================================================================
+import Phaser from 'phaser';
+import type { DamageEvent, ProjectileSnap, Rank, S2C, SummonSnap, WorldEventSnap, ZoneSnap } from '@fate/shared';
+import type { ArtApi, AudioApi, FxApi } from '../contracts';
+import type { Facing } from '@fate/shared';
+import { ensureFxTextures } from './textures';
+import { Particles, FX_DEPTH } from './particles';
+import { FxCtx, type EntityRef, type FxConfig } from './kit';
+import { Feel } from './feel';
+import { DamageNumbers } from './numbers';
+import { SkillFx } from './skills';
+import { EntityFx } from './entities';
+import { WeatherFx } from './weather';
+import { AuraFx } from './aura';
+import { damageEvent, death, levelUp } from './moments';
+import { setArtProvider } from './visuals';
+
+export { FX_DEPTH };
+export type { EntityRef, FxConfig };
+
+class FxEngine implements FxApi {
+  private ctx: FxCtx | null = null;
+  private feel: Feel | null = null;
+  private numbers: DamageNumbers | null = null;
+  private skills: SkillFx | null = null;
+  private ents: EntityFx | null = null;
+  private weather: WeatherFx | null = null;
+  private auras: AuraFx | null = null;
+  private pending: { audio: AudioApi | null; local: string | null; ground: FxCtx['groundAt']; config: Partial<FxConfig>; offset: number } = { audio: null, local: null, ground: null, config: {}, offset: 0 };
+  private lastHitStop = 0;
+  private lastFlash = 0;
+  private lastHurt = 0;
+
+  attach(scene: Phaser.Scene, resolveEntity: (id: string) => { x: number; y: number; facing: Facing } | undefined): void {
+    this.detach();
+    ensureFxTextures(scene);
+    const p = new Particles(scene);
+    const ctx = new FxCtx(scene, p, resolveEntity as (id: string) => EntityRef | undefined);
+    ctx.audio = this.pending.audio; ctx.localId = this.pending.local; ctx.groundAt = this.pending.ground; ctx.clockOffset = this.pending.offset;
+    Object.assign(ctx.config, this.pending.config);
+    const feel = new Feel(scene, () => ctx.config.shake);
+    ctx.shake = (px, ms) => feel.shake(px, ms);
+    this.ctx = ctx;
+    this.feel = feel;
+    this.numbers = new DamageNumbers(scene, p.layers.numbers);
+    this.skills = new SkillFx(ctx, (s) => this.numbers?.spawn(s));
+    this.ents = new EntityFx(ctx);
+    this.weather = new WeatherFx(ctx);
+    this.auras = new AuraFx(ctx);
+    scene.events.once('shutdown', () => this.detach());
+    scene.events.once('destroy', () => this.detach());
+  }
+
+  /** Tear everything down (called automatically on scene shutdown). */
+  detach(): void {
+    if (!this.ctx) return;
+    this.feel?.reset();
+    this.ents?.clear(); this.skills?.clear(); this.auras?.clear(); this.weather?.clear(); this.numbers?.clear();
+    this.ctx.p.destroy();
+    this.ctx = null; this.feel = null; this.numbers = null; this.skills = null; this.ents = null; this.weather = null; this.auras = null;
+  }
+
+  // ------------------------------------------------------------------ optional wiring (beyond FxApi)
+  useAudio(audio: AudioApi | null): void { this.pending.audio = audio; if (this.ctx) this.ctx.audio = audio; }
+  useArt(art: ArtApi | null): void { setArtProvider(art); }
+  setLocalPlayer(id: string | null): void { this.pending.local = id; if (this.ctx) this.ctx.localId = id; }
+  setGroundProbe(fn: ((x: number, y: number) => number | undefined) | null): void { this.pending.ground = fn; if (this.ctx) this.ctx.groundAt = fn; }
+  setServerClockOffset(ms: number): void { this.pending.offset = ms; if (this.ctx) this.ctx.clockOffset = ms; }
+  configure(c: Partial<FxConfig>): void { Object.assign(this.pending.config, c); if (this.ctx) Object.assign(this.ctx.config, c); }
+  /** Current FX time scale (≈0 during hit-stop). Core may scale its own interpolation with it. */
+  get timeScale(): number { return this.feel?.timeScale ?? 1; }
+  get particleCount(): number { return this.ctx?.p.count ?? 0; }
+
+  // ------------------------------------------------------------------ FxApi
+  playSkill(msg: Extract<S2C, { t: 'skillFx' }>): void { this.skills?.play(msg); }
+  syncProjectiles(list: ProjectileSnap[], alpha: number): void { this.ents?.syncProjectiles(list, alpha); }
+  syncSummons(list: SummonSnap[], alpha: number): void { this.ents?.syncSummons(list, alpha); }
+  syncZones(list: ZoneSnap[]): void { this.ents?.syncZones(list); }
+
+  damage(events: DamageEvent[]): void {
+    const ctx = this.ctx, numbers = this.numbers;
+    if (!ctx || !numbers) return;
+    let stop = 0, shake = 0, flash = 0, hurt = false;
+    for (const e of events) {
+      const ref = ctx.resolve(e.targetId);
+      const boss = !!ref?.boss;
+      const mine = !ctx.localId || e.sourceId === ctx.localId;
+      const onMe = !!ctx.localId && e.targetId === ctx.localId;
+      // numbers float from above the head
+      const headY = ref ? ctx.bodyY(ref.y) - (ref.height ?? ctx.config.bodyHeight) * 0.5 - 6 : e.y - 26;
+      const x = ref?.x ?? e.x;
+      const kind = e.heal ? 'heal' : e.amount <= 0 ? 'miss' : onMe ? 'hurt' : e.crit ? 'crit' : 'normal';
+      const text = kind === 'miss' ? 'MISS' : (e.heal ? '+' : '') + Math.round(Math.abs(e.amount)).toString();
+      numbers.spawn({ x, y: headY, targetId: e.targetId, text, kind, element: e.element, status: e.status, big: boss && e.crit });
+      if (e.amount > 0) {
+        damageEvent(ctx, e, boss);
+        this.hitFlash(ref);
+        if (!e.heal && (mine || onMe)) {
+          stop = Math.max(stop, e.crit ? 95 : boss ? 60 : 45);
+          shake = Math.max(shake, onMe ? 3 : e.crit ? (boss ? 5 : 3.5) : boss ? 2 : 1.2);
+          if (e.crit) flash = Math.max(flash, boss ? 0.14 : 0.07);
+        }
+        hurt ||= onMe && !e.heal;
+      }
+    }
+    // throttle hit-stop so rapid multi-hits don't feel like lag
+    const now = performance.now();
+    if (stop > 0 && now - this.lastHitStop > 110) { this.feel?.hitStop(stop); this.lastHitStop = now; }
+    if (shake > 0) this.feel?.shake(shake, shake > 3 ? 260 : 160);
+    if (flash > 0 && now - this.lastFlash > 450) { ctx.screenFlash(0xffffff, flash, 120); this.lastFlash = now; }
+    if (hurt && now - this.lastHurt > 300) { ctx.screenFlash(0xff2040, 0.16, 260); this.lastHurt = now; }
+  }
+
+  private flashing = new WeakMap<Phaser.GameObjects.Sprite, { tl: number; tr: number; bl: number; br: number; fill: boolean; tinted: boolean; until: number }>();
+
+  /** One-frame-ish white flash on the hit sprite; restores whatever tint the owner had set. */
+  private hitFlash(ref: EntityRef | undefined): void {
+    const spr = ref?.sprite;
+    if (!spr || !this.ctx || !spr.active) return;
+    const now = performance.now();
+    let st = this.flashing.get(spr);
+    if (!st || now > st.until + 50) {
+      st = { tl: spr.tintTopLeft, tr: spr.tintTopRight, bl: spr.tintBottomLeft, br: spr.tintBottomRight, fill: spr.tintFill, tinted: spr.isTinted, until: 0 };
+      this.flashing.set(spr, st);
+    }
+    st.until = now + 45;
+    spr.setTintFill(0xffffff);
+    const restore = st;
+    this.ctx.scene.time.delayedCall(45, () => {
+      if (!spr.active || performance.now() < restore.until - 5) return;
+      if (restore.tinted) { spr.setTint(restore.tl, restore.tr, restore.bl, restore.br); spr.tintFill = restore.fill; } else spr.clearTint();
+      this.flashing.delete(spr);
+    });
+  }
+
+  death(x: number, y: number, color: string): void { if (this.ctx) death(this.ctx, x, y, color); }
+
+  levelUp(x: number, y: number): void {
+    if (this.ctx && this.numbers) { const n = this.numbers; levelUp(this.ctx, x, y, { spawn: (s) => n.spawn(s) }); }
+  }
+
+  rankAura(target: Phaser.GameObjects.Sprite, rank: Rank, rankPower: number, color: string): () => void {
+    return this.auras?.add(target, rank, rankPower, color) ?? (() => {});
+  }
+
+  worldEvent(evt: WorldEventSnap | null, phase: 'omen' | 'start' | 'end'): void { this.weather?.set(evt, phase); }
+  hitStop(ms: number): void { this.feel?.hitStop(ms); }
+  shake(intensity: number, ms: number): void { this.feel?.shake(intensity, ms); }
+
+  update(_time: number, dt: number): void {
+    if (!this.ctx || !this.feel) return;
+    const d = Math.min(dt, 50);
+    this.feel.update();
+    const scaled = d * this.feel.timeScale;
+    this.ctx.p.update(scaled);
+    this.numbers?.update(d); // numbers keep moving through hit-stop: they read better that way
+    this.skills?.update(scaled);
+    this.ents?.update(d);
+    this.weather?.update(d);
+    this.auras?.update(scaled);
+  }
+}
+
+export type { FxEngine };
+export const fx = new FxEngine();
+export default fx;

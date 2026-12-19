@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": "../..",
+    "types": ["vite/client"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "paths": {
+      "@fate/shared": ["packages/shared/src/index.ts"],
+      "@fate/name-engine": ["packages/name-engine/src/index.ts"],
+      "@fate/skill-forge": ["packages/skill-forge/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "vite.config.ts"]
+}

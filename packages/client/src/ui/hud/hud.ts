@@ -1,0 +1,335 @@
+// ============================================================================
+// In-game HUD: player frame (rank, job, Fate Points), buffs, minimap + ping,
+// HP/MP/XP bars with ghost drain, 10-slot hotbar with cooldown sweeps, menu dock.
+// ============================================================================
+import type { ClientState } from '../../contracts';
+import type { PlayerSnap, SkillDef, ItemDef, StatusId, Rank } from '@fate/shared';
+import { RANKS } from '@fate/shared';
+import { h, Scope, text, toggle, setVar, pulse, cx, keyedList } from '../core/dom';
+import type { Ctx } from '../core/ctx';
+import { safe } from '../core/ctx';
+import { bar, skillTip, itemTip } from '../core/widgets';
+import { RANK_COLORS, RANK_CLASS_NAME, STATUS_META, fmtNum, fmtSecs, pct } from '../core/format';
+import { glyphImg, glyphUrl, skillIcon } from '../core/icons';
+import { beginDrag, type DropEventDetail } from '../core/drag';
+import type { WinId } from '../windows/manager';
+
+export const HOTBAR_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+
+interface Buff { id: string; label: string; color: string; glyph: string; until: number; total: number; debuff: boolean }
+
+export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, prev: ClientState): void; destroy(): void } {
+  const scope = new Scope();
+  let players: PlayerSnap[] = [];
+  const cdEnd = new Map<string, { end: number; total: number }>();
+  const timed = new Map<string, Buff>();
+
+  // ---------------- player frame ----------------
+  const pfPortrait = h('img', { class: 'f-pf-portrait', alt: '' });
+  const pfBadge = h('img', { class: 'f-pf-badge', alt: '' });
+  const pfName = h('div', { class: 'f-pf-name' });
+  const pfClass = h('div', { class: 'f-pf-class' });
+  const pfJob = h('div', { class: 'f-pf-job' });
+  const fpBar = bar('fp', { label: false });
+  const fpText = h('div', { class: 'f-pf-fp-text' });
+  const fpNext = h('span', { class: 'f-pf-fp-next' });
+  const pf = h('div', { class: 'f-pf f-frame-steel' },
+    h('div', { class: 'f-pf-pic' }, pfPortrait, pfBadge),
+    h('div', { class: 'f-pf-info' }, pfName, h('div', { class: 'f-pf-line' }, pfClass, h('span', { class: 'f-dot-sep' }, '·'), pfJob),
+      h('div', { class: 'f-pf-fp', tip: () => fpTip() }, h('span', { class: 'f-pf-fp-label' }, 'FATE'), fpBar.el, fpNext), fpText));
+  const fpTip = () => {
+    const me = ctx.s().me; if (!me) return null;
+    if (me.rank === 'S') return h('div', { class: 'f-tipc' }, h('div', { class: 'f-tip-title' }, 'Fate Points'), h('div', { class: 'f-tip-desc' }, 'You stand at the summit. Fate Points defend your Sovereign seat.'), h('div', { class: 'f-tip-stat' }, h('span', null, 'Fate Points'), h('b', null, fmtNum(me.fatePoints))));
+    const next = RANKS[RANKS.indexOf(me.rank) + 1];
+    return h('div', { class: 'f-tipc' }, h('div', { class: 'f-tip-title' }, 'Fate Points'),
+      h('div', { class: 'f-tip-desc' }, `Earned by deeds: quests, bosses, clan, survival. Fill the bar and your next Advancement Review can raise you to ${RANK_CLASS_NAME[next]} (${next}).`),
+      h('div', { class: 'f-tip-stat' }, h('span', null, 'Progress'), h('b', null, `${fmtNum(me.fatePoints)} / ${fmtNum(me.fpToPromote)}`)));
+  };
+  const buffs = h('div', { class: 'f-buffs' });
+
+  // ---------------- minimap ----------------
+  const mmCanvas = h('canvas', { class: 'f-mm-canvas' });
+  const mmName = h('div', { class: 'f-mm-name' });
+  const mmLv = h('div', { class: 'f-mm-lv' });
+  const pingDot = h('i', { class: 'f-ping-dot' });
+  const pingText = h('span');
+  const mm = h('div', { class: 'f-mm f-frame-steel' },
+    h('div', { class: 'f-mm-head' }, mmName, mmLv),
+    h('div', { class: 'f-mm-view' }, mmCanvas),
+    h('div', { class: 'f-mm-foot' }, h('span', { class: 'f-mm-legend' }, h('i', { class: 'me' }), 'You', h('i', { class: 'pt' }), 'Party', h('i', { class: 'ot' }), 'Others'), h('span', { class: 'f-ping' }, pingDot, pingText)));
+  let mmDirty = true; let mmLast = 0;
+
+  // ---------------- status bars ----------------
+  const hp = bar('hp', { tall: true });
+  const mp = bar('mp', { tall: true });
+  const lvNum = h('div', { class: 'f-lv-num' });
+  const lvBox = h('div', { class: 'f-lv' }, h('div', { class: 'f-lv-label' }, 'LV'), lvNum);
+  const status = h('div', { class: 'f-status f-frame-steel' }, lvBox, h('div', { class: 'f-status-bars' },
+    h('div', { class: 'f-status-row' }, h('span', { class: 'f-bar-tag hp' }, 'HP'), hp.el),
+    h('div', { class: 'f-status-row' }, h('span', { class: 'f-bar-tag mp' }, 'MP'), mp.el)));
+  const xp = bar('xp', { label: true });
+  const xpWrap = h('div', { class: 'f-xp' }, xp.el);
+
+  // ---------------- hotbar ----------------
+  const slots = HOTBAR_KEYS.map((k, i) => {
+    const icon = h('img', { class: 'f-hb-icon', alt: '', draggable: false });
+    const cd = h('div', { class: 'f-hb-cd' });
+    const cdText = h('div', { class: 'f-hb-cdtext' });
+    const qty = h('div', { class: 'f-hb-qty' });
+    const el = h('div', { class: 'f-hb-slot', dataset: { drop: 'hotbar', slot: String(i) }, tabIndex: -1 },
+      icon, cd, cdText, qty, h('span', { class: 'f-hb-key' }, k));
+    el.addEventListener('f-drop', (ev) => onDrop(i, (ev as CustomEvent<DropEventDetail>).detail));
+    el.addEventListener('pointerdown', (e) => {
+      const ref = ctx.s().me?.hotbar[i];
+      if (!ref || !icon.src) return;
+      beginDrag(e, { kind: 'hotbar', ref, slot: i }, icon.src, () => { ctx.sfx('ui_close'); ctx.store.send({ t: 'setHotbar', slot: i, ref: null }); });
+    });
+    el.addEventListener('click', () => activate(i));
+    return { el, icon, cd, cdText, qty, ref: null as string | null, cdKey: '' };
+  });
+  const hotbar = h('div', { class: 'f-hotbar f-frame-steel' }, slots.map((s) => s.el));
+
+  const activate = (i: number) => {
+    pulse(slots[i].el, 'press');
+    window.dispatchEvent(new CustomEvent('fate:hotbar', { detail: { slot: i, ref: ctx.s().me?.hotbar[i] ?? null } }));
+  };
+  const onDrop = (slot: number, d: DropEventDetail) => {
+    const me = ctx.s().me; if (!me) return;
+    ctx.sfx('ui_click');
+    if (d.payload.kind === 'hotbar') {
+      if (d.payload.slot === slot) return;
+      const other = me.hotbar[slot] ?? null;
+      ctx.store.send({ t: 'setHotbar', slot, ref: d.payload.ref });
+      ctx.store.send({ t: 'setHotbar', slot: d.payload.slot, ref: other });
+    } else ctx.store.send({ t: 'setHotbar', slot, ref: d.payload.kind === 'item' ? d.payload.ref : d.payload.ref });
+    pulse(slots[slot].el, 'dropped');
+  };
+
+  // ---------------- menu dock ----------------
+  const dockItems: { id: WinId; label: string; glyph: string; key: string }[] = [
+    { id: 'stats', label: 'Character', glyph: 'shield', key: 'J' }, { id: 'inventory', label: 'Inventory', glyph: 'bag', key: 'I' },
+    { id: 'skills', label: 'Skills', glyph: 'book', key: 'K' }, { id: 'quests', label: 'Quests', glyph: 'scroll', key: 'L' },
+    { id: 'party', label: 'Party', glyph: 'heart', key: 'P' }, { id: 'clan', label: 'Clan', glyph: 'crown', key: 'G' },
+    { id: 'map', label: 'World Map', glyph: 'eye', key: 'M' }, { id: 'settings', label: 'Settings', glyph: 'gear', key: 'O' },
+  ];
+  const dockBtns = new Map<WinId, HTMLElement>();
+  const dock = h('div', { class: 'f-dock' }, dockItems.map((d) => {
+    const b = h('button', {
+      class: 'f-dock-btn', type: 'button', tip: () => h('div', { class: 'f-tipc f-tip-mini' }, d.label, h('span', { class: 'f-key' }, d.key)),
+      onclick: () => { const w = ctx.s().windows; ctx.sfx(w[d.id] ? 'ui_close' : 'ui_open'); ctx.store.set({ windows: { ...w, [d.id]: !w[d.id] } }); },
+    }, glyphImg(d.glyph, '#d8d0ea', 'f-dock-glyph'), h('i', { class: 'f-dock-badge' }));
+    dockBtns.set(d.id, b);
+    return b;
+  }));
+
+  const el = h('div', { class: 'f-hud' },
+    h('div', { class: 'f-hud-tl' }, pf, buffs),
+    h('div', { class: 'f-hud-tr' }, mm),
+    h('div', { class: 'f-hud-bottom' }, status, h('div', { class: 'f-hud-br' }, dock, hotbar)),
+    xpWrap);
+
+  // ---------------- server events ----------------
+  scope.add(ctx.store.on('snapshot', (m) => {
+    players = m.players;
+    for (const p of m.players) if (p.staff) ctx.staff.add(p.name);
+    mmDirty = true;
+    renderBuffs();
+  }));
+  scope.add(ctx.store.on('skillFx', (m) => {
+    if (m.casterId !== ctx.s().myId) return;
+    const me = ctx.s().me; const sk = me?.skills.find((s) => s.id === m.skillId);
+    if (sk && sk.cooldownMs > 0) cdEnd.set(sk.id, { end: performance.now() + sk.cooldownMs, total: sk.cooldownMs });
+    for (const c of m.skill.components) {
+      if (c.type === 'buff') timed.set(`${m.skillId}:${c.stat}`, { id: `${m.skillId}:${c.stat}`, label: `${m.skill.name}: +${c.pct}% ${c.stat}`, color: m.skill.visual.primary, glyph: 'star', until: Date.now() + c.durationMs, total: c.durationMs, debuff: false });
+      if (c.type === 'transform') timed.set(`${m.skillId}:tf`, { id: `${m.skillId}:tf`, label: `${m.skill.name}`, color: m.skill.visual.primary, glyph: c.visual, until: Date.now() + c.durationMs, total: c.durationMs, debuff: false });
+    }
+    renderHotbar(ctx.s(), true); renderBuffs();
+  }));
+  scope.add(ctx.store.on('levelUp', () => pulse(lvBox, 'up')));
+
+  // ---------------- renderers ----------------
+  const renderFrame = (s: ClientState) => {
+    const me = s.me!; const rank = me.rank;
+    pf.style.setProperty('--rc', RANK_COLORS[rank]);
+    const look = ctx.lookOf(me);
+    const src = safe(() => ctx.portrait(look, 48), '');
+    if (pfPortrait.getAttribute('src') !== src) pfPortrait.src = src;
+    const badge = ctx.rankBadge(rank, 16);
+    if (pfBadge.getAttribute('src') !== badge) pfBadge.src = badge;
+    text(pfName, me.genome.display);
+    text(pfClass, RANK_CLASS_NAME[rank]);
+    text(pfJob, me.job.title);
+    if (rank === 'S') { fpBar.set(1, 1); fpNext.className = 'f-pf-fp-next star'; text(fpNext, '★'); text(fpText, `${fmtNum(me.fatePoints)} FP · Sovereign seat`); }
+    else {
+      const next = RANKS[RANKS.indexOf(rank) + 1] as Rank;
+      fpBar.set(me.fatePoints, me.fpToPromote);
+      fpNext.className = `f-pf-fp-next f-rank-letter sm rk-${next}`; text(fpNext, next);
+      text(fpText, `${fmtNum(me.fatePoints)} / ${fmtNum(me.fpToPromote)} FP`);
+    }
+  };
+
+  const renderBars = (s: ClientState) => {
+    const me = s.me!;
+    hp.set(me.hp, me.derived.maxHp);
+    mp.set(me.mp, me.derived.maxMp);
+    text(lvNum, me.level);
+    xp.set(me.xp, me.xpToNext, `EXP ${fmtNum(me.xp)} / ${fmtNum(me.xpToNext)}  ·  ${(Math.floor((me.xp / Math.max(1, me.xpToNext)) * 10000) / 100).toFixed(2)}%`);
+    toggle(dockBtns.get('stats')!, 'badge', me.freeStatPoints > 0);
+    for (const [id, b] of dockBtns) toggle(b, 'on', !!s.windows[id]);
+  };
+
+  const refOf = (s: ClientState, ref: string | null): { skill?: SkillDef; item?: ItemDef } => {
+    if (!ref || !s.me) return {};
+    const skill = s.me.skills.find((k) => k.id === ref);
+    if (skill) return { skill };
+    const item = ctx.item(ref);
+    return item ? { item } : {};
+  };
+
+  const renderHotbar = (s: ClientState, force = false) => {
+    const me = s.me!;
+    slots.forEach((sl, i) => {
+      const ref = me.hotbar[i] ?? null;
+      const { skill, item } = refOf(s, ref);
+      if (sl.ref !== ref || force) {
+        sl.ref = ref;
+        const src = skill ? skillIcon(skill) : item ? ctx.itemIcon(item.id) : '';
+        if (src) { if (sl.icon.getAttribute('src') !== src) sl.icon.src = src; sl.icon.style.visibility = ''; }
+        else { sl.icon.removeAttribute('src'); sl.icon.style.visibility = 'hidden'; }
+        (sl.el as HTMLElement & { __tip?: () => Node | null }).__tip = skill ? () => skillTip(skill, ctx.s().me?.mp) : item ? () => itemTip(ctx, item) : undefined;
+        toggle(sl.el, 'empty', !ref);
+        toggle(sl.el, 'passive', skill?.kind === 'passive');
+        toggle(sl.el, 'ult', skill?.kind === 'ultimate');
+      }
+      toggle(sl.el, 'nomp', !!skill && me.mp < skill.mpCost);
+      if (item) {
+        const n = me.inventory.filter((e) => e.itemId === item.id).reduce((a, e) => a + e.qty, 0);
+        text(sl.qty, n ? String(n) : '0'); toggle(sl.el, 'none', n === 0);
+      } else { text(sl.qty, ''); toggle(sl.el, 'none', false); }
+      const cd = skill ? cdEnd.get(skill.id) : undefined;
+      const key = cd ? `${skill!.id}:${cd.end}` : '';
+      if (key !== sl.cdKey) {
+        sl.cdKey = key;
+        if (cd) {
+          const left = cd.end - performance.now();
+          setVar(sl.cd, '--dur', `${cd.total}ms`); setVar(sl.cd, '--delay', `${-(cd.total - left)}ms`);
+          sl.el.classList.remove('ready'); pulse(sl.el, 'cooling');
+        } else sl.el.classList.remove('cooling');
+      }
+    });
+  };
+
+  // cooldown countdown text (only while something is cooling)
+  scope.interval(() => {
+    if (!cdEnd.size) return;
+    const now = performance.now();
+    slots.forEach((sl) => {
+      const cd = sl.ref ? cdEnd.get(sl.ref) : undefined;
+      if (!cd) { text(sl.cdText, ''); return; }
+      const left = cd.end - now;
+      if (left <= 0) { cdEnd.delete(sl.ref!); sl.cdKey = ''; text(sl.cdText, ''); sl.el.classList.remove('cooling'); pulse(sl.el, 'ready'); }
+      else text(sl.cdText, left >= 10000 ? String(Math.ceil(left / 1000)) : (left / 1000).toFixed(1));
+    });
+  }, 100);
+
+  const renderBuffs = () => {
+    const now = Date.now();
+    const myId = ctx.s().myId;
+    const meSnap = players.find((p) => p.id === myId);
+    for (const [k, b] of timed) if (b.until <= now) timed.delete(k);
+    const list: Buff[] = [...timed.values()];
+    for (const st of meSnap?.statuses ?? []) {
+      const m = STATUS_META[st as StatusId];
+      list.push({ id: `st:${st}`, label: m?.label ?? st, color: m?.color ?? '#fff', glyph: 'bang', until: 0, total: 0, debuff: true });
+    }
+    keyedList(buffs, list, (b) => b.id, (b) => {
+      const e = h('div', { class: cx('f-buff', b.debuff && 'debuff'), style: { '--bc': b.color }, tip: () => h('div', { class: 'f-tipc f-tip-mini' }, b.label, b.until ? h('span', { class: 'f-dim' }, ` ${fmtSecs(Math.max(0, b.until - Date.now()))}`) : null) },
+        h('img', { src: glyphUrl(b.glyph, { primary: b.color }), alt: '' }), h('div', { class: 'f-buff-time' }));
+      return e;
+    }, (e, b) => {
+      const t = e.querySelector('.f-buff-time') as HTMLElement;
+      if (b.until) { const left = b.until - now; text(t, left > 60000 ? `${Math.ceil(left / 60000)}m` : `${Math.ceil(left / 1000)}`); toggle(e, 'ending', left < 5000); }
+    });
+  };
+  scope.interval(renderBuffs, 500);
+
+  const drawMinimap = (s: ClientState) => {
+    const map = s.map; if (!map) return;
+    const u = ctx.unit();
+    const W = 116; const H = Math.round(Math.max(36, Math.min(64, (W * map.height) / map.width)));
+    if (mmCanvas.width !== W || mmCanvas.height !== H) { mmCanvas.width = W; mmCanvas.height = H; mmCanvas.style.width = `${W}rem`; mmCanvas.style.height = `${H}rem`; }
+    void u;
+    const g = mmCanvas.getContext('2d')!;
+    const sx = (W - 4) / map.width, sy = (H - 4) / map.height;
+    const X = (x: number) => Math.round(2 + x * sx), Y = (y: number) => Math.round(2 + y * sy);
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = 'rgba(40,34,64,0.55)'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(255,255,255,0.03)'; for (let y = 0; y < H; y += 2) g.fillRect(0, y, W, 1);
+    for (const p of map.platforms) {
+      const ground = p.y >= map.groundY - 2;
+      g.fillStyle = ground ? '#6a6090' : '#9a90c0';
+      g.fillRect(X(p.x), Y(p.y), Math.max(2, Math.round(p.w * sx)), ground ? 2 : 1);
+      if (ground) { g.fillStyle = '#2a2440'; g.fillRect(X(p.x), Y(p.y) + 2, Math.max(2, Math.round(p.w * sx)), H); }
+    }
+    g.fillStyle = '#c0a070';
+    for (const r of map.ropes) g.fillRect(X(r.x), Y(r.y1), 1, Math.max(1, Y(r.y2) - Y(r.y1)));
+    for (const p of map.portals) {
+      g.fillStyle = p.rankReq ? RANK_COLORS[p.rankReq] : '#7fd4ff';
+      g.fillRect(X(p.x) - 1, Y(p.y) - 4, 3, 4);
+      g.fillStyle = '#ffffff'; g.fillRect(X(p.x), Y(p.y) - 3, 1, 1);
+    }
+    g.fillStyle = '#ffd84a';
+    for (const n of map.npcs) { g.fillRect(X(n.x) - 1, Y(n.y) - 3, 2, 2); }
+    const partyIds = new Set(s.party?.members.map((m) => m.id) ?? []);
+    for (const p of players) {
+      if (p.id === s.myId) continue;
+      g.fillStyle = partyIds.has(p.id) ? '#6fd466' : 'rgba(255,255,255,0.85)';
+      g.fillRect(X(p.x) - 1, Y(p.y) - 3, 2, 3);
+    }
+    const me = players.find((p) => p.id === s.myId);
+    if (me) {
+      const t = (performance.now() / 400) % 2 < 1;
+      g.fillStyle = '#07060c'; g.fillRect(X(me.x) - 2, Y(me.y) - 5, 5, 6);
+      g.fillStyle = t ? '#ffe68a' : '#ffc23a'; g.fillRect(X(me.x) - 1, Y(me.y) - 4, 3, 4);
+    }
+  };
+  scope.raf((now) => {
+    if (now - mmLast < 100) return;
+    mmLast = now;
+    const s = ctx.s();
+    if (s.screen === 'game' && (mmDirty || players.length)) { drawMinimap(s); mmDirty = false; }
+  });
+
+  // key-press flash on hotbar (casting itself is handled by the game core)
+  scope.listen(window, 'keydown', (e) => {
+    if (e.repeat || ctx.s().screen !== 'game') return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    const i = HOTBAR_KEYS.indexOf(e.key);
+    if (i >= 0) pulse(slots[i].el, 'press');
+  });
+
+  const renderMapInfo = (s: ClientState) => {
+    if (!s.map) return;
+    text(mmName, s.map.name);
+    text(mmLv, s.map.town ? 'Town' : `Lv ${s.map.levelRange[0]}–${s.map.levelRange[1]}`);
+    mmDirty = true;
+  };
+  const renderPing = (s: ClientState) => {
+    text(pingText, `${Math.round(s.ping)}ms`);
+    pingDot.className = cx('f-ping-dot', s.ping < 90 ? 'good' : s.ping < 180 ? 'ok' : 'bad');
+  };
+
+  const update = (s: ClientState, prev: ClientState, force = false) => {
+    if (!s.me) return;
+    if (force || s.me !== prev.me) { renderFrame(s); renderBars(s); renderHotbar(s, force || s.me.skills !== prev.me?.skills); }
+    else if (s.windows !== prev.windows) renderBars(s);
+    if (force || s.map !== prev.map) renderMapInfo(s);
+    if (force || s.ping !== prev.ping) renderPing(s);
+    if (force || s.party !== prev.party) mmDirty = true;
+  };
+  update(ctx.s(), ctx.s(), true);
+  renderBuffs();
+  void pct;
+  return { el, update: (s, prev) => update(s, prev), destroy: () => scope.dispose() };
+}
