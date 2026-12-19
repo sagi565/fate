@@ -96,13 +96,14 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
     drawGearForearm(ctx, 'B');
     drawGearKnuckles(ctx, 'B');
   } else { drawArm(ctx, 'B'); drawArm(ctx, 'F'); }
-  drawGearTailsBack(ctx);
+  if (!back) drawGearTailsBack(ctx);
   drawLeg(ctx, 'B');
   drawGearLeg(ctx, 'B');
   drawLeg(ctx, 'F');
   drawGearLeg(ctx, 'F');
   if (!back) drawGearShoulder(ctx, 'B');
   drawTorso(ctx);
+  if (back) drawGearTailsBack(ctx);
   drawCollar(ctx);
   drawNeckAccessory(ctx);
   if (!back) r.shadeEllipse(S.hx + 0.5, S.neckY + 0.6, 4.2, 1.8, -0.3, [G.torso, G.neck]);

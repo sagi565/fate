@@ -124,7 +124,7 @@ export function resolveGear(look: GearInput, seed: number): Gear {
       : pick(['pin', 'feather', 'crystal'] as const),
     earring: tier >= 2 && R() < 0.5,
     backPiece: tier <= 2 ? 'none' : tier === 3 ? pick(['none', 'ribbons'] as const)
-      : tier === 4 ? (heavy ? pick(['banner', 'mini-wings'] as const) : pick(['ribbons', 'mini-wings', 'banner'] as const))
+      : tier === 4 ? (heavy ? pick(['banner', 'mini-wings'] as const) : pick(['ribbons', 'mini-wings', 'mini-wings'] as const))
       : app.accessory === 'wings' ? 'ring' : pick(['energy-wings', 'energy-wings', 'ring', 'mini-wings'] as const),
     weaponScale: 1 + tier * 0.1 + Math.max(0, Math.min(1, (look.rankPower ?? 0) / 100)) * 0.05,
     weaponOrnate: (tier <= 1 ? 0 : tier <= 2 ? 1 : tier <= 4 ? 2 : 3) as Gear['weaponOrnate'],

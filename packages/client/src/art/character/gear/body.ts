@@ -124,6 +124,21 @@ export function drawGearBackPiece(c: GCtx) {
 }
 
 function drawWings(c: GCtx, kind: 'mini' | 'energy') {
+  if (c.back) {
+    // seen from behind: one wing per side, mirrored about the spine
+    const r = c.r, T0 = { ...r.T };
+    const sh = c.kit.body.sh * 0.35;
+    r.setT({ ox: T0.ox + T0.sx * sh * 0.8 });
+    wingPair(c, kind, true);
+    r.setT({ ...T0, ox: T0.ox - T0.sx * sh * 0.8, sx: -T0.sx, shear: -T0.shear });
+    wingPair(c, kind, true);
+    r.setT(T0);
+    return;
+  }
+  wingPair(c, kind, false);
+}
+
+function wingPair(c: GCtx, kind: 'mini' | 'energy', single: boolean) {
   const { r, S, kit, pose, gk } = c;
   const B = kit.body, gear = gk.gear;
   const n = S.neckY;
@@ -136,7 +151,7 @@ function drawWings(c: GCtx, kind: 'mini' | 'energy') {
     : th === 'nature' ? 'leaf'
     : th === 'frost' || th === 'storm' ? 'crystal'
     : th === 'tech' || th === 'sport' ? 'blade' : 'feather';
-  for (const far of [1, 0]) {
+  for (const far of single ? [0] : [1, 0]) {
     const g = r.newGroup();
     const ox = far ? 2.2 : 0, oy = far ? -1.2 : 0, bias = far ? -0.18 : 0;
     const sc = far ? 0.86 : 1;
@@ -197,27 +212,36 @@ function drawWings(c: GCtx, kind: 'mini' | 'energy') {
       if (gk.gear.tier >= 4) r.capsule(x0 + 0.3, y0 + 0.2, (x0 + tx) / 2, (y0 + ty) / 2 - 0.3, 0.32, 0.26, gk.m.trim, { g: r.newGroup(), bias });
     }
   }
-  if (gk.gear.tier >= 4) gem(c, bx + 0.3, by + 0.4, 0.75);
+  if (gk.gear.tier >= 4 && !single) gem(c, bx + 0.3, by + 0.4, 0.75);
 }
 
 function drawHaloRing(c: GCtx) {
   const { r, S, kit, pose, gk } = c;
   const B = kit.body;
-  const cx = S.hx - B.headRx * 0.55, cy = S.neckY - 1.5 + Math.sin(pose.y * 0.8) * 0.3;
+  const cx = c.back ? 0 : S.hx - B.headRx * 0.55, cy = S.neckY - 1.5 + Math.sin(pose.y * 0.8) * 0.3 + (c.back ? 3 : 0);
   const R = B.headRx * 1.05 + 2;
   const g = r.newGroup();
-  // the band: an annulus painted as ellipses (outer metal, inner energy clipped into it, thin rune line)
-  r.ellipse(cx, cy, R + 0.85, R + 0.85, gk.m.trim, { g: r.newGroup() });
-  r.ellipse(cx, cy, R + 0.2, R + 0.2, gk.m.rune, { clip: gk.m.trim, line: -1 });
-  r.ellipse(cx, cy, R - 0.2, R - 0.2, gk.m.trim, { clip: gk.m.rune, line: -1 });
-  r.ellipse(cx, cy, R - 0.85, R - 0.85, gk.m.energySoft, { clip: gk.m.trim, line: -1 });
+  if (c.back) {
+    // seen from behind the ring floats in front of the back: just the band
+    const seg = 14;
+    for (let i = 0; i < seg; i++) {
+      const a0 = rad((i / seg) * 360), a1 = rad(((i + 1) / seg) * 360);
+      r.capsule(cx + Math.cos(a0) * R, cy + Math.sin(a0) * R, cx + Math.cos(a1) * R, cy + Math.sin(a1) * R, 0.7, 0.7, gk.m.trim, { g: g, line: -1 });
+    }
+  } else {
+    // the band: an annulus painted as ellipses (outer metal, inner energy clipped into it, thin rune line)
+    r.ellipse(cx, cy, R + 0.85, R + 0.85, gk.m.trim, { g: r.newGroup() });
+    r.ellipse(cx, cy, R + 0.2, R + 0.2, gk.m.rune, { clip: gk.m.trim, line: -1 });
+    r.ellipse(cx, cy, R - 0.2, R - 0.2, gk.m.trim, { clip: gk.m.rune, line: -1 });
+    r.ellipse(cx, cy, R - 0.85, R - 0.85, gk.m.energySoft, { clip: gk.m.trim, line: -1 });
+  }
   // spikes / rays (painted under the band)
   const nS = 6;
   for (let i = 0; i < nS; i++) {
     const a = rad(i * (360 / nS) + 30);
     const ca = Math.cos(a), sa = Math.sin(a), pa = -sa, pb = ca;
     const long = i % 2 === 0 ? 3.4 : 2.0;
-    r.poly([cx + ca * (R - 0.4) + pa * 1.0, cy + sa * (R - 0.4) + pb * 1.0, cx + ca * (R + long), cy + sa * (R + long), cx + ca * (R - 0.4) - pa * 1.0, cy + sa * (R - 0.4) - pb * 1.0], gk.m.trim, { g, under: true });
+    r.poly([cx + ca * (R - 0.4) + pa * 1.0, cy + sa * (R - 0.4) + pb * 1.0, cx + ca * (R + long), cy + sa * (R + long), cx + ca * (R - 0.4) - pa * 1.0, cy + sa * (R - 0.4) - pb * 1.0], gk.m.trim, { g, under: !c.back });
   }
   for (let i = 0; i < 4; i++) {
     const a = rad(i * 90 + 45);
@@ -274,11 +298,28 @@ export function drawGearTailsBack(c: GCtx) {
   const { r, S, kit, pose, gk } = c;
   const gear = gk.gear;
   const long = gear.tails === 'long' || gear.tails === 'split' || (gear.tails === 'tassets' && gear.tier >= 4);
-  if (!long || c.back) return;
+  if (!long) return;
   const B = kit.body;
   const hp = S.hipY, sw = pose.sway, lf = pose.lift;
   const hi = B.hip;
   const len = B.leg * (gear.tails === 'split' ? 0.86 : 0.8) + (gear.tier >= 5 ? 1.5 : 0);
+  if (c.back) {
+    // seen from behind: a symmetric coat back over the legs (called after the torso)
+    const g = r.newGroup();
+    const top = hp - 2.4, bot = Math.min(-0.6, hp + len) - lf * 0.5, xl = -hi - 2.2, xr = hi + 2.2;
+    if (gear.tails === 'split') {
+      r.poly([-hi - 0.2, top, hi + 0.2, top, xr, bot, 0.6, bot + 0.3, 0, bot - len * 0.4, -0.6, bot + 0.3, xl, bot], gk.m.tail, { g });
+      band(c, [xl, bot, -0.6, bot + 0.3], 0.8, gk.m.trim, gk.m.tail);
+      band(c, [0.6, bot + 0.3, xr, bot], 0.8, gk.m.trim, gk.m.tail);
+    } else {
+      r.poly([-hi - 0.2, top, hi + 0.2, top, xr, bot, xl, bot], gk.m.tail, { g });
+      const hl = hemShape(c, xl, bot, xr, bot, gear.edge, 0.9, 4, gk.m.tail, g, 0, c.o.seed);
+      if (gear.tier >= 2) band(c, hl, gear.tier >= 4 ? 1.0 : 0.7, gk.m.trim, gk.m.tail);
+    }
+    r.capsule(-1.5, top + 2, -2, bot - 1.5, 0.16, 0.08, gk.m.tail, { clip: gk.m.tail, line: -1, level: 1 });
+    r.capsule(1.5, top + 2, 2, bot - 1.5, 0.16, 0.08, gk.m.tail, { clip: gk.m.tail, line: -1, level: 1 });
+    return;
+  }
   const top = hp - 2.4;
   const bot = Math.min(-0.6, hp + len) - lf * 0.5;
   const xr0 = hi * 0.8, xl0 = -hi - 0.2;
@@ -389,8 +430,8 @@ export function drawGearShoulder(c: GCtx, side: Side) {
     r.capsule(bx, by, cx, cy, 0.85 * k, 0.8 * k, gk.m.plateDk, { g: r.newGroup(), bias });
     if (gear.tier >= 3) {
       const [dx, dy] = A(u0 + 0.75 * k, -w), [ex, ey] = A(u0 + 1.1 * k, 0), [fx, fy] = A(u0 + 0.75 * k, w);
-      r.capsule(dx, dy, ex, ey, 0.3, 0.3, trimM, { clip: gk.m.plateDk, line: -1 });
-      r.capsule(ex, ey, fx, fy, 0.3, 0.3, trimM, { clip: gk.m.plateDk, line: -1 });
+      r.capsule(dx, dy, ex, ey, 0.22, 0.22, trimM, { clip: gk.m.plateDk, line: -1 });
+      r.capsule(ex, ey, fx, fy, 0.22, 0.22, trimM, { clip: gk.m.plateDk, line: -1 });
     }
   }
   const capP = cap(W, Hs, D);
@@ -418,6 +459,20 @@ export function drawGearChest(c: GCtx): V2 | null {
 
   // ---- front skirt / tassets / tabard (over the thighs)
   const flareSkirt = gear.tails === 'short' || (gear.tails === 'long' && gear.tier >= 4) || gear.tails === 'split';
+  if (app.outfit === 'dress' && gear.tier >= 2) {
+    // gown overskirt: two side panels opening at the front, patterned hem
+    const g = r.newGroup();
+    const top = hp - 2.4, bot = hp + 2.6 + gear.tier * 0.5 - lf * 0.3;
+    const xl = -hi - 2.8 - sw * 0.7, xr = hi + 2.2 - sw * 0.2;
+    r.poly([-ws - 0.4, top, 0.4, top, -0.2 - sw * 0.3, bot + 0.4, xl, bot - 0.4], gk.m.tail, { g });
+    const h1 = hemShape(c, xl, bot - 0.4, -0.2 - sw * 0.3, bot + 0.4, gear.edge === 'straight' ? 'scallop' : gear.edge, 0.7, 3, gk.m.tail, g, 0, c.o.seed + 5);
+    const g2 = r.newGroup();
+    r.poly([3.4, top, ws + 0.6, top, xr, bot - 1.2, 3.6 - sw * 0.2, bot - 0.6], gk.m.tail, { g: g2 });
+    const h2 = hemShape(c, 3.6 - sw * 0.2, bot - 0.6, xr, bot - 1.2, gear.edge === 'straight' ? 'scallop' : gear.edge, 0.7, 1, gk.m.tail, g2, 0, c.o.seed + 6);
+    band(c, h1, 0.7, gk.m.trim, gk.m.tail);
+    band(c, h2, 0.7, gk.m.trim, gk.m.tail);
+    r.capsule(0.4, top, -0.2 - sw * 0.3, bot + 0.2, 0.35, 0.35, gk.m.trim, { clip: gk.m.tail, line: -1 });
+  }
   if (flareSkirt && app.outfit !== 'dress') {
     const g = r.newGroup();
     const top = hp - 2.2, bot = hp + (gear.tails === 'short' ? 3.6 : 3.0) + gear.tier * 0.2 - lf * 0.3;
@@ -441,7 +496,6 @@ export function drawGearChest(c: GCtx): V2 | null {
       const tp = [x0, hp - 1.6, x1, hp - 1.6, x1 + 0.5 + swing, hp + len - (i === 1 ? 0 : 0.8), (x0 + x1) / 2 + 0.2 + swing, hp + len + 0.8 - (i === 1 ? 0 : 0.8), x0 - 0.3 + swing, hp + len - (i === 1 ? 0 : 0.8)];
       r.poly(tp, gk.m.plate, { g, bias: i === 0 ? -0.1 : 0 });
       band(c, [x0 - 0.3 + swing, hp + len - (i === 1 ? 0 : 0.8), (x0 + x1) / 2 + 0.2 + swing, hp + len + 0.8 - (i === 1 ? 0 : 0.8), x1 + 0.5 + swing, hp + len - (i === 1 ? 0 : 0.8)], 0.7, gk.m.trim, gk.m.plate);
-      r.capsule(x0 + 0.4, hp + len * 0.35, x1 - 0.2, hp + len * 0.35, 0.14, 0.14, gk.m.plate, { clip: gk.m.plate, line: -1, level: 0 });
       if (gear.gems >= 2 && i === 1) gem(c, (x0 + x1) / 2 + 0.2, hp + len * 0.62, 0.55);
     }
   }
@@ -585,17 +639,15 @@ export function drawGearForearm(c: GCtx, side: Side) {
   const bias = side === 'B' ? -0.14 : 0.04;
   const m = gear.heavy || gear.tier >= 4 ? gk.m.plate : c.kit.id.leather;
   const g = r.newGroup();
-  const [ax, ay] = P(0.22), [bx, by] = P(0.84);
-  r.capsule(ax, ay, bx, by, L + 0.45, L + 0.7, m, { g, bias });
-  r.capsule(...P(0.78), ...P(0.86), L + 0.75, L + 0.75, gk.m.trim, { clip: m, line: -1 });
-  r.capsule(...P(0.3), ...P(0.78), 0.16, 0.16, m, { clip: m, line: -1, level: 4 });
+  const [ax, ay] = P(0.34), [bx, by] = P(0.86);
+  r.capsule(ax, ay, bx, by, L + 0.3, L + 0.55, m, { g, bias });
+  if (gear.tier >= 3) r.capsule(...P(0.8), ...P(0.9), L + 0.7, L + 0.7, gk.m.trim, { clip: m, line: -1 });
   if (gear.tier >= 5) {
     // elbow fin sweeping back
     const dx = h[0] - e[0], dy = h[1] - e[1], l = Math.hypot(dx, dy) || 1;
     const ux = dx / l, uy = dy / l;
-    const fin: V2 = [ax - ux * 2.6 - uy * 1.4, ay - uy * 2.6 + ux * 1.4];
-    r.poly([ax - uy * (L + 0.3), ay + ux * (L + 0.3), fin[0], fin[1], ax + ux * 1.5 - uy * (L + 0.5), ay + uy * 1.5 + ux * (L + 0.5)], gk.m.trim, { g: r.newGroup(), bias });
-    if (side === 'F') gem(c, ...P(0.55), 0.5);
+    const fin: V2 = [ax - ux * 2.4 - uy * 1.3, ay - uy * 2.4 + ux * 1.3];
+    r.poly([ax - uy * (L + 0.2), ay + ux * (L + 0.2), fin[0], fin[1], ax + ux * 1.4 - uy * (L + 0.4), ay + uy * 1.4 + ux * (L + 0.4)], gk.m.trim, { g: r.newGroup(), bias });
   }
 }
 

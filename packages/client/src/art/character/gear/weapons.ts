@@ -310,7 +310,6 @@ export function drawGearKnuckles(c: GCtx, side: 'F' | 'B') {
   const rr = L * 1.15;
   const bias = side === 'B' ? -0.12 : 0.04;
   const k = gk.gear.weaponScale;
-  if (o >= 3) r.ellipse(h[0] + 0.3, h[1] + 0.2, rr * 1.9, rr * 1.9, gk.m.energy, { g: c.G.fx, line: -1, under: true });
   // cuff
   r.ellipse(h[0] - 0.6, h[1] - 0.2, rr * 0.95, rr * 1.05, o >= 2 ? gk.m.plate : kit.id.leather, { g: r.newGroup(), bias });
   // knuckle plate

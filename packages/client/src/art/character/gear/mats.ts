@@ -75,18 +75,27 @@ export function gearKitOf(kit: Kit, app: Appearance, rank: string, elements: str
   // E/D: stitched cloth instead of metal; tier 0 trims are mellowed toward the cloth
   const metal = METAL[gear.trimMetal];
   const trim = gear.trimMetal === 'none' ? (t === 0 ? mix(sec, [214, 196, 160], 0.5) : mix(acc, [236, 220, 180], 0.35)) : metal;
+  // keep trims readable: cloth / plate that sits too close to the trim metal gets a deeper shade
+  const dist = (a: RGB, b: RGB) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const apart = (c: RGB, from: RGB) => {
+    if (dist(c, from) >= 95) return c;
+    for (const alt of [sec, acc, mix(c, [70, 30, 90], 0.6)]) if (dist(alt, from) >= 110 && luminance(alt) > 0.12) return alt;
+    return mix(c, [70, 30, 90], 0.6);
+  };
+  const tailBase = t <= 1 ? mix(prim, [170, 150, 120], 0.3) : apart(prim, trim);
+  const plateBase = apart(plateColor(gear.theme, prim, sec, t), trim);
   const m = {
     trim: add(trim, { spec: gear.trimMetal !== 'none', contrast: gear.trimMetal === 'none' ? 0.9 : 1.25 }),
     trimDk: add(adjust(trim, -0.18), { spec: true, contrast: 1.1 }),
-    plate: add(plateColor(gear.theme, prim, sec, t), { spec: gear.heavy || t >= 3, contrast: 1.2 }),
-    plateDk: add(adjust(plateColor(gear.theme, prim, sec, t), -0.14), { spec: true, contrast: 1.1 }),
+    plate: add(plateBase, { spec: gear.heavy || t >= 3, contrast: 1.2 }),
+    plateDk: add(adjust(plateBase, -0.14), { spec: true, contrast: 1.1 }),
     gem: add(gemC, { spec: true, contrast: 1.35, rim: false }),
     gemE: add(mix(gemC, [255, 255, 255], 0.25), { emissive: true, bloom: t >= 5, rim: false, spec: true }),
     rune: add(mix(gemC, [255, 255, 255], 0.45), { emissive: true, rim: false, outline: false }),
     energy: add(mix(gemC, [255, 255, 255], 0.15), { emissive: true, rim: false, outline: false, alpha: 0.62 }),
-    energySoft: add(mix(gemC, [255, 255, 255], 0.1), { emissive: true, bloom: false, rim: false, outline: false, alpha: 0.28 }),
+    energySoft: add(adjust(gemC, -0.05, 0.15), { emissive: true, bloom: false, rim: false, outline: false, alpha: 0.2 }),
     energyCore: add(mix(gemC, [255, 255, 255], 0.7), { emissive: true, rim: false, outline: false, alpha: 0.9 }),
-    tail: add(t <= 1 ? mix(prim, [170, 150, 120], 0.3) : prim, { flatten: 0.1 }),
+    tail: add(tailBase, { flatten: 0.1 }),
     lining: add(luminance(sec) > 0.75 ? adjust(sec, -0.12) : mix(sec, [30, 24, 50], 0.18), { flatten: 0.15 }),
     feather: add(gear.theme === 'infernal' || gear.theme === 'shadow' ? mix([60, 40, 80], prim, 0.3) : gear.theme === 'nature' ? [130, 200, 90] : gear.theme === 'frost' ? [210, 240, 255] : mix([252, 250, 244], gemC, 0.12), { contrast: 0.9, flatten: 0.15 }),
     flower: add(luminance(acc) > 0.3 ? acc : mix(acc, [255, 160, 200], 0.6), { flatten: 0.2 }),
