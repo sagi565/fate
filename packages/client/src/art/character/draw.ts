@@ -12,7 +12,7 @@ import { Raster } from '../core/raster';
 import { Kit } from './kit';
 import { Pose } from './pose';
 import { rng } from '../core/rng';
-import { Ctx, Skel, DrawOpts, Side, V2, rad, along, rpoly, arc, ribbon, starPts } from './ctx';
+import { Ctx, Skel, DrawOpts, Side, V2, rad, along, rpoly, arc, ribbon, starPts, withHead } from './ctx';
 import { drawHair, drawHairBack } from './hair';
 import { drawFace } from './face';
 import { drawHeadwear, capsHair } from './headwear';
@@ -48,7 +48,9 @@ function leg(hip: [number, number], foot: [number, number], t: number, s: number
 
 export function skeleton(kit: Kit, pose: Pose): Skel {
   const B = kit.body;
-  const hipY = -B.leg + pose.y;
+  // pose offsets are authored for the classic 11-unit legs; scale them to this body
+  const ls = B.leg / 11;
+  const hipY = -B.leg + pose.y * ls;
   const neckY = hipY - B.torso;
   const shY = neckY + 2;
   const back = pose.view === 'back';
@@ -56,12 +58,14 @@ export function skeleton(kit: Kit, pose: Pose): Skel {
   const sB: [number, number] = back ? [-B.sh * 0.9, shY] : [-B.sh * 0.72, shY];
   const aF = arm(sF, pose.aF[0], pose.aF[1], B.upper, B.fore);
   const aB = arm(sB, pose.aB[0], pose.aB[1], B.upper, B.fore);
-  const hipF: [number, number] = [1.3, hipY];
-  const hipB: [number, number] = [-1.7, hipY];
-  const lF = leg(hipF, [pose.lF[0] + 1, pose.lF[1]], B.leg * 0.52, B.leg * 0.52);
-  const lB = leg(hipB, [pose.lB[0] - 1, pose.lB[1]], B.leg * 0.52, B.leg * 0.52);
+  const hipF: [number, number] = [B.hip * 0.3, hipY];
+  const hipB: [number, number] = [-B.hip * 0.4, hipY];
+  // chibi legs: the stride targets are authored for the old long legs, so scale them down
+  const lF = leg(hipF, [pose.lF[0] * ls + 0.8, pose.lF[1] * ls], B.leg * 0.52, B.leg * 0.52);
+  const lB = leg(hipB, [pose.lB[0] * ls - 0.8, pose.lB[1] * ls], B.leg * 0.52, B.leg * 0.52);
+  const hk = B.headScale;
   return {
-    hipY, neckY, shY, hx: 1 + pose.head[0], hy: neckY - 6.2 + pose.head[1],
+    hipY, neckY, shY, hx: 1 + pose.head[0], hy: neckY - 6.4 * hk + 1.2 + pose.head[1], hk,
     sF, eF: aF.el, hF: aF.h, sB, eB: aB.el, hB: aB.h,
     hipF, kF: lF.k, fF: lF.f, hipB, kB: lB.k, fB: lB.f,
   };
@@ -84,7 +88,7 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
   };
 
   if (!back) drawBackAccessory(ctx);
-  drawHairBack(ctx);
+  withHead(ctx, () => drawHairBack(ctx));
   if (!back) { drawWeapon(ctx, 'behind'); drawArm(ctx, 'B'); }
   else { drawArm(ctx, 'B'); drawArm(ctx, 'F'); }
   drawLeg(ctx, 'B');
@@ -93,11 +97,13 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
   drawCollar(ctx);
   drawNeckAccessory(ctx);
   if (!back) r.shadeEllipse(S.hx + 0.5, S.neckY + 0.6, 4.2, 1.8, -0.3, [G.torso, G.neck]);
-  drawHead(ctx);
-  drawHair(ctx);
-  drawHeadwear(ctx);
-  if (!back) drawMask(ctx);
-  else drawBackAccessory(ctx);
+  withHead(ctx, () => {
+    drawHead(ctx);
+    drawHair(ctx);
+    drawHeadwear(ctx);
+    if (!back) drawMask(ctx);
+  });
+  if (back) drawBackAccessory(ctx);
   if (!back) {
     drawArm(ctx, 'F');
     drawPauldron(ctx);
@@ -585,17 +591,20 @@ function drawHead(c: Ctx) {
   const { r, S, kit } = c;
   const B = kit.body, id = kit.id, g = c.G.head;
   const hx = S.hx, hy = S.hy;
-  r.ellipse(hx, hy, B.headRx, B.headRy, id.skin, { g });
+  // chibi skull: a big round cranium + full cheeks rounding into a small soft chin (3/4 view, facing right)
+  r.ellipse(hx, hy, B.headRx, B.headRy, id.skin, { g, bias: 0.04 });
   if (!c.back) {
-    r.ellipse(hx + 2.2, hy + 3.2, 5.6, 4.0, id.skin, { g, line: -1, bias: 0.05 });
+    r.ellipse(hx + 2.5, hy + 3.0, 5.9, 4.9, id.skin, { g, line: -1, bias: 0.1 });
+    r.ellipse(hx + 4.2, hy + 5.6, 3.0, 2.3, id.skin, { g, line: -1, bias: 0.12 });
     const pointy = c.st.bodyTint || c.st.stance === 'feral';
-    if (pointy && c.app.headwear !== 'ears') r.poly([hx - 4.6, hy + 0.2, hx - 2.2, hy + 0.4, hx - 6.6, hy - 2.6], id.skin, { g, bias: -0.15 });
-    else r.ellipse(hx - 3.2, hy + 1.4, 1.7, 2.1, id.skin, { g, bias: -0.15 });
-    r.px(hx - 3.2, hy + 1.4, id.skin, 1);
+    if (pointy && c.app.headwear !== 'ears') r.poly([hx - 4.4, hy + 0.6, hx - 2.0, hy + 1.0, hx - 6.8, hy - 2.4], id.skin, { g, bias: -0.15 });
+    else {
+      r.ellipse(hx - 2.9, hy + 2.0, 1.6, 2.0, id.skin, { g, bias: -0.1 });
+      r.ellipse(hx - 2.8, hy + 2.1, 0.7, 1.1, id.skin, { g, line: -1, level: 1 });
+    }
     drawFace(c);
   }
 }
-
 function drawMask(c: Ctx) {
   if (c.app.accessory !== 'mask') return;
   const { r, S, kit } = c;

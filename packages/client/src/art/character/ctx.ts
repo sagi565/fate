@@ -9,7 +9,10 @@ import { rng } from '../core/rng';
 
 export interface Skel {
   hipY: number; neckY: number; shY: number;
+  /** head centre (body-local); everything on the head is drawn in head-local units scaled by `hk` about this point (see withHead) */
   hx: number; hy: number;
+  /** head scale (kit.body.headScale) */
+  hk: number;
   sF: [number, number]; eF: [number, number]; hF: [number, number];
   sB: [number, number]; eB: [number, number]; hB: [number, number];
   hipF: [number, number]; kF: [number, number]; fF: [number, number];
@@ -29,6 +32,18 @@ export interface Ctx {
 }
 
 export type Side = 'F' | 'B';
+
+/**
+ * Runs `fn` with the raster transform scaled by S.hk about the head centre, so
+ * head parts (face, hair, headwear, mask) are authored in head-local units and
+ * the chibi head can be bigger than the body without retuning every offset.
+ */
+export function withHead(c: Ctx, fn: () => void) {
+  const { r, S } = c;
+  const T0 = r.T, k = S.hk;
+  r.T = { ...T0, ox: T0.ox + T0.sx * (1 - k) * (S.hx - T0.shear * S.hy), oy: T0.oy + T0.sy * (1 - k) * S.hy, sx: T0.sx * k, sy: T0.sy * k };
+  try { fn(); } finally { r.T = T0; }
+}
 export type V2 = [number, number];
 
 export const rad = (d: number) => (d * Math.PI) / 180;

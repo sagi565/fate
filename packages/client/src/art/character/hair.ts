@@ -20,6 +20,22 @@ const TALL = new Set<HairName>(['spiky', 'flare', 'mohawk', 'mane', 'afro', 'top
 /** Styles with spiky tips (tint + flicker go on the tips). */
 const SPIKY = new Set<HairName>(['spiky', 'flare', 'mohawk', 'mane', 'messy', 'shaggy']);
 
+/** Silhouette tufts per style: count, angle range (deg, 0 = face side, -90 = top, ±180 = back), length, root half-width. */
+const TUFTS: Partial<Record<HairName, { n: number; a0: number; a1: number; len: number; w: number; sweep?: number }>> = {
+  short:     { n: 4, a0: -90, a1: -190, len: 2.4, w: 2.8 },
+  long:      { n: 3, a0: -110, a1: -185, len: 2.0, w: 2.8 },
+  waves:     { n: 3, a0: -110, a1: -185, len: 2.2, w: 2.8 },
+  hime:      { n: 2, a0: -90, a1: -150, len: 1.4, w: 2.6 },
+  ponytail:  { n: 3, a0: -70, a1: -140, len: 1.8, w: 2.4 },
+  twintails: { n: 3, a0: -70, a1: -140, len: 1.8, w: 2.4 },
+  pigtails:  { n: 4, a0: -65, a1: -170, len: 2.2, w: 2.6 },
+  braid:     { n: 3, a0: -70, a1: -160, len: 1.8, w: 2.4 },
+  bob:       { n: 3, a0: -80, a1: -165, len: 1.6, w: 2.6 },
+  sideswept: { n: 6, a0: -50, a1: -185, len: 3.0, w: 2.9, sweep: 50 },
+  shaggy:    { n: 6, a0: -50, a1: -190, len: 3.0, w: 2.9, sweep: 50 },
+  bun:       { n: 2, a0: -60, a1: -110, len: 1.4, w: 2.2 },
+};
+
 interface Rec { x0: number; y0: number; cx: number; cy: number; x1: number; y1: number; w: number; tip: boolean }
 
 /** Per-frame hair painter: remembers every lock so tint / glow / flicker passes can follow the silhouette. */
@@ -27,12 +43,12 @@ class HairPainter {
   recs: Rec[] = [];
   constructor(public c: Ctx) {}
   /** tapered lock with its own contour group (strand separation) */
-  lock(x0: number, y0: number, x1: number, y1: number, w: number, bend: number, o: { g?: number; m?: number; tip?: boolean; keep?: (lx: number, ly: number) => boolean; own?: boolean; bias?: number } = {}) {
+  lock(x0: number, y0: number, x1: number, y1: number, w: number, bend: number, o: { g?: number; m?: number; tip?: boolean; keep?: (lx: number, ly: number) => boolean; own?: boolean; bias?: number; blade?: boolean; cx?: number; hw?: number } = {}) {
     const { r, kit } = this.c;
     const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
     const cx = (x0 + x1) / 2 + (-dy / len) * bend, cy = (y0 + y1) / 2 + (dx / len) * bend;
     const g = o.g ?? (o.own === false ? this.c.G.hair : r.newGroup());
-    r.poly(lockPts(x0, y0, x1, y1, w, bend), o.m ?? kit.id.hair, { g, line: 0, keep: o.keep, bias: o.bias });
+    r.poly(o.blade ? bladePts(x0, y0, x1, y1, w, bend) : lockPts(x0, y0, x1, y1, w, bend), o.m ?? kit.id.hair, { g, line: 0, lw: 0.3, keep: o.keep, bias: o.bias, cx: o.cx, hw: o.hw });
     this.recs.push({ x0, y0, cx, cy, x1, y1, w, tip: o.tip !== false });
   }
   /** tint the outer part of each recorded lock (clipped to hair) */
@@ -76,6 +92,55 @@ class HairPainter {
   }
 }
 
+/** A blade-shaped lock: narrow at the crown root, full in the middle, sharp at the tip (bangs, layered strands). */
+function bladePts(x0: number, y0: number, x1: number, y1: number, w: number, bend: number, N = 12): number[] {
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
+  const cx = (x0 + x1) / 2 + (-dy / len) * bend, cy = (y0 + y1) / 2 + (dx / len) * bend;
+  const left: number[] = [], right: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, u = 1 - t;
+    const px = u * u * x0 + 2 * u * t * cx + t * t * x1, py = u * u * y0 + 2 * u * t * cy + t * t * y1;
+    const tx = 2 * u * (cx - x0) + 2 * t * (x1 - cx), ty = 2 * u * (cy - y0) + 2 * t * (y1 - cy);
+    const tl = Math.hypot(tx, ty) || 1;
+    const hw = w * Math.pow(Math.min(1, 0.18 + t / 0.42), 0.8) * Math.pow(u, 0.9);
+    left.push(px - (ty / tl) * hw, py + (tx / tl) * hw);
+    right.push(px + (ty / tl) * hw, py - (tx / tl) * hw);
+  }
+  const back: number[] = [];
+  for (let i = right.length - 2; i >= 0; i -= 2) back.push(right[i], right[i + 1]);
+  return [...left, ...back];
+}
+
+/** Ink parting along one side of a blade lock, fading in from mid-length to the tip (Maple-style strand lines). */
+function strandLine(c: Ctx, x0: number, y0: number, x1: number, y1: number, w: number, bend: number) {
+  const { r, kit } = c;
+  const hair = kit.id.hair;
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
+  const cx = (x0 + x1) / 2 + (-dy / len) * bend, cy = (y0 + y1) / 2 + (dx / len) * bend;
+  const P = (t: number, side: number): [number, number] => {
+    const u = 1 - t;
+    const px = u * u * x0 + 2 * u * t * cx + t * t * x1, py = u * u * y0 + 2 * u * t * cy + t * t * y1;
+    const tx = 2 * u * (cx - x0) + 2 * t * (x1 - cx), ty = 2 * u * (cy - y0) + 2 * t * (y1 - cy);
+    const tl = Math.hypot(tx, ty) || 1;
+    const hw = w * Math.pow(Math.min(1, 0.18 + t / 0.42), 0.8) * Math.pow(u, 0.9) * 0.78;
+    return [px + (ty / tl) * hw * side, py - (tx / tl) * hw * side];
+  };
+  // one tapered sliver polygon (analytic AA edge; a capsule chain this thin would alias into dashes)
+  const N = 8, Lp: number[] = [], Rp: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = 0.48 + (i / N) * 0.46;
+    const [px, py] = P(t, 1);
+    const [qx, qy] = P(Math.min(1, t + 0.02), 1);
+    const tl = Math.hypot(qx - px, qy - py) || 1;
+    const k = 0.04 + 0.16 * Math.sin(((t - 0.48) / 0.46) * Math.PI * 0.85);
+    const nx = -(qy - py) / tl, ny = (qx - px) / tl;
+    Lp.push(px + nx * k, py + ny * k); Rp.push(px - nx * k, py - ny * k);
+  }
+  const back: number[] = [];
+  for (let i = Rp.length - 2; i >= 0; i -= 2) back.push(Rp[i], Rp[i + 1]);
+  r.poly([...Lp, ...back], hair, { clip: hair, line: -1, level: 0.35 });
+}
+
 function fx(c: Ctx) {
   const f = c.st.hairFx ?? 'none';
   return { float: f === 'float', glow: f === 'glow', flicker: f === 'flicker' };
@@ -94,26 +159,31 @@ export function drawHairBack(c: Ctx) {
   const groove = (x0: number, y0: number, x1: number, y1: number, w = 0.22) =>
     r.capsule(x0, y0, x1, y1, w, w * 0.5, hair, { clip: hair, line: -1, level: 1.1 });
   switch (name) {
-    case 'long': case 'hime': {
-      const len = name === 'hime' ? 18.5 : 17;
-      r.poly([hx - 7.8, hy - 2, hx + 1, hy - 3, hx + 0.6, hy + 8, hx - 1.2 - sw * 0.6, hy + len - lf, hx - 4 - sw * 0.8, hy + len + 0.6 - lf, hx - 7 - sw, hy + len - 0.6 - lf * 1.1, hx - 9 - sw * 0.4, hy + 6],
+    case 'hime': {
+      // blunt-cut curtain: one straight sheet + a few strand grooves
+      const len = 18.5;
+      r.poly([hx - 7.8, hy - 2, hx + 1, hy - 3, hx + 0.6, hy + 8, hx - 1.2 - sw * 0.6, hy + len - lf, hx - 4 - sw * 0.8, hy + len + 0.4 - lf, hx - 7.4 - sw, hy + len - lf * 1.1, hx - 9 - sw * 0.4, hy + 6],
         hair, { g, bias: -0.08 });
-      if (name === 'hime') r.rect(hx - 7.6 - sw, hy + len - 1.6 - lf, 8.6, 0.25, hair, { clip: hair, line: -1, level: 1 });
+      r.rect(hx - 7.6 - sw, hy + len - 1.6 - lf, 8.6, 0.25, hair, { clip: hair, line: -1, level: 1 });
       groove(hx - 4, hy + 2, hx - 4.6 - sw * 0.7, hy + len - 2 - lf);
       groove(hx - 1.6, hy + 3, hx - 2.2 - sw * 0.6, hy + len - 3 - lf);
+      groove(hx - 6.4, hy + 2, hx - 6.9 - sw * 0.8, hy + len - 2.5 - lf);
       break;
     }
-    case 'waves': {
-      const len = 19;
-      const pts: number[] = [hx - 8, hy - 2, hx + 1, hy - 3, hx + 1.2, hy + 6];
-      // wavy right edge going down, then the scalloped hem, then the wavy left edge going up
-      for (let i = 1; i <= 4; i++) pts.push(hx + 0.6 + Math.sin(i * 1.7) * 1.4 - sw * 0.2 * i, hy + 6 + i * ((len - 6) / 4) - lf * (i / 4));
-      for (let i = 0; i <= 4; i++) pts.push(hx - 1.5 - i * 1.9 - sw, hy + len + (i % 2 ? -1.6 : 0.6) - lf);
-      for (let i = 4; i >= 1; i--) pts.push(hx - 10 - Math.sin(i * 1.7 + 1) * 1.5 - sw * 0.2 * i, hy + 3 + i * ((len - 6) / 4) - lf * (i / 4));
-      r.poly(pts, hair, { g, bias: -0.08 });
-      for (let k = 0; k < 3; k++) {
-        const x = hx - 2.5 - k * 2.6;
-        for (let i = 0; i < 3; i++) groove(x + Math.sin(i * 2 + k) * 1 - sw * 0.3 * i, hy + 3 + i * 5 - lf * 0.3 * i, x + Math.sin(i * 2 + k + 1) * 1 - sw * 0.3 * (i + 1), hy + 7.5 + i * 5 - lf * 0.3 * (i + 1));
+    case 'long': case 'waves': {
+      // flowing layered strands: a filler sheet + long blade locks with sharp, uneven tips
+      const wv = name === 'waves';
+      const len = wv ? 18.5 : 17;
+      r.poly([hx - 7.6, hy - 2, hx + 0.6, hy - 3, hx + 0.2, hy + 7, hx - 2 - sw * 0.6, hy + len - 3 - lf, hx - 7 - sw, hy + len - 3.5 - lf * 1.1, hx - 8.8 - sw * 0.4, hy + 5],
+        hair, { g, bias: -0.1 });
+      const R = rng(c.o.seed + 211);
+      const n = 5 + (c.o.seed % 2);
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        const x0 = hx + 0.2 - t * 8.4, y0 = hy - 1.5 + Math.abs(t - 0.4) * 3;
+        const L = len - Math.abs(t - 0.45) * 4.5 + (R() - 0.5) * 2.4;
+        const x1 = x0 - 1.2 - t * 1.6 - sw * (0.7 + t * 0.5) + (wv ? Math.sin(i * 2.1) * 1.2 : 0), y1 = hy + L - lf * (0.8 + t * 0.4);
+        H.lock(x0, y0, x1, y1, 2.8 + R() * 0.6, (wv ? (i % 2 ? 1.8 : -1.8) : (R() - 0.5) * 1.4), { g: r.newGroup() });
       }
       break;
     }
@@ -168,7 +238,7 @@ export function drawHairBack(c: Ctx) {
         const a = Math.PI * (0.55 + i * 0.11);
         const rx0 = hx - 2 + Math.cos(a) * 4, ry0 = hy - 1 + Math.sin(a) * 3;
         const L = 11 + R() * 3;
-        H.lock(rx0, ry0 - 3, hx - 2 + Math.cos(a) * L - sw * 0.8, hy + 1 + Math.sin(a) * L * 0.9 - lf * 0.6, 3.2, (R() - 0.5) * 2, { g });
+        H.lock(rx0, ry0 - 3, hx - 3 + Math.cos(a) * L - sw * 0.8, hy + 2.5 + Math.sin(a) * L * 0.8 - lf * 0.6, 3.6, -1.2 - R() * 1.2, { g: r.newGroup() });
       }
       break;
     }
@@ -252,7 +322,8 @@ export function drawHair(c: Ctx) {
   }
   const C = cfgOf(name);
   const locks = !back && C.locks ? C.locks.map(([x, y, w, b], i) => { const R = rng(seed + 31 + i); return [x + (R() - 0.5) * 0.3, y + (R() - 0.5) * 0.5, w, b] as Lock; }) : null;
-  const rx = (kit.body.headRx + 0.8) * (C.cap?.sx ?? 1), ry = (kit.body.headRy + 0.4) * (C.cap?.sy ?? 1);
+  const vol = TUFTS[name] ? 1.25 : 0.8;
+  const rx = (kit.body.headRx + vol) * (C.cap?.sx ?? 1), ry = (kit.body.headRy + vol * 0.6) * (C.cap?.sy ?? 1);
   const shaved = name === 'mohawk' || name === 'undercut';
 
   // ---- volume behind the cap but in front of the back layer
@@ -273,6 +344,24 @@ export function drawHair(c: Ctx) {
       const a = R() * Math.PI * 2, d = 0.3 + R() * 0.6;
       const px = cx + Math.cos(a) * RX * d, py = cy + Math.sin(a) * RY * d;
       r.capsule(px - 0.8, py + 0.3, px + 0.5, py - 0.5, 0.16, 0.12, hair, { clip: hair, line: -1, level: 1.1, keep: face });
+    }
+  }
+
+  // ---- volume tufts: sharp locks breaking the silhouette around the crown and nape (drawn under the cap)
+  const TF = TUFTS[name];
+  if (TF && (tall || !c.capped)) {
+    const R = rng(seed + 401);
+    const n = TF.n + (seed % 2);
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0.5 : i / (n - 1);
+      const deg = TF.a0 + (TF.a1 - TF.a0) * t + (R() - 0.5) * 10;
+      const a = (deg * Math.PI) / 180;
+      // a layered lock that hugs the skull and flicks out: root on the crown, tip further round toward the nape
+      const x0 = hx - 0.6 + Math.cos(a) * rx * 0.62, y0 = hy - 1.2 + Math.sin(a) * ry * 0.62;
+      const len = (TF.len + 1.2) * (0.8 + R() * 0.45) * (c.capped ? 0.5 : 1);
+      const a1 = a - ((TF.sweep ?? 34) * Math.PI) / 180;
+      const ex = hx - 0.6 + Math.cos(a1) * (rx + len) - sw * 0.35, ey = hy - 1.2 + Math.sin(a1) * (ry + len * 0.8) - lf * 0.4 - (Math.sin(a1) < -0.5 ? up * 0.5 : 0);
+      H.lock(x0, y0, ex, ey, TF.w * 1.25, -1.4 - R() * 1.4, { tip: true });
     }
   }
 
@@ -391,9 +480,14 @@ export function drawHair(c: Ctx) {
   // ---- side locks in front of the ear
   const side = C.side ?? 'short';
   if (side !== 'none') {
-    const yEnd = side === 'long' ? 6.8 : side === 'chin' ? 5.2 : 2.4;
-    H.lock(hx - 3.4, hy - 5.2, hx - 2.0 - sw * 0.1, hy + yEnd - lf * 0.1, side === 'chin' ? 2.1 : 1.6, -0.5, { tip: side !== 'chin' });
-    if (side === 'chin') r.rect(hx - 4.4, hy + 4.8, 3.6, 0.22, hair, { clip: hair, line: -1, level: 1 });
+    // face-framing locks in front of the ear (a main lock + a thinner layered one), and one on the far cheek
+    const yEnd = side === 'long' ? 8.6 : side === 'chin' ? 6.2 : 4.6;
+    // roots are cut below the cap edge so they melt into the crown (no visible root outline)
+    const rootCut = (_lx: number, ly: number) => ly > hy + LOCK_BASE + 0.2;
+    H.lock(hx - 3.8, hy - 7.0, hx - 2.2 - sw * 0.1, hy + yEnd - lf * 0.1, side === 'chin' ? 2.5 : 2.1, -0.7, { tip: side !== 'chin', keep: rootCut });
+    if (side !== 'chin') H.lock(hx - 2.0, hy - 6.6, hx - 1.1 - sw * 0.08, hy + yEnd * 0.55 - lf * 0.1, 1.35, 0.5, { keep: rootCut });
+    if (!back) H.lock(hx + 7.2, hy - 7.0, hx + 8.5 - sw * 0.05, hy + (side === 'short' ? 2.6 : side === 'chin' ? 5.4 : 6.4) - lf * 0.1, side === 'chin' ? 1.7 : 1.4, -0.5, { tip: side !== 'chin', keep: rootCut });
+    if (side === 'chin') r.rect(hx - 4.6, hy + 5.8, 3.8, 0.22, hair, { clip: hair, line: -1, level: 1 });
   }
   if (name === 'hime' || name === 'long' || name === 'waves' || name === 'mane') {
     // long locks over the front shoulder
@@ -403,10 +497,21 @@ export function drawHair(c: Ctx) {
   // ---- fringe locks (only below the cap edge so the crown keeps one smooth shading)
   if (locks) {
     const lsw = sw * 0.12, llf = lf * 0.25;
+    const fringeDrop = name === 'hime' || name === 'bob' ? 1.2 : 1.5;
     const sweep = C.sweep ?? 0.4;
+    const strands: [number, number, number, number, number, number, number][] = [];
     for (const [tx, ty, w, bend] of locks) {
-      H.lock(hx + tx - 1.8 - sweep, hy - 7.2, hx + tx - lsw, hy + ty - llf - (SPIKY.has(name) ? up * 0.3 : 0), w, bend, { keep: (_lx, ly) => ly > hy + LOCK_BASE - 0.7, tip: !SPIKY.has(name) });
+      // chibi bangs: thick sharp locks that fall to the brows / upper lids (the far-side ones a little shorter)
+      const drop = fringeDrop * (tx > 7.5 ? 0.6 : 1) + ((seed >>> (tx > 0 ? Math.round(tx) : 1)) % 3) * 0.35;
+      // bangs may cross the lids a little, but only the lock between the eyes falls past them
+      const between = tx > 2.4 && tx < 5.0;
+      const tipY = Math.min(ty + drop, between ? 1.8 : 0.1);
+      const x0 = hx + tx * 0.55 - 1.2 - sweep, y0 = hy - 8.6, x1 = hx + tx - lsw, y1 = hy + tipY - llf - (SPIKY.has(name) ? up * 0.3 : 0);
+      // one shared group: the bangs read as one glossy mass; strand partings are inked below, toward the tips only
+      H.lock(x0, y0, x1, y1, w * 1.5, bend * 1.3, { blade: true, tip: !SPIKY.has(name), g, cx: hx + 1.5, hw: rx * 1.1 });
+      strands.push([x0, y0, x1, y1, w * 1.5, bend * 1.3, tx]);
     }
+    strands.forEach(([x0, y0, x1, y1, w, bend], i) => { if (i % 2 === (seed >>> 4) % 2) strandLine(c, x0, y0, x1, y1, w, bend); });
   }
 
   // ---- style details over the cap
@@ -483,7 +588,7 @@ export function drawHair(c: Ctx) {
 
 function finish(c: Ctx, H: HairPainter, F: ReturnType<typeof fx>, name: HairName) {
   if (c.st.hairTint) {
-    if (SPIKY.has(name) || name === 'undercut' || name === 'topknot') H.tint(0.5);
+    if (SPIKY.has(name) || name === 'undercut' || name === 'topknot') H.tint(name === 'mane' ? 0.7 : 0.55);
     else {
       // streak: one fringe lock + the very ends
       const keep = H.recs;
@@ -508,14 +613,15 @@ function finish(c: Ctx, H: HairPainter, F: ReturnType<typeof fx>, name: HairName
 export function shine(c: Ctx, cx: number, cy: number) {
   const { r, kit } = c;
   const hair = kit.id.hair;
-  const pts: [number, number][] = [];
-  for (let i = -3.4; i <= 3.41; i += 0.85) pts.push([cx + i, cy + i * i * 0.13 - 0.5]);
-  for (let k = 0; k < pts.length - 1; k++) {
-    const [x0, y0] = pts[k], [x1, y1] = pts[k + 1];
-    const mid = 1 - Math.abs((k + 0.5) / (pts.length - 1) - 0.42) * 2;
-    r.capsule(x0, y0, x1, y1, 0.32 + mid * 0.38, 0.32 + mid * 0.38, hair, { clip: hair, line: -1, level: 3 });
+  // glossy "angel ring": a row of short tapered highlight dashes following the crown curvature
+  const n = 5;
+  for (let k = 0; k < n; k++) {
+    const t = k / (n - 1) - 0.5;
+    const x = cx + t * 7.2, y = cy + t * t * 3.2 - 0.4;
+    const w = 0.42 - Math.abs(t) * 0.35;
+    const L = 0.9 - Math.abs(t) * 0.5;
+    r.capsule(x - L * 0.5, y + L * 0.25 + t * 0.6, x + L * 0.5, y - L * 0.25 + t * 0.6, w, w * 0.45, hair, { clip: hair, line: -1, level: k === 1 ? 4 : 3.4 });
   }
-  r.capsule(cx - 1.2, cy - 0.45, cx + 0.6, cy - 0.35, 0.3, 0.3, hair, { clip: hair, line: -1, level: 4 });
 }
 
 export { hairLock, ribbon };
