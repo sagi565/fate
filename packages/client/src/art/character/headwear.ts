@@ -16,7 +16,19 @@ export function capsHair(app: Ctx['app'], hv: string | undefined): boolean {
   }
 }
 
+/** Headwear is authored for a ~8.2-wide skull: scale it about the head centre to the actual head size. */
 export function drawHeadwear(c: Ctx) {
+  const k = c.kit.body.headRx / 8.2;
+  if (Math.abs(k - 1) < 0.01) { paintHeadwear(c); return; }
+  const r = c.r, T0 = { ...r.T }, hx = c.S.hx, hy = c.S.hy;
+  r.setT({ ox: T0.ox + T0.sx * (1 - k) * (hx - T0.shear * hy), oy: T0.oy + T0.sy * hy * (1 - k), sx: T0.sx * k, sy: T0.sy * k });
+  // inside the scaled space the skull is the authored size
+  const B = c.kit.body;
+  const cs: Ctx = { ...c, kit: { ...c.kit, body: { ...B, headRx: B.headRx / k, headRy: B.headRy / k } } };
+  try { paintHeadwear(cs); } finally { r.setT(T0); }
+}
+
+function paintHeadwear(c: Ctx) {
   const { r, S, kit, app, pose } = c;
   const id = kit.id, g = c.G.hat;
   const hx = S.hx, hy = S.hy;
