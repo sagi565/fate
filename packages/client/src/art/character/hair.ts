@@ -6,7 +6,7 @@
 // strand grooves, the glossy ring and hair FX (float / glow / flicker).
 // ---------------------------------------------------------------------------
 import { HAIR_STYLES } from '@fate/shared';
-import { Ctx, hairLock, lockPts, ribbon } from './ctx';
+import { Ctx, hairLock, lockPts, ribbon, arc } from './ctx';
 import { rng } from '../core/rng';
 
 export type HairName = typeof HAIR_STYLES[number];
@@ -347,10 +347,13 @@ export function drawHair(c: Ctx) {
       r.ellipse(cx + Math.cos(a) * RX * 0.82, cy + Math.sin(a) * RY * 0.82, 3.3 + R() * 0.6, 3.0 + R() * 0.5, hair, { g, keep: face });
     }
     r.ellipse(cx, cy, RX * 0.92, RY * 0.92, hair, { g, keep: face });
-    for (let i = 0; i < (big ? 14 : 9); i++) {
-      const a = R() * Math.PI * 2, d = 0.3 + R() * 0.6;
+    // curl texture: little inked "c" crescents (each curl's shadow side) + a lit dot on its crown
+    for (let i = 0; i < (big ? 13 : 9); i++) {
+      const a = R() * Math.PI * 2, d = 0.25 + R() * 0.6;
       const px = cx + Math.cos(a) * RX * d, py = cy + Math.sin(a) * RY * d;
-      r.capsule(px - 0.8, py + 0.3, px + 0.5, py - 0.5, 0.16, 0.12, hair, { clip: hair, line: -1, level: 1.1, keep: face });
+      const cr = 1.1 + R() * 0.5;
+      arc(r, px, py, cr, cr * 0.9, 20, 160, 0.2, 0.08, hair, 0.5, undefined, { clip: hair, keep: face });
+      r.ellipse(px - cr * 0.3, py - cr * 0.35, 0.5, 0.32, hair, { clip: hair, line: -1, level: 3.3, keep: face });
     }
   }
 
