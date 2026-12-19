@@ -12,11 +12,11 @@ export function renderPortrait(look: LookInput, size = 64): HTMLCanvasElement {
   const seed = hashStr(seedStr);
   const kit = makeKit(look.appearance, look.palette, look.elements, seedStr);
   const pose = { ...buildAnims(look.appearance, seed % 3).idle.frames[0], eyes: 'open' as const, mouth: 'smile' as const };
-  // crop: head + shoulders (30×30 world-unit window centred on the face)
-  const crop = 30;
+  // crop: head + shoulders (31×31 world-unit window centred on the face)
+  const crop = 31;
   const Q = Math.max(2, Math.min(8, Math.ceil(size / crop)));
   const frame = renderPose(kit, look, pose, seed, Q);
-  const cx = 25, cy = 19;
+  const cx = 25.5, cy = 16.5;
   const out = makeCanvas(size, size);
   const x = ctx2d(out);
   const el = hexToRgb(ELEMENT_HEX[look.elements[0] ?? 'none'] ?? '#8890a0');

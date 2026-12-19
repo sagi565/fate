@@ -6,8 +6,8 @@
 // key light). Everything is anti-aliased; layers wrap seamlessly in x.
 // ---------------------------------------------------------------------------
 import { Theme } from './theme';
-import { Raster, makeCanvas, ctx2d } from '../core/raster';
-import { RGB, hexToRgb, mix, adjust, ramp, rgba } from '../core/color';
+import { makeCanvas, ctx2d } from '../core/raster';
+import { RGB, hexToRgb, mix, adjust, rgba } from '../core/color';
 import { rng, Rng } from '../core/rng';
 import { artRes, tagRes } from '../core/res';
 
@@ -101,6 +101,79 @@ export function renderSky(t: Theme, seed: number, w = 640, h = 360): HTMLCanvasE
       }
     }
   }
+  dither(cv);
+  return cv;
+}
+
+/** Breaks up 8-bit banding in long, soft gradients with ±1.5 levels of blue-ish noise. */
+function dither(cv: HTMLCanvasElement) {
+  const x = ctx2d(cv);
+  const img = x.getImageData(0, 0, cv.width, cv.height);
+  const d = img.data;
+  let h = 0x9e3779b9;
+  for (let i = 0; i < d.length; i += 4) {
+    h ^= h << 13; h ^= h >>> 17; h ^= h << 5;
+    const n = ((h >>> 0) / 4294967296 - 0.5) * 3;
+    d[i] += n; d[i + 1] += n; d[i + 2] += n;
+  }
+  x.putImageData(img, 0, 0);
+}
+
+// ------------------------------------------------------------------ light shafts
+/**
+ * Screen-space light pass, drawn additively between the parallax and the
+ * terrain: soft volumetric shafts fanning from the sun (or falling from above /
+ * glowing up from below), plus a broad bloom around the source. Everything is
+ * blurred, so it reads as air, never as geometry.
+ */
+export function renderRays(t: Theme, seed: number, w = 640, h = 360): HTMLCanvasElement | null {
+  const L = t.rays;
+  if (!L) return null;
+  const K = 1.5; // heavily blurred: low texel density is invisible
+  const { cv, x } = surface(w, h, K);
+  const c = hexToRgb(L.color);
+  const R = rng(seed + 77);
+  const S = L.strength;
+  let sx: number, sy: number;
+  if (L.from === 'sun' && t.sun) { sx = t.sun.x * w; sy = t.sun.y * h; }
+  else if (L.from === 'bottom') { sx = w / 2; sy = h * 1.3; }
+  else { sx = w * (0.35 + R() * 0.3); sy = -h * 0.35; }
+  x.filter = `blur(${(6 * K).toFixed(1)}px)`;
+  if (L.from === 'bottom') {
+    // heat glow rising from the ground + a few broad, slow plumes
+    const g = x.createLinearGradient(0, h, 0, h * 0.35);
+    g.addColorStop(0, rgba(c, 0.3 * S)); g.addColorStop(1, rgba(c, 0));
+    x.fillStyle = g; x.fillRect(-20, 0, w + 40, h + 20);
+    for (let i = 0; i < 5; i++) {
+      const px = R() * w, r = 50 + R() * 70;
+      const rg = x.createRadialGradient(px, h + 10, 0, px, h + 10, r * 1.6);
+      rg.addColorStop(0, rgba(mix(c, [255, 220, 120], 0.4), 0.28 * S)); rg.addColorStop(1, rgba(c, 0));
+      x.fillStyle = rg; x.fillRect(px - r * 2, h - r * 2, r * 4, r * 2 + 20);
+    }
+  } else {
+    // bloom around the source
+    const br = L.from === 'sun' ? 150 : 220;
+    const bg = x.createRadialGradient(sx, sy, 0, sx, sy, br);
+    bg.addColorStop(0, rgba(c, 0.32 * S)); bg.addColorStop(0.4, rgba(c, 0.1 * S)); bg.addColorStop(1, rgba(c, 0));
+    x.fillStyle = bg; x.fillRect(sx - br, sy - br, br * 2, br * 2);
+    const n = L.count ?? 7;
+    for (let i = 0; i < n; i++) {
+      // aim at a point on (or below) the ground line, spread across the view
+      const tx = -w * 0.25 + (i + 0.2 + R() * 0.6) / n * w * 1.5, ty = h * (0.95 + R() * 0.3);
+      const ang = Math.atan2(ty - sy, tx - sx);
+      const len = Math.hypot(tx - sx, ty - sy) * (0.8 + R() * 0.35);
+      const half = 0.018 + R() * 0.045;
+      const a = (0.1 + R() * 0.12) * S;
+      x.save();
+      x.translate(sx, sy); x.rotate(ang);
+      const g = x.createLinearGradient(0, 0, len, 0);
+      g.addColorStop(0, rgba(c, 0)); g.addColorStop(0.12, rgba(c, a)); g.addColorStop(0.55, rgba(c, a * 0.55)); g.addColorStop(1, rgba(c, 0));
+      x.fillStyle = g;
+      x.beginPath(); x.moveTo(0, -2); x.lineTo(len, -Math.tan(half) * len); x.lineTo(len, Math.tan(half) * len); x.lineTo(0, 2); x.closePath(); x.fill();
+      x.restore();
+    }
+  }
+  x.filter = 'none';
   return cv;
 }
 
@@ -202,8 +275,9 @@ export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H =
           const px = R() * W, y = ty(px);
           const rr = 3 + R() * 5;
           wrap(W, (dx) => {
-            x.fillStyle = rgba(mix(col, acc, 0.4)); x.beginPath(); x.arc(px + dx, y - rr * 0.6, rr, 0, Math.PI * 2); x.fill();
-            x.fillStyle = rgba(mix(acc, light, 0.25)); x.beginPath(); x.arc(px + dx - rr * 0.3, y - rr * 0.9, rr * 0.5, 0, Math.PI * 2); x.fill();
+            const tg = x.createRadialGradient(px + dx - rr * 0.4, y - rr * 1.1, rr * 0.1, px + dx, y - rr * 0.6, rr * 1.05);
+            tg.addColorStop(0, rgba(mix(acc, light, 0.3))); tg.addColorStop(0.6, rgba(mix(col, acc, 0.45))); tg.addColorStop(1, rgba(adjust(mix(col, acc, 0.3), -0.05)));
+            x.fillStyle = tg; x.beginPath(); x.arc(px + dx, y - rr * 0.6, rr, 0, Math.PI * 2); x.fill();
           });
         }
       }
@@ -222,53 +296,7 @@ export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H =
       break;
     }
     case 'skyline': case 'houses': {
-      const n = pnoise(seed + li, W, 3, 1.0);
-      const ground = H - 4;
-      silhouette(c, (px) => ground - 6 - n(px) * 6, col, false);
-      let bx = 0;
-      while (bx < W) {
-        const bw = L.kind === 'houses' ? 26 + R() * 26 : 14 + R() * 30;
-        const bh = L.height * H * (0.35 + R() * 0.65);
-        const y0 = ground - bh;
-        const roof = R();
-        const antenna = roof > 0.85;
-        const chimney = L.kind === 'houses' && R() < 0.6;
-        const wins: [number, number, RGB][] = [];
-        for (let wy = y0 + 6; wy < ground - 6; wy += 6 + (L.kind === 'houses' ? 2 : 0)) {
-          for (let wx = bx + 3; wx < bx + bw - 4; wx += 5) {
-            if (R() < (L.kind === 'houses' ? 0.35 : 0.3)) wins.push([wx, wy, mix(acc, [255, 255, 255], R() * 0.3)]);
-          }
-        }
-        const X0 = bx;
-        wrap(W, (dx) => {
-          x.beginPath();
-          const l = X0 + dx, r = X0 + dx + bw;
-          if (L.kind === 'houses' || roof < 0.3) {
-            const peak = L.kind === 'houses' ? 0 : -6;
-            const slope = L.kind === 'houses' ? 0.7 : 0.9;
-            x.moveTo(l, ground + 4); x.lineTo(l, y0 + (bw / 2) * slope + peak); x.lineTo(l + bw / 2, y0 + peak); x.lineTo(r, y0 + (bw / 2) * slope + peak); x.lineTo(r, ground + 4);
-          } else if (roof < 0.45) {
-            x.moveTo(l, ground + 4); x.lineTo(l, y0); x.ellipse(l + bw / 2, y0, bw / 2, (bw / 3) * 0.9, 0, Math.PI, 0); x.lineTo(r, ground + 4);
-          } else {
-            x.moveTo(l, ground + 4); x.lineTo(l, y0); x.lineTo(r, y0); x.lineTo(r, ground + 4);
-          }
-          x.closePath();
-          const g = x.createLinearGradient(0, y0, 0, ground);
-          g.addColorStop(0, rgba(col)); g.addColorStop(1, rgba(mix(col, haze, 0.18 * (1 - li * 0.25))));
-          x.fillStyle = g; x.fill();
-          // lit left edge
-          x.fillStyle = rgba(mix(col, light, 0.22));
-          x.fillRect(l, y0 + (L.kind === 'houses' ? (bw / 2) * 0.7 : 0), 1.6, ground - y0);
-          if (antenna) { x.strokeStyle = rgba(col); x.lineWidth = 1; x.beginPath(); x.moveTo(l + bw / 2, y0); x.lineTo(l + bw / 2, y0 - 10); x.stroke(); glowDot(x, l + bw / 2, y0 - 10.5, 1.2, acc); }
-          if (chimney) { x.fillStyle = rgba(col); x.fillRect(l + bw * 0.7, y0 - 6 + (bw * 0.15), 4, 12); }
-          for (const [wx, wy, lit] of wins) {
-            const X = wx - X0 + l;
-            x.fillStyle = rgba(lit, 0.25); x.beginPath(); x.roundRect(X - 1, wy - 1, 4, 4, 1.5); x.fill();
-            x.fillStyle = rgba(lit); x.beginPath(); x.roundRect(X, wy, 2, 2.2, 0.5); x.fill();
-          }
-        });
-        bx += bw + (R() < 0.3 ? R() * 10 : 0);
-      }
+      if (L.kind === 'houses') houses(c, seed); else skyline(c, seed);
       break;
     }
     case 'dunes': case 'mesas': {
@@ -286,10 +314,31 @@ export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H =
         }
         x.restore();
       } else {
+        // mesas: banded sandstone strata, sunlit west faces, shadowed east faces and erosion gullies
         x.save();
         x.beginPath(); x.moveTo(-2, c.H); for (let px = -2; px <= W + 2; px += 1.5) x.lineTo(px, ty(((px % W) + W) % W)); x.lineTo(W + 2, c.H); x.closePath(); x.clip();
-        x.strokeStyle = rgba(adjust(col, -0.06), 0.8); x.lineWidth = 1;
-        for (let y = top + 4; y < c.H; y += 7) { x.beginPath(); x.moveTo(0, y); for (let px = 0; px <= W; px += 8) x.lineTo(px, y + Math.sin(px * 0.05 + y) * 0.6); x.stroke(); }
+        const warm = mix(col, [205, 110, 80], 0.28), pale = mix(col, light, 0.22);
+        let yb = top + 2, band = 0;
+        while (yb < c.H) {
+          const th = 3 + R() * 7, ph = R() * 10, tone = band % 3 === 0 ? warm : band % 3 === 1 ? pale : col;
+          x.fillStyle = rgba(tone, 0.8);
+          x.beginPath(); x.moveTo(0, yb);
+          for (let px = 0; px <= W; px += 6) x.lineTo(px, yb + Math.sin(px * (Math.PI * 8 / W) + ph) * 0.9);
+          x.lineTo(W, yb + th); for (let px = W; px >= 0; px -= 6) x.lineTo(px, yb + th + Math.sin(px * (Math.PI * 8 / W) + ph + 1) * 0.9);
+          x.closePath(); x.fill();
+          yb += th; band++;
+        }
+        for (let px = 0; px < W; px += 1.5) {
+          const sl = v(px + 2) - v(px - 2);
+          const y = ty(px);
+          if (sl < -0.004) { x.fillStyle = rgba(adjust(col, -0.12, 0.05, 10), Math.min(0.55, -sl * 20)); x.fillRect(px, y, 1.6, c.H - y); }
+          else if (sl > 0.004) { x.fillStyle = rgba(light, Math.min(0.3, sl * 10)); x.fillRect(px, y, 1.6, 40); }
+        }
+        x.strokeStyle = rgba(adjust(col, -0.1, 0.04, 8), 0.35); x.lineWidth = 0.7; x.lineCap = 'round';
+        for (let i = 0; i < 40; i++) {
+          const px = R() * W, y = ty(px) + 2, len = 10 + R() * 40;
+          x.beginPath(); x.moveTo(px, y); x.bezierCurveTo(px + 1, y + len * 0.3, px - 1, y + len * 0.7, px + 0.5, y + len); x.stroke();
+        }
         x.restore();
       }
       if (L.detail === 'cacti') for (let i = 0; i < 10; i++) {
@@ -306,7 +355,7 @@ export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H =
     }
     case 'peaks': {
       const n = pnoise(seed + li, W, 12, 0.85);
-      const ty = (px: number) => top + (1 - Math.pow(n(px), 1.4)) * L.height * H;
+      const ty = (px: number) => { const v = Math.min(1, Math.max(0, (n(px) - 0.22) / 0.58)); return top + (1 - Math.pow(v, 1.25)) * L.height * H * 0.95; };
       silhouette(c, ty, col, false);
       // faceted shading: shadowed faces + snow caps
       const snowLine = (px: number) => top + L.height * H * 0.35 + Math.sin(px * 0.3) * 3;
@@ -342,6 +391,20 @@ export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H =
         return top + (1 - v) * L.height * H;
       };
       silhouette(c, ty);
+      {
+        // faceted slopes + lava light glowing up from below
+        x.save();
+        x.beginPath(); x.moveTo(-2, c.H); for (let px = -2; px <= W + 2; px += 1.5) x.lineTo(px, ty(((px % W) + W) % W)); x.lineTo(W + 2, c.H); x.closePath(); x.clip();
+        for (let px = 0; px < W; px += 1.5) {
+          const sl = ty(px + 1.5) - ty(px - 1.5), y = ty(px);
+          if (sl < -0.3) { const g = x.createLinearGradient(0, y, 0, y + 60); g.addColorStop(0, rgba(mix(col, acc, 0.25), 0.7)); g.addColorStop(1, rgba(col, 0)); x.fillStyle = g; x.fillRect(px, y, 1.6, 60); }
+          else if (sl > 0.3) { x.fillStyle = rgba(adjust(col, -0.06, 0, 8), 0.6); x.fillRect(px, y, 1.6, c.H - y); }
+        }
+        const lg = x.createLinearGradient(0, H * 0.6, 0, H);
+        lg.addColorStop(0, rgba(acc, 0)); lg.addColorStop(1, rgba(acc, 0.35));
+        x.fillStyle = lg; x.fillRect(0, H * 0.6, W, c.H);
+        x.restore();
+      }
       for (const cc of cones) {
         let lx = cc, ly = top + L.height * H * 0.1;
         const pts: [number, number][] = [[lx, ly]];
@@ -412,29 +475,52 @@ export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H =
       break;
     }
     case 'islands': {
-      for (let i = 0; i < 5; i++) {
-        const cx = (i + R() * 0.5) * (W / 5), cy = H * (0.25 + R() * 0.45), w = 30 + R() * 50, h = 14 + R() * 20;
-        const roots = Array.from({ length: 4 + Math.floor(R() * 4) }, () => [(R() - 0.5) * w * 0.7, 4 + R() * 8] as [number, number]);
-        const tree = R() < 0.7 ? { tx: (R() - 0.5) * w * 0.5, tr: 5 + R() * 3 } : null;
-        wrap(W, (dx) => {
+      // floating islands: grassy top, a jagged rock keel lit from the left, roots, and the odd waterfall
+      const count = 5;
+      for (let i = 0; i < count; i++) {
+        const cx = (i + R() * 0.5) * (W / count), cy = H * (0.25 + R() * 0.45), w = 30 + R() * 50, h = 18 + R() * 26;
+        const keel: [number, number][] = [];
+        const nk = 9;
+        for (let k = 0; k <= nk; k++) {
+          const t2 = k / nk, ex = -w / 2 + t2 * w;
+          const f = Math.sin(t2 * Math.PI);
+          keel.push([ex + (R() - 0.5) * 3, h * Math.pow(f, 0.8) * (0.75 + R() * 0.3) + 2]);
+        }
+        const roots = Array.from({ length: 3 + Math.floor(R() * 4) }, () => [(R() - 0.5) * w * 0.6, 4 + R() * 10] as [number, number]);
+        const tree = R() < 0.7 ? { tx: (R() - 0.5) * w * 0.5, tr: 4 + R() * 3 } : null;
+        const fall = R() < 0.35 ? { fx: (R() - 0.5) * w * 0.4, len: 30 + R() * 50 } : null;
+        const rock = mix(col, [120, 110, 140], 0.25);
+        wrapSpan(W, cx - w / 2 - 4, w + 8, (dx) => {
           const X = cx + dx;
-          x.beginPath(); x.moveTo(X - w / 2, cy);
-          for (let k = 0; k <= 24; k++) {
-            const t2 = k / 24, ex = -w / 2 + t2 * w;
-            const f = 1 - Math.pow(ex / (w / 2), 2);
-            x.lineTo(X + ex, cy + h * Math.sqrt(Math.max(0, f)) * (0.8 + Math.sin(ex * 0.7) * 0.15));
+          if (fall) {
+            const fg = x.createLinearGradient(0, cy, 0, cy + fall.len);
+            fg.addColorStop(0, rgba(mix(haze, [255, 255, 255], 0.6), 0.75)); fg.addColorStop(1, rgba(haze, 0));
+            x.fillStyle = fg; x.fillRect(X + fall.fx - 1.2, cy + 1, 2.4, fall.len);
           }
-          x.closePath();
-          const g = x.createLinearGradient(0, cy, 0, cy + h);
-          g.addColorStop(0, rgba(mix(col, haze, 0.1))); g.addColorStop(1, rgba(mix(adjust(col, -0.06), haze, 0.18)));
+          x.beginPath(); x.moveTo(X - w / 2, cy);
+          for (const [ex, ey] of keel) x.lineTo(X + ex, cy + ey);
+          x.lineTo(X + w / 2, cy); x.closePath();
+          const g = x.createLinearGradient(X - w / 2, 0, X + w / 2, 0);
+          g.addColorStop(0, rgba(mix(rock, light, 0.25))); g.addColorStop(0.45, rgba(rock)); g.addColorStop(1, rgba(adjust(rock, -0.1, 0.04, 8)));
           x.fillStyle = g; x.fill();
-          x.strokeStyle = rgba(adjust(col, -0.1), 0.8); x.lineWidth = 0.7; x.lineCap = 'round';
-          for (const [rx, rl] of roots) { const by = cy + h * Math.sqrt(Math.max(0, 1 - Math.pow(rx / (w / 2), 2))) * 0.8; x.beginPath(); x.moveTo(X + rx, by); x.quadraticCurveTo(X + rx + 1, by + rl * 0.5, X + rx - 0.5, by + rl); x.stroke(); }
-          x.fillStyle = rgba(mix(acc, haze, 0.1)); x.beginPath(); x.ellipse(X, cy + 0.5, w / 2 + 0.5, 2.4, 0, 0, Math.PI * 2); x.fill();
+          x.save(); x.clip();
+          const vg = x.createLinearGradient(0, cy, 0, cy + h);
+          vg.addColorStop(0, rgba(adjust(rock, -0.08), 0.35)); vg.addColorStop(0.3, rgba(rock, 0)); vg.addColorStop(1, rgba(mix(rock, haze, 0.3), 0.5));
+          x.fillStyle = vg; x.fillRect(X - w / 2, cy, w, h + 4);
+          x.strokeStyle = rgba(adjust(rock, -0.12), 0.4); x.lineWidth = 0.5;
+          for (const [ex, ey] of keel) { x.beginPath(); x.moveTo(X + ex, cy + 2); x.lineTo(X + ex * 0.8, cy + ey * 0.9); x.stroke(); }
+          x.restore();
+          x.strokeStyle = rgba(mix(acc, col, 0.4), 0.85); x.lineWidth = 0.6; x.lineCap = 'round';
+          for (const [rx, rl] of roots) { x.beginPath(); x.moveTo(X + rx, cy + 2); x.quadraticCurveTo(X + rx + 1.5, cy + rl * 0.6, X + rx - 0.5, cy + rl + 3); x.stroke(); }
+          // grassy top with a lit rim and a soft overhang
+          const tg = x.createLinearGradient(0, cy - 2, 0, cy + 3);
+          tg.addColorStop(0, rgba(mix(acc, light, 0.35))); tg.addColorStop(1, rgba(adjust(acc, -0.08)));
+          x.fillStyle = tg; x.beginPath(); x.ellipse(X, cy + 0.4, w / 2 + 1, 2.8, 0, 0, Math.PI * 2); x.fill();
           if (tree) {
-            x.fillStyle = rgba(adjust(col, -0.2)); x.fillRect(X + tree.tx - 0.8, cy - 5, 1.8, 5.5);
-            x.fillStyle = rgba(mix(acc, col, 0.3)); x.beginPath(); x.arc(X + tree.tx, cy - 7, tree.tr, 0, Math.PI * 2); x.fill();
-            x.fillStyle = rgba(mix(acc, light, 0.3), 0.8); x.beginPath(); x.arc(X + tree.tx - tree.tr * 0.3, cy - 7 - tree.tr * 0.35, tree.tr * 0.45, 0, Math.PI * 2); x.fill();
+            x.fillStyle = rgba(adjust(rock, -0.15)); x.fillRect(X + tree.tx - 0.8, cy - 5, 1.6, 5.5);
+            const cg = x.createRadialGradient(X + tree.tx - tree.tr * 0.35, cy - 7 - tree.tr * 0.4, 0, X + tree.tx, cy - 7, tree.tr);
+            cg.addColorStop(0, rgba(mix(acc, light, 0.4))); cg.addColorStop(1, rgba(adjust(acc, -0.1)));
+            x.fillStyle = cg; x.beginPath(); x.arc(X + tree.tx, cy - 7, tree.tr, 0, Math.PI * 2); x.fill();
           }
         });
       }
@@ -467,7 +553,8 @@ export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H =
         const y0 = base - th;
         const dome = R() < 0.5;
         const wins: [number, number][] = [];
-        for (let wy = y0 + 8; wy < base - 8; wy += 12) for (let wx = px + 4; wx < px + tw - 3; wx += 6) if (R() < 0.3) wins.push([wx - px, wy]);
+        for (let wy = y0 + 8; wy < base - 8; wy += 12) for (let wx = px + 3; wx < px + tw * 0.8 - 3; wx += 5) if (R() < 0.3) wins.push([wx - px, wy]);
+        const wl: Win[] = wins.map(([wx, wy]) => ({ x: wx, y: wy, w: 1.8, h: 3.6, c: windowColor(R, acc), lit: R() < 0.75, arch: true }));
         const X0 = px;
         wrap(W, (dx) => {
           const l = X0 + dx;
@@ -482,14 +569,289 @@ export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H =
           x.strokeStyle = rgba(acc, 0.9); x.lineWidth = 0.8;
           if (dome) { x.beginPath(); x.moveTo(l + tw / 2, y0 - tw * 0.55); x.lineTo(l + tw / 2, y0 - tw * 0.55 - 6); x.stroke(); glowDot(x, l + tw / 2, y0 - tw * 0.55 - 6.5, 1, acc); }
           else glowDot(x, l + tw / 2, y0 - tw * 1.6 - 0.5, 1, acc);
-          for (const [wx, wy] of wins) { x.fillStyle = rgba(mix(acc, col, 0.35)); x.beginPath(); x.roundRect(l + wx, wy, 2, 4, [1, 1, 0, 0]); x.fill(); }
+          // receding side face, storey ledges with gilded trim, glowing arched windows
+          x.fillStyle = rgba(adjust(col, -0.07, 0.03, 6)); x.fillRect(l + tw * 0.8, y0, tw * 0.2, th + 2);
+          for (let ly = y0 + 14; ly < base - 6; ly += 24) {
+            x.fillStyle = rgba(mix(col, light, 0.3)); x.fillRect(l - 0.5, ly, tw + 1, 0.9);
+            x.fillStyle = rgba(acc, 0.35); x.fillRect(l - 0.5, ly + 0.9, tw + 1, 0.4);
+          }
+          paintWindows(x, wl, l, col, 0.2);
         });
         px += tw + 8 + R() * 24;
       }
       break;
     }
   }
-  return cv;
+  return atmosphere(cv, t, li, H);
+}
+
+// ------------------------------------------------------------------ city
+type Win = { x: number; y: number; w: number; h: number; c: RGB; lit: boolean; arch?: boolean };
+
+/** Draws `fn(dx)` at the wrap offsets where a span [l, l+w] is visible. */
+function wrapSpan(W: number, l: number, w: number, fn: (dx: number) => void) {
+  for (const dx of [-W, 0, W]) if (l + dx + w > -4 && l + dx < W + 4) fn(dx);
+}
+
+function windowColor(R: Rng, acc: RGB): RGB {
+  const v = R();
+  if (v < 0.12) return mix(acc, [190, 215, 255], 0.55);          // cool lamp
+  if (v < 0.3) return mix(acc, [255, 150, 90], 0.35);            // deep amber
+  return mix(acc, [255, 250, 225], R() * 0.4);
+}
+
+/** Lit windows: soft bloom first, then a warm pane with a brighter top. Unlit: a faint recessed pane. */
+function paintWindows(x: CanvasRenderingContext2D, wins: Win[], dx: number, body: RGB, glowA: number) {
+  for (const w of wins) {
+    if (!w.lit) continue;
+    const cx = w.x + dx + w.w / 2, cy = w.y + w.h / 2, r = Math.max(w.w, w.h) * 1.9;
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, rgba(w.c, glowA)); g.addColorStop(1, rgba(w.c, 0));
+    x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+  for (const w of wins) {
+    const X = w.x + dx;
+    x.beginPath();
+    if (w.arch) x.roundRect(X, w.y, w.w, w.h, [w.w / 2, w.w / 2, 0.25, 0.25]);
+    else x.roundRect(X, w.y, w.w, w.h, Math.min(w.w, w.h) * 0.22);
+    if (w.lit) {
+      const g = x.createLinearGradient(0, w.y, 0, w.y + w.h);
+      g.addColorStop(0, rgba(mix(w.c, [255, 255, 240], 0.45))); g.addColorStop(1, rgba(mix(w.c, body, 0.18)));
+      x.fillStyle = g; x.fill();
+    } else { x.fillStyle = rgba(mix(body, [10, 8, 24], 0.32), 0.55); x.fill(); }
+  }
+}
+
+/** Distant city: two rows of towers with 3/4 side faces, cornices, setbacks, domes and spires. */
+function skyline(c: LCtx, seed: number) {
+  const { x, W, R, col, acc, haze, light, li } = c;
+  const H0 = c.H - 160, ground = H0 - 4;
+  const far = li === 0;
+  const hmax = c.L.height * H0;
+  // ---- back row: low, hazy rooftops that fill the gaps (depth without detail)
+  {
+    const bcol = mix(col, haze, 0.32);
+    let bx = -R() * 10;
+    const shapes: [number, number, number, number][] = [];
+    while (bx < W) { const bw = 10 + R() * 22, bh = hmax * (0.25 + R() * 0.4); shapes.push([bx, bw, bh, R()]); bx += bw * (0.7 + R() * 0.4); }
+    for (const [l0, bw, bh, k] of shapes) wrapSpan(W, l0, bw, (dx) => {
+      const l = l0 + dx;
+      x.fillStyle = rgba(bcol);
+      x.beginPath();
+      if (k < 0.2) { x.moveTo(l, ground + 4); x.lineTo(l, ground - bh); x.lineTo(l + bw / 2, ground - bh - bw * 0.35); x.lineTo(l + bw, ground - bh); x.lineTo(l + bw, ground + 4); }
+      else if (k < 0.32) { x.moveTo(l, ground + 4); x.lineTo(l, ground - bh); x.ellipse(l + bw / 2, ground - bh, bw / 2, bw * 0.3, 0, Math.PI, 0); x.lineTo(l + bw, ground + 4); }
+      else x.rect(l, ground - bh, bw, bh + 4);
+      x.fill();
+    });
+  }
+  // ---- front row
+  let bx = 0;
+  while (bx < W) {
+    const bw = 13 + R() * 26;
+    const bh = hmax * (0.38 + R() * 0.62);
+    const y0 = ground - bh;
+    const sw = Math.min(5, bw * 0.2);                 // shaded side face (light comes from the left)
+    const roof = R();
+    const kind = roof < 0.16 ? 'spire' : roof < 0.3 ? 'dome' : roof < 0.5 ? 'setback' : roof < 0.62 ? 'gable' : 'flat';
+    const antenna = kind === 'flat' && R() < 0.35;
+    const tank = kind === 'flat' && !antenna && R() < 0.3;
+    const setW = bw * (0.45 + R() * 0.2), setH = Math.min(bh * 0.2, 10 + R() * 12);
+    const wins: Win[] = [];
+    const ww = far ? 0.9 : 1.25, wh = far ? 1.5 : 2.1, sx = far ? 2.6 : 3.2, sy = far ? 3.4 : 4.4;
+    const cols = Math.max(1, Math.floor((bw - sw - 3) / sx));
+    const inset = (bw - sw - (cols - 1) * sx - ww) / 2;
+    for (let wy = y0 + 4.5; wy < ground - 5; wy += sy) {
+      const floorLit = R() < (far ? 0.3 : 0.38);
+      for (let k = 0; k < cols; k++) {
+        const lit = floorLit ? R() < 0.72 : R() < 0.07;
+        if (!lit && far) continue;
+        wins.push({ x: bx + inset + k * sx, y: wy, w: ww, h: wh, c: windowColor(R, acc), lit });
+      }
+    }
+    const X0 = bx;
+    const front = mix(col, light, 0.03), side = mix(adjust(col, -0.07, 0.03, 6), haze, 0.04);
+    wrapSpan(W, X0, bw + 2, (dx) => {
+      const l = X0 + dx, fr = l + bw - sw;
+      // side face (receding) — slightly offset upward for a hint of perspective
+      x.fillStyle = rgba(side);
+      x.beginPath(); x.moveTo(fr, y0); x.lineTo(l + bw, y0 + 1.2); x.lineTo(l + bw, ground + 4); x.lineTo(fr, ground + 4); x.closePath(); x.fill();
+      // front face with a soft lit left edge
+      const g = x.createLinearGradient(l, 0, fr, 0);
+      g.addColorStop(0, rgba(mix(front, light, 0.2))); g.addColorStop(0.18, rgba(front)); g.addColorStop(1, rgba(adjust(front, -0.025)));
+      x.fillStyle = g; x.fillRect(l, y0, bw - sw, ground - y0 + 4);
+      // roof forms
+      x.fillStyle = rgba(front);
+      if (kind === 'setback') {
+        const sl = l + (bw - sw - setW) / 2;
+        const g2 = x.createLinearGradient(sl, 0, sl + setW, 0);
+        g2.addColorStop(0, rgba(mix(front, light, 0.16))); g2.addColorStop(0.25, rgba(front)); g2.addColorStop(1, rgba(adjust(front, -0.03)));
+        x.fillStyle = g2; x.fillRect(sl, y0 - setH, setW, setH + 0.5);
+        x.fillStyle = rgba(side); x.fillRect(sl + setW, y0 - setH + 0.8, Math.min(2.5, setW * 0.2), setH);
+        x.fillStyle = rgba(mix(front, light, 0.28)); x.fillRect(sl - 0.6, y0 - setH - 1, setW + 1.2, 1);
+      } else if (kind === 'spire') {
+        const cx = l + (bw - sw) / 2, sh = bw * 1.3 + 6;
+        const g3 = x.createLinearGradient(cx - bw * 0.3, 0, cx + bw * 0.3, 0);
+        g3.addColorStop(0, rgba(mix(front, light, 0.22))); g3.addColorStop(0.5, rgba(front)); g3.addColorStop(1, rgba(side));
+        x.fillStyle = g3;
+        x.beginPath(); x.moveTo(cx - (bw - sw) * 0.32, y0 + 0.5); x.lineTo(cx, y0 - sh); x.lineTo(cx + (bw - sw) * 0.32, y0 + 0.5); x.closePath(); x.fill();
+        glowDot(x, cx, y0 - sh, far ? 0.7 : 0.9, acc);
+      } else if (kind === 'dome') {
+        const cx = l + (bw - sw) / 2, rx = (bw - sw) * 0.42;
+        const g4 = x.createRadialGradient(cx - rx * 0.4, y0 - rx * 0.5, 0, cx, y0, rx * 1.1);
+        g4.addColorStop(0, rgba(mix(front, light, 0.3))); g4.addColorStop(0.6, rgba(front)); g4.addColorStop(1, rgba(side));
+        x.fillStyle = g4; x.beginPath(); x.ellipse(cx, y0 + 0.5, rx, rx * 0.9, 0, Math.PI, 0); x.closePath(); x.fill();
+        x.strokeStyle = rgba(front); x.lineWidth = 0.6; x.beginPath(); x.moveTo(cx, y0 - rx * 0.9); x.lineTo(cx, y0 - rx * 0.9 - 4); x.stroke();
+        glowDot(x, cx, y0 - rx * 0.9 - 4.3, 0.6, acc);
+      } else if (kind === 'gable') {
+        x.beginPath(); x.moveTo(l - 0.5, y0 + 0.5); x.lineTo(l + (bw - sw) / 2, y0 - (bw - sw) * 0.42); x.lineTo(fr + 0.5, y0 + 0.5); x.closePath(); x.fill();
+        x.fillStyle = rgba(side); x.beginPath(); x.moveTo(l + (bw - sw) / 2, y0 - (bw - sw) * 0.42); x.lineTo(l + bw, y0 + 1.2); x.lineTo(fr, y0 + 0.5); x.closePath(); x.fill();
+      }
+      if (kind !== 'gable' && kind !== 'spire') {
+        // cornice: lit ledge + a soft shadow beneath
+        x.fillStyle = rgba(mix(front, light, 0.3)); x.fillRect(l - 0.6, y0 - 0.4, bw - sw + 1.2, 1.1);
+        const sg = x.createLinearGradient(0, y0 + 0.7, 0, y0 + 3);
+        sg.addColorStop(0, rgba(adjust(front, -0.08), 0.6)); sg.addColorStop(1, rgba(front, 0));
+        x.fillStyle = sg; x.fillRect(l, y0 + 0.7, bw - sw, 2.3);
+      }
+      if (antenna) {
+        const ax = l + (bw - sw) * 0.65;
+        x.strokeStyle = rgba(front); x.lineWidth = 0.6; x.beginPath(); x.moveTo(ax, y0); x.lineTo(ax, y0 - 9); x.stroke();
+        glowDot(x, ax, y0 - 9.3, 0.7, [255, 110, 90]);
+      }
+      if (tank) {
+        const tx = l + (bw - sw) * 0.3;
+        x.fillStyle = rgba(front);
+        x.fillRect(tx - 0.3, y0 - 3, 0.5, 3); x.fillRect(tx + 3.2, y0 - 3, 0.5, 3);
+        x.beginPath(); x.roundRect(tx - 0.6, y0 - 7.5, 4.6, 4.6, [2, 2, 0.4, 0.4]); x.fill();
+      }
+      // faint vertical piers on the front face give it structure
+      if (!far && bw > 20) {
+        x.fillStyle = rgba(adjust(front, -0.04), 0.5);
+        for (let k = 1; k < cols; k += 2) x.fillRect(l + inset + k * sx - (sx - ww) / 2 - 0.25, y0 + 3, 0.5, ground - y0);
+      }
+      paintWindows(x, wins, dx, front, far ? 0.12 : 0.16);
+    });
+    bx += bw + (R() < 0.25 ? 2 + R() * 8 : -1);
+  }
+}
+
+/** Near townhouses: tiled roofs with eaves, timber framing, arched glowing windows, chimneys with smoke,
+ *  shop doors and festoon lights strung between the gables. */
+function houses(c: LCtx, seed: number) {
+  const { x, W, R, col, acc, haze, light } = c;
+  const H0 = c.H - 160, ground = H0 - 4;
+  const hmax = c.L.height * H0;
+  const roofCols: RGB[] = [mix(col, [150, 70, 80], 0.32), mix(col, [70, 90, 150], 0.3), mix(col, [120, 80, 140], 0.3), mix(col, [90, 110, 100], 0.25)];
+  const wall = mix(col, light, 0.06), wallDark = adjust(col, -0.05, 0.02, 6);
+  const peaks: [number, number][] = [];
+  let bx = -R() * 8;
+  const list: { l: number; bw: number; y0: number; pitch: number; roof: RGB; chim: number; tower: boolean; wins: Win[]; door: number; smoke: [number, number, number][] }[] = [];
+  while (bx < W) {
+    const tower = R() < 0.14;
+    const bw = tower ? 16 + R() * 8 : 28 + R() * 24;
+    const bh = tower ? hmax * (0.75 + R() * 0.25) : hmax * (0.34 + R() * 0.42);
+    const y0 = ground - bh;
+    const pitch = tower ? bw * 1.1 : bw * (0.32 + R() * 0.16);
+    const wins: Win[] = [];
+    const floors = Math.max(1, Math.floor((bh - 8) / 11));
+    const per = tower ? 1 : Math.max(1, Math.floor((bw - 6) / 9));
+    for (let f = 0; f < floors; f++) {
+      const wy = y0 + 4 + f * 11;
+      if (wy > ground - 13) break;
+      const floorLit = R() < 0.32;
+      for (let k = 0; k < per; k++) {
+        const wx = bx + (bw - (per - 1) * 9 - 3.2) / 2 + k * 9;
+        wins.push({ x: wx, y: wy, w: 3.2, h: 4.8, c: windowColor(R, acc), lit: floorLit ? R() < 0.8 : R() < 0.15, arch: true });
+      }
+    }
+    const smoke: [number, number, number][] = [];
+    const chim = !tower && R() < 0.65 ? 0.62 + R() * 0.2 : 0;
+    if (chim) for (let k = 0; k < 6; k++) smoke.push([k * 1.6 + R() * 2, -k * 4.5 - R() * 2, 2 + k * 0.9]);
+    list.push({ l: bx, bw, y0, pitch, roof: R.pick(roofCols), chim, tower, wins, door: R() < 0.5 ? 0.2 + R() * 0.6 : -1, smoke });
+    peaks.push([bx + bw / 2, y0 - pitch]);
+    bx += bw + (R() < 0.3 ? 3 + R() * 10 : 0.5);
+  }
+  for (const h of list) {
+    const { bw, y0, pitch, roof, tower } = h;
+    wrapSpan(W, h.l - 4, bw + 8, (dx) => {
+      const l = h.l + dx, r = l + bw, cx = l + bw / 2;
+      // wall
+      const g = x.createLinearGradient(l, 0, r, 0);
+      g.addColorStop(0, rgba(mix(wall, light, 0.18))); g.addColorStop(0.2, rgba(wall)); g.addColorStop(1, rgba(wallDark));
+      x.fillStyle = g; x.fillRect(l, y0, bw, ground - y0 + 4);
+      // timber framing / stone quoins
+      x.strokeStyle = rgba(adjust(col, -0.08), 0.7); x.lineWidth = 0.7;
+      x.beginPath();
+      x.moveTo(l + 0.4, y0); x.lineTo(l + 0.4, ground); x.moveTo(r - 0.4, y0); x.lineTo(r - 0.4, ground);
+      if (!tower) for (let fy = y0 + 10.5; fy < ground - 6; fy += 11) { x.moveTo(l, fy); x.lineTo(r, fy); }
+      x.stroke();
+      // chimney + smoke (behind the roof)
+      if (h.chim) {
+        const chx = l + bw * h.chim, chy = y0 - pitch * (1 - Math.abs(h.chim - 0.5) * 2) - 2;
+        x.fillStyle = rgba(wallDark); x.fillRect(chx - 2, chy - 6, 4, 10);
+        x.fillStyle = rgba(mix(wall, light, 0.2)); x.fillRect(chx - 2.6, chy - 7, 5.2, 1.4);
+        for (const [sx, sy, sr] of h.smoke) {
+          const sg = x.createRadialGradient(chx + sx, chy - 9 + sy, 0, chx + sx, chy - 9 + sy, sr);
+          sg.addColorStop(0, rgba(mix(haze, [255, 255, 255], 0.3), 0.16)); sg.addColorStop(1, rgba(haze, 0));
+          x.fillStyle = sg; x.beginPath(); x.arc(chx + sx, chy - 9 + sy, sr, 0, Math.PI * 2); x.fill();
+        }
+      }
+      // roof: overhanging eaves, lit left slope, tile courses
+      const ov = tower ? 2.5 : 3.5;
+      x.beginPath(); x.moveTo(l - ov, y0 + 1.5); x.lineTo(cx, y0 - pitch); x.lineTo(r + ov, y0 + 1.5); x.closePath();
+      const rg = x.createLinearGradient(l - ov, 0, r + ov, 0);
+      rg.addColorStop(0, rgba(mix(roof, light, 0.22))); rg.addColorStop(0.49, rgba(mix(roof, light, 0.08))); rg.addColorStop(0.51, rgba(adjust(roof, -0.05))); rg.addColorStop(1, rgba(adjust(roof, -0.08)));
+      x.fillStyle = rg; x.fill();
+      x.save(); x.clip();
+      x.strokeStyle = rgba(adjust(roof, -0.1), 0.5); x.lineWidth = 0.45;
+      for (let ty = y0 + 1.5 - 2.4; ty > y0 - pitch; ty -= 2.4) { x.beginPath(); x.moveTo(l - ov, ty); x.lineTo(r + ov, ty); x.stroke(); }
+      x.restore();
+      // eave shadow on the wall + lit ridge
+      const es = x.createLinearGradient(0, y0 + 1.5, 0, y0 + 5);
+      es.addColorStop(0, rgba(adjust(col, -0.1), 0.65)); es.addColorStop(1, rgba(col, 0));
+      x.fillStyle = es; x.fillRect(l, y0 + 1.5, bw, 3.5);
+      x.strokeStyle = rgba(mix(roof, light, 0.45), 0.8); x.lineWidth = 0.6;
+      x.beginPath(); x.moveTo(l - ov + 0.5, y0 + 1.2); x.lineTo(cx, y0 - pitch + 0.3); x.stroke();
+      if (tower) glowDot(x, cx, y0 - pitch - 0.6, 0.8, acc);
+      // shop door with warm light spilling out
+      if (h.door >= 0) {
+        const dxp = l + 4 + (bw - 12) * h.door;
+        const dg = x.createRadialGradient(dxp + 2.5, ground - 2, 0, dxp + 2.5, ground - 2, 9);
+        dg.addColorStop(0, rgba(acc, 0.22)); dg.addColorStop(1, rgba(acc, 0));
+        x.fillStyle = dg; x.fillRect(dxp - 7, ground - 12, 19, 14);
+        x.fillStyle = rgba(mix(acc, [120, 60, 40], 0.35)); x.beginPath(); x.roundRect(dxp, ground - 8, 5, 8.5, [2.5, 2.5, 0, 0]); x.fill();
+        x.fillStyle = rgba(mix(acc, [255, 255, 230], 0.4)); x.fillRect(dxp + 2.3, ground - 7, 0.5, 7);
+      }
+      paintWindows(x, h.wins, dx, wall, 0.22);
+      // window sills / crossbars on lit panes
+      for (const w of h.wins) {
+        const X = w.x + dx;
+        x.fillStyle = rgba(adjust(col, -0.06), 0.85);
+        x.fillRect(X + w.w / 2 - 0.2, w.y + 0.8, 0.4, w.h - 0.8); x.fillRect(X, w.y + w.h * 0.55, w.w, 0.4);
+        x.fillStyle = rgba(mix(wall, light, 0.25)); x.fillRect(X - 0.5, w.y + w.h, w.w + 1, 0.7);
+      }
+    });
+  }
+  // festoon lights strung between neighbouring gables
+  const RL = rng(seed + 991);
+  for (let i = 0; i < peaks.length; i++) {
+    if (RL() < 0.45) continue;
+    const [ax, ay] = peaks[i], [bx2, by2] = peaks[(i + 1) % peaks.length];
+    const bxx = i + 1 >= peaks.length ? bx2 + W : bx2;
+    const sag = 7 + RL() * 6;
+    const y1 = ay + 10 + RL() * 6, y2 = by2 + 10 + RL() * 6;
+    wrapSpan(W, ax, bxx - ax, (dx) => {
+      x.strokeStyle = rgba(adjust(col, -0.1), 0.6); x.lineWidth = 0.35;
+      x.beginPath(); x.moveTo(ax + dx, y1); x.quadraticCurveTo((ax + bxx) / 2 + dx, Math.max(y1, y2) + sag, bxx + dx, y2); x.stroke();
+      const n = Math.floor((bxx - ax) / 4.5);
+      for (let k = 1; k < n; k++) {
+        const t = k / n, mt = 1 - t;
+        const px = mt * mt * ax + 2 * mt * t * (ax + bxx) / 2 + t * t * bxx;
+        const py = mt * mt * y1 + 2 * mt * t * (Math.max(y1, y2) + sag) + t * t * y2;
+        glowDot(x, px + dx, py + 0.6, 0.45, k % 3 === 0 ? mix(acc, [255, 160, 140], 0.5) : acc);
+      }
+    });
+  }
 }
 
 function glowDot(x: CanvasRenderingContext2D, px: number, py: number, r: number, c: RGB) {
@@ -522,7 +884,9 @@ function pine(x: CanvasRenderingContext2D, px: number, base: number, w: number, 
   }
 }
 
-/** Fully shaded mid layer: rounded, cel-lit tree crowns and trunks (Raster). */
+/** Mid layer: painted tree line. Trunks with branch forks, crowns built from
+ *  overlapping, softly shaded leaf masses (lit up-left, occluded below), a soft
+ *  ink edge and dappled highlights. Pure vector, so edges stay smooth at any zoom. */
 function renderCanopy(t: Theme, li: number, seed: number, W: number, H: number): HTMLCanvasElement {
   const L = t.layers[li];
   const col = hexToRgb(L.color);
@@ -531,38 +895,143 @@ function renderCanopy(t: Theme, li: number, seed: number, W: number, H: number):
   const light = hexToRgb(t.light);
   const R = rng(seed + 31 * (li + 1));
   const top = H - L.height * H;
-  const r = new Raster(W, H + 160, bgRes());
-  const mc = r.addMat({ ramp: ramp(col, 0.9), rim: true });
-  const ma = r.addMat({ ramp: ramp(acc, 0.9), rim: true });
-  const mt = r.addMat({ ramp: ramp(mix(col, [40, 24, 20], 0.5), 0.8) });
+  const K = Math.min(4, artRes());
+  const { cv, x } = surface(W, H + 160, K);
   const n = pnoise(seed + li, W, 4, 1.0);
-  const baseY = (x: number) => top + L.height * H * 0.55 + (1 - n(((x % W) + W) % W)) * 16;
-  const pts: number[] = [];
-  for (let x = -4; x <= W + 4; x += 2) pts.push(x, baseY(x));
-  pts.push(W + 4, H + 160, -4, H + 160);
-  r.poly(pts, mc, { raw: true, line: -1, level: 1 });
-  const trees = 16;
-  for (let i = 0; i < trees; i++) {
-    const x = (i + R() * 0.6) * (W / trees), by = baseY(x);
-    const h = L.height * H * (0.5 + R() * 0.5);
-    const j1 = (R() - 0.5) * 12, j2 = (R() - 0.5) * 12;
-    for (const off of [-W, 0, W]) {
-      const X = x + off;
-      if (L.detail === 'tendrils') {
-        r.capsule(X, by, X + j1, by - h, 3, 1, mt, { raw: true });
-        r.ellipse(X + j2, by - h, 3, 3, ma, { raw: true });
-        continue;
-      }
-      r.capsule(X, by + 4, X + 1, by - h * 0.5, 3.5, 2.5, mt, { raw: true });
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        r.ellipse(X + Math.cos(a) * h * 0.2, by - h * 0.62 + Math.sin(a) * h * 0.14, h * 0.22, h * 0.18, k % 2 ? mc : ma, { raw: true, line: -1 });
-      }
-      r.ellipse(X, by - h * 0.72, h * 0.26, h * 0.2, ma, { raw: true, line: -1 });
+  const baseY = (px: number) => top + L.height * H * 0.55 + (1 - n(((px % W) + W) % W)) * 16;
+  const ink = mix(adjust(col, -0.12, 0.05, 10), [12, 10, 24], 0.35);
+  const trunkC = mix(col, [52, 34, 30], 0.55);
+  const tendrils = L.detail === 'tendrils';
+  // ---- back row of soft, hazy crowns (depth behind the trees)
+  {
+    const bc = mix(col, haze, 0.22);
+    x.fillStyle = rgba(bc);
+    x.beginPath();
+    for (let i = 0; i < 40; i++) {
+      const px = R() * W, r = 10 + R() * 14, by = baseY(px) - L.height * H * (0.25 + R() * 0.25);
+      for (const dx of [-W, 0, W]) { x.moveTo(px + dx + r, by); x.arc(px + dx, by, r, 0, Math.PI * 2); }
     }
+    x.fill();
   }
-  const cv = r.resolve({ rim: light, rimStrength: 0.35, outlineWidth: 0.8 });
-  return fogged(cv, haze, 0.18);
+  // ---- ground band
+  x.beginPath(); x.moveTo(-4, H + 160);
+  for (let px = -4; px <= W + 4; px += 2) x.lineTo(px, baseY(px));
+  x.lineTo(W + 4, H + 160); x.closePath();
+  const gg = x.createLinearGradient(0, top + L.height * H * 0.5, 0, H);
+  gg.addColorStop(0, rgba(mix(col, acc, 0.35))); gg.addColorStop(0.25, rgba(adjust(col, -0.03))); gg.addColorStop(1, rgba(mix(col, haze, 0.15)));
+  x.fillStyle = gg; x.fill();
+  const trees = 16;
+  type Tree = { x: number; by: number; h: number; j1: number; j2: number; blobs: [number, number, number, number, boolean][]; dabs: [number, number, number][] };
+  const list: Tree[] = [];
+  for (let i = 0; i < trees; i++) {
+    const tx = (i + R() * 0.6) * (W / trees), by = baseY(tx);
+    const h = L.height * H * (0.5 + R() * 0.5);
+    const blobs: [number, number, number, number, boolean][] = [];
+    const nb = 7 + Math.floor(R() * 3);
+    for (let k = 0; k < nb; k++) {
+      const a = (k / nb) * Math.PI * 2 + R() * 0.4;
+      const rr = h * (0.17 + R() * 0.07);
+      blobs.push([Math.cos(a) * h * 0.2, -h * 0.62 + Math.sin(a) * h * 0.13, rr, rr * (0.8 + R() * 0.1), R() < 0.5]);
+    }
+    blobs.push([(R() - 0.5) * h * 0.1, -h * 0.74, h * 0.24, h * 0.19, true]);
+    // back-to-front: lower blobs first so the top masses overlap them
+    blobs.sort((p, q) => q[1] - p[1]);
+    const dabs: [number, number, number][] = [];
+    for (let k = 0; k < 14; k++) dabs.push([(R() - 0.6) * h * 0.4, -h * (0.62 + R() * 0.24), 0.8 + R() * 1.6]);
+    list.push({ x: tx, by, h, j1: (R() - 0.5) * 12, j2: (R() - 0.5) * 12, blobs, dabs });
+  }
+  for (const tr of list) wrapSpan(W, tr.x - tr.h * 0.5, tr.h, (dx) => {
+    const X = tr.x + dx, by = tr.by, h = tr.h;
+    if (tendrils) {
+      // abyssal stalks: curving, with a glowing bulb
+      const ex = X + tr.j1, ey = by - h;
+      x.strokeStyle = rgba(ink); x.lineWidth = 4.2; x.lineCap = 'round';
+      x.beginPath(); x.moveTo(X, by + 4); x.bezierCurveTo(X + tr.j2, by - h * 0.4, ex - tr.j1, by - h * 0.7, ex, ey); x.stroke();
+      const sg = x.createLinearGradient(X - 2, 0, X + 2, 0);
+      sg.addColorStop(0, rgba(mix(col, acc, 0.3))); sg.addColorStop(1, rgba(col));
+      x.strokeStyle = sg; x.lineWidth = 2.8; x.stroke();
+      glowDot(x, ex, ey, 2.6, acc);
+      x.fillStyle = rgba(mix(acc, [255, 255, 255], 0.5)); x.beginPath(); x.arc(ex, ey, 1.6, 0, Math.PI * 2); x.fill();
+      return;
+    }
+    // trunk + forks
+    const tw = 3.4;
+    x.beginPath();
+    x.moveTo(X - tw - 1.5, by + 4); x.quadraticCurveTo(X - tw * 0.6, by - h * 0.3, X - tw * 0.55, by - h * 0.55);
+    x.lineTo(X + tw * 0.55, by - h * 0.55); x.quadraticCurveTo(X + tw * 0.6, by - h * 0.3, X + tw + 1.5, by + 4); x.closePath();
+    const tg = x.createLinearGradient(X - tw, 0, X + tw, 0);
+    tg.addColorStop(0, rgba(mix(trunkC, light, 0.28))); tg.addColorStop(0.45, rgba(trunkC)); tg.addColorStop(1, rgba(adjust(trunkC, -0.08)));
+    x.fillStyle = tg; x.fill();
+    x.strokeStyle = rgba(trunkC); x.lineCap = 'round'; x.lineWidth = 1.6;
+    x.beginPath(); x.moveTo(X, by - h * 0.38); x.quadraticCurveTo(X - 4, by - h * 0.48, X - h * 0.16, by - h * 0.6);
+    x.moveTo(X, by - h * 0.44); x.quadraticCurveTo(X + 4, by - h * 0.52, X + h * 0.17, by - h * 0.64); x.stroke();
+    // crown: soft ink edge, then shaded masses
+    const cx0 = X, cy0 = by;
+    x.fillStyle = rgba(ink, 0.55);
+    x.beginPath();
+    for (const [bx, byy, rx, ry] of tr.blobs) { x.moveTo(cx0 + bx + rx + 0.8, cy0 + byy); x.ellipse(cx0 + bx, cy0 + byy, rx + 0.8, ry + 0.8, 0, 0, Math.PI * 2); }
+    x.fill();
+    for (const [bx, byy, rx, ry, alt] of tr.blobs) {
+      const ccx = cx0 + bx, ccy = cy0 + byy;
+      const base = alt ? mix(col, acc, 0.55) : col;
+      const g = x.createRadialGradient(ccx - rx * 0.35, ccy - ry * 0.45, rx * 0.05, ccx, ccy, rx * 1.05);
+      g.addColorStop(0, rgba(mix(base, light, 0.32)));
+      g.addColorStop(0.45, rgba(mix(base, light, 0.08)));
+      g.addColorStop(0.85, rgba(adjust(base, -0.06, 0.03, 8)));
+      g.addColorStop(1, rgba(adjust(base, -0.1, 0.04, 12)));
+      x.fillStyle = g;
+      x.beginPath(); x.ellipse(ccx, ccy, rx, ry, 0, 0, Math.PI * 2); x.fill();
+      // occlusion where the mass tucks under its neighbour above
+      const og = x.createLinearGradient(0, ccy - ry, 0, ccy - ry * 0.4);
+      og.addColorStop(0, rgba(ink, 0.22)); og.addColorStop(1, rgba(ink, 0));
+      x.save(); x.beginPath(); x.ellipse(ccx, ccy, rx, ry, 0, 0, Math.PI * 2); x.clip();
+      x.fillStyle = og; x.fillRect(ccx - rx, ccy - ry, rx * 2, ry * 0.6);
+      x.restore();
+    }
+    // leaf-clump scallops: short lit arcs on the upper-left of each mass, clipped to the crown
+    x.save();
+    x.beginPath();
+    for (const [bx, byy, rx, ry] of tr.blobs) { x.moveTo(cx0 + bx + rx, cy0 + byy); x.ellipse(cx0 + bx, cy0 + byy, rx, ry, 0, 0, Math.PI * 2); }
+    x.clip();
+    x.lineCap = 'round';
+    for (const [ddx, ddy, rr] of tr.dabs) {
+      const px = cx0 + ddx, py = cy0 + ddy;
+      x.strokeStyle = rgba(mix(acc, light, 0.5), 0.38); x.lineWidth = 0.7;
+      x.beginPath(); x.arc(px, py, rr * 1.4, Math.PI * 1.1, Math.PI * 1.75); x.stroke();
+      x.strokeStyle = rgba(ink, 0.18); x.lineWidth = 0.6;
+      x.beginPath(); x.arc(px + 0.4, py + 0.5, rr * 1.4, Math.PI * 0.15, Math.PI * 0.8); x.stroke();
+    }
+    x.restore();
+  });
+  return atmosphere(fogged(cv, haze, 0.08), t, li, H);
+}
+
+/**
+ * Aerial perspective for a parallax layer: distant layers sink into the haze
+ * colour, and every layer dissolves into a soft ground mist at its base so the
+ * layer in front reads clearly against it.
+ */
+function atmosphere(cv: HTMLCanvasElement, t: Theme, li: number, H0: number): HTMLCanvasElement {
+  const K = cv.width / LAYER_W;
+  const x = ctx2d(cv);
+  const haze = hexToRgb(t.haze);
+  const sky = hexToRgb(t.sky[2]);
+  const veil = [0.3, 0.14, 0.02][li] ?? 0.02;
+  const mist = [0.5, 0.36, 0.14][li] ?? 0.14;
+  x.save();
+  x.setTransform(K, 0, 0, K, 0, 0);
+  x.globalCompositeOperation = 'source-atop';
+  const h = cv.height / K;
+  const yTop = H0 - t.layers[li].height * H0, span = h - yTop;
+  const at = (y: number) => Math.max(0, Math.min(1, (y - yTop) / span));
+  const g = x.createLinearGradient(0, yTop, 0, h);
+  g.addColorStop(0, rgba(mix(sky, haze, 0.5), veil * 0.8));
+  g.addColorStop(at(H0 - 90), rgba(haze, veil));
+  g.addColorStop(at(H0 - 10), rgba(haze, Math.min(0.85, veil + mist)));
+  g.addColorStop(1, rgba(haze, Math.min(0.9, veil + mist + 0.1)));
+  x.fillStyle = g; x.fillRect(0, 0, LAYER_W, h);
+  x.restore();
+  return cv;
 }
 
 function fogged(cv: HTMLCanvasElement, haze: RGB, amt: number): HTMLCanvasElement {

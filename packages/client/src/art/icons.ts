@@ -56,22 +56,44 @@ export function renderIcon(item: ItemDef): HTMLCanvasElement {
     if (/scroll/.test(s)) {
       r.rect(9, 8, 14, 16, m.paper, raw);
       r.capsule(8, 8, 24, 8, 2.2, 2.2, m.paper, raw); r.capsule(8, 24, 24, 24, 2.2, 2.2, m.paper, raw);
-      for (let i = 0; i < 3; i++) r.line(11, 12 + i * 3, 21 - i * 2, 12 + i * 3, m.ink, 1, raw);
+      for (let i = 0; i < 3; i++) r.capsule(11.4, 12.6 + i * 3, 20.4 - i * 2, 12.6 + i * 3, 0.42, 0.42, m.ink, { raw: true, line: -1, level: 2 });
       r.ellipse(16, 21, 2, 2, m.red, raw);
     } else {
       const liquid = /mp|mana/.test(s) ? m.blue : /elixir/.test(s) ? m.purple : m.red;
       const big = /_l\b|large|_l$/.test(item.id) ? 1.15 : /_m\b|_m$/.test(item.id) ? 1.0 : 0.88;
-      r.ellipse(16, 20, 8 * big, 8 * big, m.glass, raw);
-      r.ellipse(16, 21.5, 6.6 * big, 5.6 * big, liquid, { raw: true, line: -1 });
-      r.rect(13, 7, 6, 7, m.glass, raw);
-      r.rect(12, 5, 8, 3, m.wood, raw);
-      r.px(12, 17, m.white, 4, raw); r.px(12, 18, m.white, 3, raw);
+      const B = 8 * big, cy = 28 - B;
+      r.rect(13, cy - B - 1.6, 6, B * 0.4 + 3.6, m.glass, raw);
+      r.ellipse(16, cy, B, B, m.glass, raw);
+      // liquid with a meniscus line and a few bubbles
+      const ly = cy - B * 0.15;
+      r.ellipse(16, cy + 0.4, B - 1.3, B - 1.3, liquid, { raw: true, line: -1, keep: (_x, y) => y > ly });
+      r.ellipse(16, ly + 0.3, B - 1.9, 0.9, liquid, { raw: true, line: -1, level: 3.4 });
+      r.ellipse(19, cy + B * 0.35, 0.9, 0.9, m.white, { raw: true, line: -1, level: 3, clip: liquid });
+      r.ellipse(14.6, cy + B * 0.55, 0.6, 0.6, m.white, { raw: true, line: -1, level: 3, clip: liquid });
+      // cork + lip
+      r.capsule(12.6, cy - B - 1.2, 19.4, cy - B - 1.2, 1.1, 1.1, m.glass, raw);
+      r.rect(13.4, cy - B - 5.2, 5.2, 4, m.wood, raw);
+      r.ellipse(16, cy - B - 5.2, 2.6, 0.9, m.wood, { raw: true, line: -1, bias: 0.2 });
+      // glass gloss
+      r.capsule(16 - B * 0.62, cy - B * 0.1, 16 - B * 0.38, cy - B * 0.58, 0.9, 0.6, m.white, { raw: true, line: -1, level: 4 });
+      r.ellipse(16 + B * 0.5, cy + B * 0.45, 0.55, 0.55, m.white, { raw: true, line: -1, level: 4 });
     }
   } else if (item.kind === 'material') {
-    if (/ore|ingot|iron|metal/.test(s)) { r.poly([6, 22, 10, 12, 20, 9, 26, 16, 24, 25, 12, 27], m.metal, raw); r.px(14, 14, m.white, 4, raw); }
-    else if (/gem|crystal|shard|essence/.test(s)) { r.poly([16, 4, 25, 14, 16, 28, 7, 14], m.gem, raw); r.line(16, 4, 16, 28, m.gem, 3, raw); r.line(7, 14, 25, 14, m.gem, 2, raw); }
+    if (/ore|ingot|iron|metal/.test(s)) { r.poly([6, 22, 10, 12, 20, 9, 26, 16, 24, 25, 12, 27], m.metal, raw);
+      r.poly([10, 12, 20, 9, 17, 17, 8, 19], m.metal, { raw: true, line: -1, clip: m.metal, bias: 0.22 });
+      r.poly([26, 16, 24, 25, 12, 27, 17, 17], m.metal, { raw: true, line: -1, clip: m.metal, bias: -0.18 });
+      r.poly([17.4, 12.6, 19.4, 6.4, 22.4, 7.4, 21.6, 13.4], m.gem, { raw: true, line: 0 });
+      r.poly([21, 14, 24.6, 10.4, 25.6, 12.6, 23, 15.4], m.gem, { raw: true, line: 0 });
+      r.capsule(19.6, 8, 20.4, 11, 0.35, 0.3, m.white, { raw: true, line: -1, level: 4 }); }
+    else if (/gem|crystal|shard|essence/.test(s)) { r.poly([12, 5, 20, 5, 25.5, 12, 16, 28, 6.5, 12], m.gem, raw);
+      r.poly([12, 5, 20, 5, 22, 12, 10, 12], m.gem, { raw: true, line: -1, clip: m.gem, bias: 0.28 });
+      r.poly([6.5, 12, 10, 12, 16, 28], m.gem, { raw: true, line: -1, clip: m.gem, bias: 0.1 });
+      r.poly([25.5, 12, 22, 12, 16, 28], m.gem, { raw: true, line: -1, clip: m.gem, bias: -0.22 });
+      r.capsule(12.4, 7.2, 15, 7.2, 0.6, 0.6, m.white, { raw: true, line: -1, level: 4 }); }
     else if (/wood|log|branch/.test(s)) { r.capsule(6, 22, 24, 10, 4, 4, m.wood, raw); r.ellipse(25, 9.5, 3, 4, m.paper, raw); }
-    else if (/leaf|herb|flower|petal/.test(s)) { r.poly([6, 26, 10, 12, 20, 5, 26, 8, 22, 20, 12, 25], m.green, raw); r.line(7, 25, 22, 9, m.green, 1, raw); }
+    else if (/leaf|herb|flower|petal/.test(s)) { r.poly([6, 26, 8.4, 16, 14, 8.4, 20, 5, 26, 5.4, 25.4, 12, 22, 20, 14, 25], m.green, raw);
+      r.capsule(5, 27, 22, 8.6, 0.5, 0.35, m.green, { raw: true, line: -1, level: 1.2 });
+      for (const t of [0.35, 0.55, 0.75]) { const x0 = 5 + 17 * t, y0 = 27 - 18.4 * t; r.capsule(x0, y0, x0 - 3, y0 - 4 + t * 2, 0.3, 0.2, m.green, { raw: true, line: -1, level: 1.4 }); r.capsule(x0, y0, x0 + 4, y0 + 1.6, 0.3, 0.2, m.green, { raw: true, line: -1, level: 1.4 }); } }
     else if (/bone|fang|horn|claw/.test(s)) { r.capsule(8, 24, 24, 8, 2.2, 2.2, m.white, raw); r.ellipse(7, 25, 3, 3, m.white, raw); r.ellipse(25, 7, 3, 3, m.white, raw); }
     else if (/gel|slime|goo/.test(s)) { r.ellipse(16, 20, 10, 7, m.green, raw); r.ellipse(12, 17, 2, 1.4, m.white, { raw: true, level: 4, line: -1 }); }
     else if (/hide|fur|pelt|leather|cloth/.test(s)) { r.poly([5, 10, 12, 6, 22, 7, 27, 12, 24, 24, 15, 27, 7, 22], m.leather, raw); }
@@ -81,18 +103,25 @@ export function renderIcon(item: ItemDef): HTMLCanvasElement {
     switch (slot) {
       case 'weapon': drawWeaponIcon(r, weaponOf(item), m, R); break;
       case 'armor':
-        r.poly([7, 7, 12, 5, 16, 8, 20, 5, 25, 7, 26, 14, 23, 15, 23, 27, 9, 27, 9, 15, 6, 14], metal, raw);
-        r.line(16, 9, 16, 26, metal, 4, raw); r.rect(9, 20, 14, 2, m.leather, { raw: true, line: 0 });
-        r.ellipse(16, 13, 1.8, 1.8, m.gem, raw);
+        r.poly([9, 7, 12.6, 5.4, 16, 8, 19.4, 5.4, 23, 7, 24, 15, 23, 27, 9, 27, 8, 15], metal, { raw: true, cx: 16, hw: 8 });
+        r.poly([12.6, 5.4, 16, 8, 19.4, 5.4, 18, 10.4, 16, 11, 14, 10.4], m.cloth, { raw: true, line: 0 });
+        r.capsule(16, 11.4, 16, 25.6, 0.45, 0.45, metal, { raw: true, line: -1, level: 3.8 });
+        r.ellipse(7.6, 9.6, 4.2, 3.6, metal, { raw: true, bias: 0.06 }); r.ellipse(24.4, 9.6, 4.2, 3.6, metal, { raw: true, bias: -0.04 });
+        r.capsule(5, 11.6, 10.4, 11.2, 0.5, 0.5, m.gold, { raw: true, line: -1 }); r.capsule(21.6, 11.2, 27, 11.6, 0.5, 0.5, m.gold, { raw: true, line: -1 });
+        r.rect(9, 20, 14, 2.4, m.leather, { raw: true, line: 0 }); r.rect(14.6, 19.6, 2.8, 3.2, m.gold, { raw: true, line: 0 });
+        r.ellipse(16, 14.4, 1.9, 1.9, m.gem, { raw: true, line: 0 });
         break;
       case 'helmet':
         if (item.kind === 'cosmetic' || /hat|crown|hood/.test(s)) {
           if (/crown/.test(s)) { r.rect(7, 16, 18, 7, m.gold, raw); for (const x of [8, 16, 24]) r.poly([x - 3, 17, x + 3, 17, x, 7], m.gold, raw); r.ellipse(16, 19.5, 2, 2, m.gem, raw); }
           else { r.ellipse(16, 22, 13, 4, m.cloth, raw); r.poly([9, 21, 23, 21, 18, 6, 12, 9], m.cloth, raw); r.rect(9, 18, 14, 2, m.gold, { raw: true, line: -1 }); }
         } else {
+          r.capsule(16, 6.4, 9.4, 3.2, 2.2, 1.1, m.red, raw);
+          r.capsule(15.4, 6.2, 11, 2.2, 1.3, 0.5, m.red, { raw: true, line: -1, bias: 0.2 });
           r.ellipse(16, 16, 10, 10, metal, { raw: true, keep: (x, y) => y < 22 });
           r.rect(8, 15, 16, 2.5, m.ink, { raw: true, clip: metal, line: -1 });
-          r.capsule(16, 6, 9, 3, 2, 1, m.red, raw);
+          r.capsule(16, 7, 16, 14, 0.5, 0.5, metal, { raw: true, line: -1, level: 3.8 });
+          r.capsule(6.4, 21.6, 25.6, 21.6, 0.9, 0.9, m.gold, { raw: true, line: -1 });
         }
         break;
       case 'gloves':
@@ -102,11 +131,21 @@ export function renderIcon(item: ItemDef): HTMLCanvasElement {
         break;
       case 'boots':
         r.rect(10, 6, 8, 16, m.leather, raw); r.poly([10, 20, 18, 20, 26, 24, 26, 27, 10, 27], m.leather, raw);
-        r.rect(10, 6, 8, 3, metal, raw); r.rect(10, 25, 16, 2, m.ink, { raw: true, line: -1 });
+        r.rect(9.4, 5.4, 9.2, 3.4, metal, raw); r.rect(10, 25, 16, 2, m.ink, { raw: true, line: -1 });
+        r.ellipse(21, 22.4, 2.4, 1.2, m.leather, { raw: true, line: -1, bias: 0.25 });
+        for (let i = 0; i < 3; i++) r.capsule(11, 11.4 + i * 3, 17, 12.4 + i * 3, 0.35, 0.35, m.gold, { raw: true, line: -1 });
         break;
       case 'accessory':
-        if (/ring/.test(s) || R() < 0.5) { r.ellipse(16, 18, 8, 8, m.gold, raw); r.ellipse(16, 18, 5, 5, m.gold, { raw: true }); r.eraseEllipse(16, 18, 4.5, 4.5); r.ellipse(16, 10, 3.2, 3.2, m.gem, raw); }
-        else { r.line(8, 4, 16, 16, m.gold, 3, raw); r.line(24, 4, 16, 16, m.gold, 3, raw); r.poly([16, 14, 22, 20, 16, 28, 10, 20], m.gem, raw); }
+        if (/ring/.test(s) || R() < 0.5) {
+          r.ellipse(16, 19, 8, 7.4, m.gold, raw); r.ellipse(16, 19.4, 5.2, 4.6, m.gold, { raw: true, bias: -0.25 }); r.eraseEllipse(16, 19.6, 4.6, 4);
+          r.poly([12.6, 11.6, 19.4, 11.6, 18, 14, 14, 14], m.gold, raw);
+          r.ellipse(16, 9.4, 3.4, 3.2, m.gem, raw); r.ellipse(15, 8.4, 1.1, 0.8, m.white, { raw: true, line: -1, level: 4 });
+        } else {
+          for (let i = 0; i <= 8; i++) { const t = i / 8; r.ellipse(7 + t * 9, 3 + t * t * 11, 0.9, 0.9, m.gold, { raw: true, line: -1 }); r.ellipse(25 - t * 9, 3 + t * t * 11, 0.9, 0.9, m.gold, { raw: true, line: -1 }); }
+          r.poly([16, 13, 22, 19.4, 16, 28, 10, 19.4], m.gem, raw);
+          r.poly([16, 13, 22, 19.4, 16, 20.6, 10, 19.4], m.gem, { raw: true, line: -1, clip: m.gem, bias: 0.25 });
+          r.ellipse(16, 13.6, 1.4, 1.2, m.gold, raw);
+        }
         break;
     }
   }
@@ -145,52 +184,125 @@ export function renderIcon(item: ItemDef): HTMLCanvasElement {
 
 function drawWeaponIcon(r: Raster, w: W, m: Record<string, number>, R: () => number) {
   const raw = { raw: true } as const;
+  const hi = (x1: number, y1: number, x2: number, y2: number, w0 = 0.5) => r.capsule(x1, y1, x2, y2, w0, w0 * 0.6, m.white, { raw: true, line: -1, level: 4 });
   switch (w) {
-    case 'sword':
-      r.poly([22, 5, 27, 5, 27, 10, 12, 23, 9, 20], m.metal, raw); r.line(24, 8, 11, 21, m.metal, 4, raw);
-      r.capsule(6, 17, 14, 25, 1.6, 1.6, m.gold, raw); r.capsule(9, 22, 5, 26, 1.3, 1.3, m.leather, raw); r.ellipse(4.5, 27, 1.6, 1.6, m.gold, raw);
+    case 'sword': {
+      // diagonal blade (tip top-right), fuller, cross-guard with a gem, wrapped grip, pommel
+      r.poly([12.4, 21.6, 10.4, 19.6, 23.4, 6.6, 27.6, 4.4, 25.4, 8.6], m.metal, raw);
+      r.poly([12.4, 21.6, 25.4, 8.6, 27.6, 4.4, 11.4, 20.6], m.metal, { raw: true, line: -1, clip: m.metal, bias: -0.22 });
+      r.capsule(13.4, 18.6, 23.6, 8.4, 0.35, 0.3, m.metal, { raw: true, line: -1, level: 3.9 });
+      r.capsule(6.6, 17.4, 14.6, 25.4, 1.5, 1.5, m.gold, raw);
+      r.ellipse(10.6, 21.4, 1.6, 1.6, m.gem, { raw: true, line: 0 });
+      r.capsule(9.2, 22.8, 5.6, 26.4, 1.25, 1.25, m.leather, raw);
+      for (let i = 0; i < 3; i++) r.capsule(8.6 - i * 1.1, 22.4 + i * 1.1 - 0.9, 9.6 - i * 1.1, 23.4 + i * 1.1 - 0.9 + 0.8, 0.25, 0.25, m.ink, { raw: true, line: -1, level: 1.5 });
+      r.ellipse(4.6, 27.4, 1.8, 1.8, m.gold, raw);
       break;
+    }
     case 'staff':
-      r.capsule(6, 27, 21, 10, 1.4, 1.4, m.wood, raw); r.ellipse(23, 8, 4, 4, m.gem, raw); r.ellipse(22, 7, 1.4, 1.4, m.white, { raw: true, line: -1, level: 4 });
-      r.capsule(19, 12, 26, 5, 0.8, 0.8, m.gold, raw);
+      r.capsule(6, 27.4, 20.6, 10.6, 1.45, 1.2, m.wood, raw);
+      for (const t of [0.3, 0.62]) r.capsule(6 + 14.6 * t - 1.2, 27.4 - 16.8 * t - 1.2, 6 + 14.6 * t + 1.2, 27.4 - 16.8 * t + 1.2, 0.5, 0.5, m.gold, { raw: true, line: -1 });
+      r.capsule(18.6, 13, 18.4, 6.4, 0.75, 0.5, m.gold, raw); r.capsule(20.6, 11.4, 27, 9, 0.75, 0.5, m.gold, raw);
+      r.ellipse(23, 8, 4.2, 4.2, m.gem, raw);
+      r.ellipse(21.8, 6.6, 1.5, 1.1, m.white, { raw: true, line: -1, level: 4 });
+      r.capsule(20.6, 11.4, 24, 13.4, 0.7, 0.4, m.gold, raw);
       break;
-    case 'bow':
-      for (let i = 0; i <= 10; i++) { const t = i / 10, a = -Math.PI * 0.8 + t * Math.PI * 0.6; r.ellipse(26 + Math.cos(a) * 20, 26 + Math.sin(a) * 20, 1.6, 1.6, m.wood, raw); }
-      r.line(7, 18, 18, 7, m.white, 3, raw);
+    case 'bow': {
+      // limb arcs from bottom-left to top-right, bulging up-left; straight string
+      const P = (t: number): [number, number] => { const a = Math.PI * (1 + t * 0.5); return [25.6 + Math.cos(a) * 20, 25.6 + Math.sin(a) * 20]; };
+      const g = r.newGroup();
+      for (let i = 0; i < 16; i++) {
+        const t0 = i / 16, t1 = (i + 1) / 16;
+        const [x0, y0] = P(t0), [x1, y1] = P(t1);
+        r.capsule(x0, y0, x1, y1, 0.75 + Math.sin(t0 * Math.PI) * 0.95, 0.75 + Math.sin(t1 * Math.PI) * 0.95, m.wood, { raw: true, g });
+      }
+      const [ax, ay] = P(0.02), [bx, by] = P(0.98);
+      r.capsule(ax, ay, bx, by, 0.32, 0.32, m.white, { raw: true, line: -1, level: 3 });
+      const [cx, cy] = P(0.5);
+      r.capsule(cx - 1.7, cy + 1.7, cx + 1.7, cy - 1.7, 1.95, 1.95, m.leather, raw);
+      r.capsule(cx - 1.8, cy + 1.8, cx - 1.2, cy + 1.2, 0.5, 0.5, m.gold, { raw: true, line: -1 });
+      r.capsule(cx + 1.2, cy - 1.2, cx + 1.8, cy - 1.8, 0.5, 0.5, m.gold, { raw: true, line: -1 });
+      for (const t of [0, 1]) { const [px, py] = P(t); r.ellipse(px, py, 1.3, 1.3, m.gold, raw); }
       break;
+    }
     case 'scythe':
-      r.capsule(8, 28, 18, 6, 1.3, 1.3, m.wood, raw);
-      r.poly([18, 5, 26, 6, 29, 12, 27, 13, 24, 9, 17, 8], m.metal, raw);
+      r.capsule(8, 28, 17, 6.6, 1.3, 1.2, m.wood, raw);
+      for (const t of [0.2, 0.75]) r.capsule(8 + 9 * t - 1.2, 28 - 21.4 * t - 0.5, 8 + 9 * t + 1.2, 28 - 21.4 * t + 0.5, 0.5, 0.5, m.leather, { raw: true, line: -1 });
+      {
+        const pts: number[] = [];
+        for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(16 + t * 13, 5.8 - Math.sin(t * Math.PI * 0.9) * 2.8 + t * t * 9); }
+        for (let i = 10; i >= 0; i--) { const t = i / 10; pts.push(16 + t * 11.4, 8.6 - Math.sin(t * Math.PI * 0.8) * 1.4 + t * t * 6.4 + t * 2.6); }
+        r.poly(pts, m.metal, raw);
+        r.capsule(17.4, 5.2, 26, 6.6, 0.35, 0.25, m.white, { raw: true, line: -1, level: 4 });
+      }
+      r.ellipse(16.6, 6.8, 1.6, 1.6, m.gold, raw);
       break;
     case 'ball':
       r.ellipse(16, 16, 10, 10, m.white, raw);
-      for (const [a, b] of [[16, 16], [10, 11], [22, 11], [11, 22], [21, 22]]) r.ellipse(a, b, 2.2, 2.2, m.ink, { raw: true, line: -1 });
+      {
+        const pent = (cx: number, cy: number, s0: number, q: number) => {
+          const pts: number[] = [];
+          for (let i = 0; i < 5; i++) { const t = q + (i / 5) * Math.PI * 2; pts.push(cx + Math.cos(t) * s0, cy + Math.sin(t) * s0); }
+          r.poly(pts, m.ink, { raw: true, line: -1, level: 2, keep: (x, y) => (x - 16) ** 2 + (y - 16) ** 2 < 92 });
+        };
+        pent(16, 16, 3, -Math.PI / 2);
+        for (let i = 0; i < 5; i++) { const q = (i / 5) * Math.PI * 2 + Math.PI / 2; pent(16 + Math.cos(q) * 8.6, 16 + Math.sin(q) * 8.6, 2.8, q); }
+      }
+      r.ellipse(12, 11.4, 2.6, 1.6, m.white, { raw: true, line: -1, level: 4 });
       break;
     case 'pan':
-      r.capsule(5, 27, 13, 19, 1.4, 1.2, m.ink, raw); r.ellipse(19, 13, 9, 9, m.ink, raw); r.ellipse(18, 12, 6.5, 6.5, m.metal, { raw: true, line: -1, bias: -0.2 });
+      r.capsule(5, 27, 12.6, 19.4, 1.5, 1.2, m.wood, raw);
+      r.ellipse(19, 13, 9, 9, m.ink, raw); r.ellipse(18.4, 12.4, 6.8, 6.8, m.metal, { raw: true, line: -1, bias: -0.25 });
+      r.ellipse(16, 10, 2.4, 1.3, m.metal, { raw: true, line: -1, level: 4 });
       break;
     case 'claws':
-      for (let i = 0; i < 3; i++) r.capsule(10 + i * 4, 22, 18 + i * 4, 4 + i, 1.1, 0.4, m.metal, raw);
-      r.rect(7, 20, 16, 7, m.leather, raw);
+      r.rect(6.4, 19.6, 17, 7.6, m.leather, raw);
+      r.capsule(6.4, 21.4, 23.4, 21.4, 0.5, 0.5, m.gold, { raw: true, line: -1 });
+      for (let i = 0; i < 3; i++) {
+        const x0 = 9.4 + i * 5, pts: number[] = [];
+        for (let k = 0; k <= 6; k++) { const t = k / 6; pts.push(x0 - 1.4 + t * 9 - 1.2 * (1 - t), 20 - t * 16 + t * t * 3 + i * 0.6); }
+        for (let k = 6; k >= 0; k--) { const t = k / 6; pts.push(x0 + 1.4 + t * 9 - 1.2 * (1 - t) - t * 0.9, 20 - t * 16 + t * t * 3 + i * 0.6 + t * 0.2); }
+        r.poly(pts, m.metal, raw);
+      }
       break;
     case 'book':
-      r.rect(7, 6, 18, 22, m.cloth, raw); r.rect(22, 7, 3, 20, m.white, { raw: true, line: -1 }); r.ellipse(15, 16, 4, 4, m.gem, raw);
-      r.rect(7, 6, 2, 22, m.gold, { raw: true, line: -1 });
+      r.rect(8.6, 6.6, 16.6, 21.2, m.white, raw);
+      r.rect(6.6, 5.4, 16.6, 22, m.cloth, raw);
+      r.rect(6.6, 5.4, 2.4, 22, m.gold, { raw: true, line: -1 });
+      r.poly([15, 11, 19.6, 16.4, 15, 21.8, 10.4, 16.4], m.gold, { raw: true, line: 0 });
+      r.ellipse(15, 16.4, 2.2, 2.2, m.gem, { raw: true, line: 0 });
+      r.ellipse(14.3, 15.6, 0.7, 0.6, m.white, { raw: true, line: -1, level: 4 });
+      for (const [cx, cy] of [[21.6, 7.6], [21.6, 25.2]]) r.poly([cx - 1.6, cy - 1.6, cx + 1.6, cy - 1.6, cx + 1.6, cy + 1.6], m.gold, { raw: true, line: -1 });
       break;
     case 'hammer':
-      r.capsule(7, 27, 18, 13, 1.5, 1.5, m.wood, raw);
-      r.poly([13, 9, 21, 3, 28, 10, 20, 17], m.metal, raw);
+      r.capsule(6.6, 27.4, 17.6, 13.4, 1.5, 1.3, m.wood, raw);
+      r.capsule(6.2, 27.8, 8.6, 25, 1.7, 1.7, m.leather, raw);
+      r.poly([11.4, 10.4, 19.6, 2.6, 28.2, 11, 20, 18.8], m.metal, raw);
+      r.poly([11.4, 10.4, 19.6, 2.6, 21.2, 4.2, 13, 12], m.metal, { raw: true, line: -1, clip: m.metal, bias: 0.25 });
+      r.poly([14.8, 7.2, 16.6, 5.4, 24.8, 14, 23, 15.8], m.gold, { raw: true, line: 0 });
       break;
     case 'shuriken': {
       const pts: number[] = [];
-      for (let i = 0; i < 8; i++) { const rr = i % 2 ? 3.5 : 12; const a = (i / 8) * Math.PI * 2 + 0.3; pts.push(16 + Math.cos(a) * rr, 16 + Math.sin(a) * rr); }
-      r.poly(pts, m.metal, raw); r.ellipse(16, 16, 2, 2, m.ink, { raw: true, line: -1 });
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.3;
+        pts.push(16 + Math.cos(a) * 12.4, 16 + Math.sin(a) * 12.4);
+        pts.push(16 + Math.cos(a + 0.55) * 4.2, 16 + Math.sin(a + 0.55) * 4.2);
+        pts.push(16 + Math.cos(a + Math.PI / 4) * 3.2, 16 + Math.sin(a + Math.PI / 4) * 3.2);
+      }
+      r.poly(pts, m.metal, raw);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.3;
+        r.poly([16 + Math.cos(a) * 12.4, 16 + Math.sin(a) * 12.4, 16 + Math.cos(a + 0.55) * 4.2, 16 + Math.sin(a + 0.55) * 4.2, 16, 16], m.metal, { raw: true, line: -1, clip: m.metal, bias: 0.25 });
+      }
+      r.ellipse(16, 16, 2.6, 2.6, m.gem, { raw: true, line: 0 }); r.ellipse(16, 16, 1.1, 1.1, m.ink, { raw: true, line: -1, level: 1 });
       break;
     }
     case 'fists':
-      r.ellipse(16, 15, 9, 8, m.leather, raw); r.rect(9, 20, 14, 8, m.cloth, raw);
-      for (let i = 0; i < 4; i++) r.ellipse(10 + i * 4, 10, 2, 2, m.metal, raw);
+      r.rect(9, 20, 14, 8, m.cloth, raw);
+      r.ellipse(16, 15, 9, 8, m.leather, raw);
+      for (let i = 0; i < 4; i++) r.ellipse(10.4 + i * 3.8, 9.6, 2.1, 2.1, m.metal, raw);
+      r.capsule(9, 20.4, 23, 20.4, 0.6, 0.6, m.gold, { raw: true, line: -1 });
+      r.capsule(22.6, 16, 20, 12.6, 1.8, 1.6, m.leather, raw);
       break;
   }
-  void R;
+  void hi; void R;
 }

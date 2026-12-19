@@ -13,7 +13,7 @@ import { RANK_INDEX, VIEW_H, VIEW_W, physAnim, surfaceBelow } from '@fate/shared
 import { paramsFor } from '../physics';
 import type { ClientState } from '../../contracts';
 import { useContext, type GameContext } from '../context';
-import { display, onDisplayChange } from '../display';
+import { display, onDisplayChange, textResolution } from '../display';
 import { lastMapEnter, type MapEnter } from '../session';
 import { Backdrop } from '../world/backdrop';
 import { CameraDirector, pinToScreen } from '../world/camera';
@@ -683,15 +683,17 @@ export class WorldScene extends Phaser.Scene {
 
   /**
    * Nameplates hang under the feet; when characters stand together they would
-   * overlap, so plates are stacked downward (self first, then players, NPCs, mobs).
+   * overlap, so plates are stacked downward (NPCs fixed first, then self, players, mobs).
    * Offsets ease so plates glide instead of popping.
    */
   private layoutPlates(dt: number): void {
     const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
     const order: { e: { x: number; y: number; plate: { footprint: { w: number; h: number }; update(x: number, y: number, dt: number): void } }; key: string }[] = [];
+    // NPCs stand still and are landmarks: their plates are placed first and never pushed,
+    // so a crowd of players can't shove "Archivist Oren" down into the floor.
+    for (const [id, n] of this.npcs) order.push({ e: n, key: `n:${id}` });
     if (this.self) order.push({ e: this.self, key: 'self' });
     for (const [id, p] of this.players) if (p !== this.self) order.push({ e: p, key: `p:${id}` });
-    for (const [id, n] of this.npcs) order.push({ e: n, key: `n:${id}` });
     for (const [id, m] of this.mobs) order.push({ e: m, key: `m:${id}` });
     const k = 1 - Math.exp(-dt / 70);
     for (const { e, key } of order) {
@@ -772,7 +774,7 @@ export class WorldScene extends Phaser.Scene {
     if (!this.respawnHint) {
       this.respawnHint = this.add.text(VIEW_W / 2, VIEW_H - 92, '', {
         fontFamily: FONT_UI, fontStyle: '800', fontSize: '16px', color: '#efe6c8', align: 'center', stroke: '#0c0a14', strokeThickness: 4,
-      }).setOrigin(0.5).setResolution(display().zoom);
+      }).setOrigin(0.5).setResolution(textResolution());
       this.pinned.push(this.add.container(0, 0, [this.respawnHint]).setScrollFactor(0).setDepth(2000));
     }
     this.respawnHint.setText('Fate is not done with you.\n[SPACE] Rise again');
@@ -791,21 +793,25 @@ export class WorldScene extends Phaser.Scene {
 
   private showBanner(map: MapDef): void {
     this.banner?.destroy();
-    const z = display().zoom;
-    const title = this.add.text(0, 0, map.name, {
+    const z = textResolution();
+    const title = this.add.text(0, -3, map.name, {
       fontFamily: FONT_TITLE, fontStyle: '700', fontSize: '20px', color: '#f4ead0', stroke: '#0c0a14', strokeThickness: 3,
       shadow: { offsetX: 0, offsetY: 1.5, color: 'rgba(12,10,20,0.8)', blur: 3, fill: true, stroke: true },
     }).setOrigin(0.5).setResolution(z);
     const lv = map.levelRange ? `LV ${map.levelRange[0]}–${map.levelRange[1]}` : '';
     const subtitle = [map.town ? 'TOWN' : map.biome.toUpperCase(), lv, map.pvp !== 'none' ? (map.pvp === 'arena' ? 'ARENA' : 'CONTESTED · PVP') : '']
       .filter(Boolean).join('  ·  ');
-    const sub = this.add.text(0, 16, subtitle, {
+    const sub = this.add.text(0, 17.5, subtitle, {
       fontFamily: FONT_LABEL, fontStyle: '600', fontSize: '8px', color: map.pvp !== 'none' ? '#ff9a7a' : '#cfc6e0', stroke: '#0c0a14', strokeThickness: 3,
     }).setOrigin(0.5).setResolution(z);
     const line = this.add.graphics();
     const w = Math.max(title.width, sub.width) + 40;
-    line.fillStyle(0xe8d48a, 0.7).fillRect(-w / 2, 9, w, 1);
-    line.fillStyle(0xe8d48a, 1).fillRect(-1, 8, 3, 3);
+    // hairline that fades out toward both ends, with a small diamond at its centre
+    for (let i = 0; i < 24; i++) {
+      const a = Math.sin(((i + 0.5) / 24) * Math.PI);
+      line.fillStyle(0xe8d48a, 0.75 * a).fillRect(-w / 2 + (w / 24) * i, 9.5, w / 24 + 0.05, 0.6);
+    }
+    line.fillStyle(0xf4e4a8, 1).fillPoints([{ x: 0, y: 7.6 }, { x: 2, y: 9.8 }, { x: 0, y: 12 }, { x: -2, y: 9.8 }], true);
     const inner = this.add.container(VIEW_W / 2, 64, [line, title, sub]).setAlpha(0);
     this.banner = this.add.container(0, 0, [inner]).setScrollFactor(0).setDepth(1900);
     pinToScreen(this.cameras.main, this.banner);
@@ -825,7 +831,7 @@ export class WorldScene extends Phaser.Scene {
     for (const p of this.players.values()) p.setResolution(zoom);
     for (const m of this.mobs.values()) m.setResolution(zoom);
     for (const n of this.npcs.values()) n.setResolution(zoom);
-    this.respawnHint?.setResolution(zoom);
+    this.respawnHint?.setResolution(textResolution(zoom));
   }
 }
 

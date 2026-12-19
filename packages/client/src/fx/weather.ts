@@ -122,7 +122,7 @@ export class WeatherFx {
       }
       case 'snow': {
         const n = rate(fill ? 150 : 46);
-        for (let i = 0; i < n; i++) ctx.p.emit({ frame: pick(['snow', 'snowBig', 'snow', 'p2']), atlas: 'px', x: v.x + rnd(-30, v.width + 30), y: topY(8), vx: rnd(-14, 6), vy: rnd(18, 42), wobble: [rnd(4, 10), rnd(0.15, 0.45)], life: rnd(7000, 11000), alpha: [0.95, 0.75], fadeIn: 0.05, tint: 0xf4f8ff, layer: 'weather', snap: true });
+        for (let i = 0; i < n; i++) ctx.p.emit({ frame: pick(['snow', 'snowBig', 'snow', 'p2']), atlas: 'px', x: v.x + rnd(-30, v.width + 30), y: topY(8), vx: rnd(-14, 6), vy: rnd(18, 42), wobble: [rnd(4, 10), rnd(0.15, 0.45)], life: rnd(7000, 11000), scale: rnd(0.75, 1.5), alpha: [0.95, 0.75], fadeIn: 0.05, tint: 0xf4f8ff, layer: 'weather' });
         break;
       }
       case 'ash': {
@@ -131,7 +131,7 @@ export class WeatherFx {
         break;
       }
       case 'petals': {
-        for (let i = 0, n = rate(fill ? 90 : 26); i < n; i++) ctx.p.emit({ frame: pick(['petal', 'petal1']), atlas: 'px', x: v.x - 20 + rnd(-40, v.width * (fill ? 1 : 0.7)), y: topY(8), vx: rnd(30, 62), vy: rnd(22, 40), wobble: [rnd(6, 12), rnd(0.25, 0.6)], vrot: rnd(-3, 3), life: rnd(7000, 10000), tint: pick([0xffb8d0, 0xff9ac0, 0xffd8e6, 0xf8a8c8]), layer: 'weather' });
+        for (let i = 0, n = rate(fill ? 90 : 26); i < n; i++) ctx.p.emit({ frame: pick(['petal', 'petal1']), atlas: 'px', x: v.x - 20 + rnd(-40, v.width * (fill ? 1 : 0.7)), y: topY(8), vx: rnd(30, 62), vy: rnd(22, 40), wobble: [rnd(6, 12), rnd(0.25, 0.6)], vrot: rnd(-3, 3), life: rnd(7000, 10000), scale: rnd(0.8, 1.6), fadeIn: 0.04, tint: pick([0xffb8d0, 0xff9ac0, 0xffd8e6, 0xf8a8c8]), layer: 'weather' });
         if (Math.random() < dt * 2) ctx.p.emit({ frame: 'core', x: v.x + rnd(0, v.width), y: v.y + rnd(0, v.height), vy: -8, wobble: [5, 0.3], life: 3000, scale: [0.25, 0.05], alpha: [0.6, 0], fadeIn: 0.3, tint: 0xfff0c0, blend: 'add', layer: 'weather' });
         this.ensureShafts(0xfff0c8, 0.16 * I, 4);
         break;

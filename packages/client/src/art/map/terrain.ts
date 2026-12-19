@@ -50,16 +50,22 @@ function rrect(px: number, py: number, w: number, h: number, r: number): number 
 function bodyColor(t: Theme, P: TerrainPalette, x: number, y: number, d: number, seed: number, o: number[], fbx = fbm1(x * 0.015, seed)) {
   const fade = Math.min(0.9, Math.pow(Math.max(0, d) / 115, 0.8));
   if (MASONRY.has(t.cap)) {
-    const bh = 8, bw = 16;
-    const row = Math.floor(y / bh);
-    const ox = row % 2 ? bw / 2 : 0;
+    // dressed stone courses: alternating course heights, per-course block widths
+    const bh = 8, row = Math.floor(y / bh);
+    const bw = 14 + Math.floor(hash3(row, 99, seed) * 3) * 3;
+    const ox = hash3(row, 98, seed) * bw;
     const bx = Math.floor((x + ox) / bw);
     const lx = (x + ox) - bx * bw, ly = y - row * bh;
     const v = hash3(bx, row, seed);
     const grain = noise2(x * 0.45, y * 0.45, seed + 7);
-    lerpC(P.stone[2], P.stone[1], v * 0.5 + sstep(0.62, 0.9, grain) * 0.22, o);
+    lerpC(P.stone[2], P.stone[1], v * 0.55 + sstep(0.62, 0.9, grain) * 0.22, o);
+    const tint = hash3(bx, row, seed + 5);
+    if (tint > 0.75) lerpC([o[0], o[1], o[2]], P.stone[3], (tint - 0.75) * 1.2, o);           // sun-bleached block
+    else if (tint < 0.15) lerpC([o[0], o[1], o[2]], mix(P.stone[1], [120, 90, 70], 0.4), 0.35, o); // warm, older block
+    // grime pooling at the bottom of each block
+    lerpC([o[0], o[1], o[2]], P.stone[1], sstep(bh * 0.45, bh, ly) * 0.25, o);
     // rounded stone with a bevel: lit top-left, shaded bottom-right, mortar between
-    const sd = rrect(lx - 0.5, ly - 0.5, bw - 1, bh - 1, 2);
+    const sd = rrect(lx - 0.5, ly - 0.5, bw - 1, bh - 1, 2.2);
     if (sd > -1.2) {
       const nx = (lx - bw / 2) / bw, ny = (ly - bh / 2) / bh;
       const edge = sstep(-1.2, 0, sd);
@@ -71,7 +77,8 @@ function bodyColor(t: Theme, P: TerrainPalette, x: number, y: number, d: number,
     if (v > 0.84 && Math.abs(ly - 4 - Math.sin(lx) * 0.4) < 0.35 && lx > 4 && lx < 12) lerpC([o[0], o[1], o[2]], P.stone[1], 0.6, o); // hairline crack
     if (t.cap === 'marble' && Math.abs(ly - 4) < 0.45 && lx > 3 && lx < 12 && v > 0.7) lerpC([o[0], o[1], o[2]], [236, 196, 90], 0.6, o);
     if (t.cap === 'stone') { const mo = sstep(0.66, 0.8, noise2(x * 0.15, y * 0.15, seed + 3)); if (mo > 0) lerpC([o[0], o[1], o[2]], [90, 130, 70], mo * 0.55, o); }
-    lerpC([o[0], o[1], o[2]], P.deep, fade, o);
+    const mf = Math.min(0.94, Math.pow(Math.max(0, d) / 95, 0.85) + (noise2(x * 0.05, y * 0.05, seed + 31) - 0.5) * 0.1);
+    lerpC([o[0], o[1], o[2]], P.deep, Math.max(0, mf), o);
     return;
   }
   // natural soil: soft value-noise tones, gentle strata, pebbles per 16-unit cell
@@ -210,14 +217,77 @@ export function renderGround(map: MapDef, t: Theme, P: TerrainPalette, x0: numbe
       if (d < lip) { const k = sstep(lip, lip - 0.6, d); lerpC([o[0], o[1], o[2]], P.cap[1], k, o); }
       const sh = sstep(lip + 3, lip, d) * 0.45;
       if (sh > 0) lerpC([o[0], o[1], o[2]], P.outline, sh, o);
-    } else if (d < cd + 2.5) lerpC([o[0], o[1], o[2]], P.outline, sstep(cd + 2.5, cd, d) * 0.4, o);
+    } else {
+      const CURB = 7;
+      if (d < cd + CURB) {
+        // dressed curb course: long, pale, bevelled blocks right under the street
+        const bw = 26, ox = (Math.floor(x / 2000) * 7) % bw;
+        const bx = Math.floor((x + ox) / bw), lx = x + ox - bx * bw, ly = d - cd;
+        const v = hash3(bx, 7, seed);
+        lerpC(P.stone[3], P.stone[2], 0.35 + v * 0.3, o);
+        const g = 1 - ly / CURB;
+        lerpC([o[0], o[1], o[2]], P.capLight, g * g * 0.25, o);
+        const sd = rrect(lx - 0.5, ly, bw - 1, CURB - 0.6, 1.6);
+        if (sd > -1) lerpC([o[0], o[1], o[2]], ly > CURB / 2 || lx > bw / 2 ? P.stone[1] : P.stone[3], sstep(-1, 0, sd) * 0.7, o);
+        if (sd > 0) lerpC([o[0], o[1], o[2]], P.outline, sstep(0, 0.5, sd) * 0.7, o);
+      } else {
+        // the wall below sits in the curb's shadow
+        const sh = sstep(cd + CURB + 6, cd + CURB, d) * 0.5;
+        if (sh > 0) lerpC([o[0], o[1], o[2]], P.outline, sh, o);
+      }
+      if (d < cd + 1.5) lerpC([o[0], o[1], o[2]], P.outline, sstep(cd + 1.5, cd, d) * 0.45, o);
+    }
     return 1;
   });
   const x = ctx2d(base);
   x.scale(K, K);
   x.translate(-x0, -top);
+  if (!masonry) soilDetail(x, t, P, x0, x0 + w, gy, map.height, seed);
   surfaceDetail(x, t, P, x0 - 2, x0 + w + 2, gy, seed);
   return { x: x0, y: top, w, h, canvas: base };
+}
+
+/** Painted features inside natural ground: hanging roots under the cap and half-buried boulders. */
+function soilDetail(x: CanvasRenderingContext2D, t: Theme, P: TerrainPalette, xa: number, xb: number, gy: number, bottom: number, seed: number) {
+  const organic = t.cap === 'grass' || t.cap === 'moss';
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  // world-anchored cells so chunk seams continue the same features
+  const c0 = Math.floor((xa - 40) / 40), c1 = Math.ceil((xb + 40) / 40);
+  for (let c = c0; c <= c1; c++) {
+    const h1 = hash3(c, 11, seed), h2 = hash3(c, 12, seed), h3 = hash3(c, 13, seed), h4 = hash3(c, 14, seed);
+    // roots
+    if (organic && h1 < 0.7) {
+      const rx = c * 40 + h2 * 40, ry = gy + capDepth(t, rx, seed) + 1;
+      const len = 7 + h3 * 16, sway = (h4 - 0.5) * 8;
+      const root = (w: number, a: number) => {
+        x.strokeStyle = rgba(mix(P.soil[0], P.deep, 0.3), a); x.lineWidth = w;
+        x.beginPath(); x.moveTo(rx, ry - 0.5);
+        x.bezierCurveTo(rx + sway * 0.4, ry + len * 0.3, rx + sway * 1.1, ry + len * 0.55, rx + sway * 0.7, ry + len);
+        x.stroke();
+        x.lineWidth = w * 0.6;
+        x.beginPath(); x.moveTo(rx + sway * 0.35, ry + len * 0.28);
+        x.bezierCurveTo(rx + sway * 0.6 - 2, ry + len * 0.4, rx - 4 + sway * 0.2, ry + len * 0.5, rx - 5 + sway * 0.3, ry + len * 0.72);
+        x.moveTo(rx + sway * 0.9, ry + len * 0.55);
+        x.quadraticCurveTo(rx + sway + 3, ry + len * 0.62, rx + sway + 4.5, ry + len * 0.8);
+        x.stroke();
+      };
+      root(1.1, 0.42);
+    }
+    // half-buried boulder
+    if (h3 > 0.72) {
+      const bx = c * 40 + h1 * 40, by = gy + 22 + h4 * 50;
+      if (by > bottom - 6) continue;
+      const rx = 4 + h2 * 6, ry = rx * (0.55 + h4 * 0.25);
+      const fade = Math.min(0.75, Math.max(0, (by - gy) / 120));
+      const st = P.stone.map((cc) => mix(cc, P.deep, fade)) as RGB[];
+      x.fillStyle = rgba(st[0], 0.8); x.beginPath(); x.ellipse(bx + 0.4, by + 0.6, rx + 0.8, ry + 0.8, 0, 0, Math.PI * 2); x.fill();
+      const g = x.createRadialGradient(bx - rx * 0.4, by - ry * 0.5, 0, bx, by, rx * 1.1);
+      g.addColorStop(0, rgba(st[3])); g.addColorStop(0.5, rgba(st[2])); g.addColorStop(1, rgba(st[1]));
+      x.fillStyle = g; x.beginPath(); x.ellipse(bx, by, rx, ry, 0, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = rgba(st[1], 0.7); x.lineWidth = 0.4;
+      x.beginPath(); x.moveTo(bx - rx * 0.2, by - ry * 0.7); x.lineTo(bx + rx * 0.1, by - ry * 0.1); x.lineTo(bx + rx * 0.45, by + ry * 0.2); x.stroke();
+    }
+  }
 }
 
 /** Grass blades, snow lips, sand ripples, crystal shards along a surface at y = sy (vector). */
@@ -309,8 +379,15 @@ export function renderPlatform(t: Theme, P: TerrainPalette, p: Platform, seed: n
     const d = y - p.y;
     if (d < -0.5 || x < p.x - 1 || x > p.x + p.w + 1) return 0;
     const cd = Math.min(capDepth(t, x, seed), 5);
-    if (d < cd) capColor(t, P, x, y, Math.max(0, d), cd, seed, o);
-    else bodyColor(t, P, x, y, d * 2.2, seed, o);
+    if (d < cd) { capColor(t, P, x, y, Math.max(0, d), cd, seed, o); return 1; }
+    bodyColor(t, P, x, y, d * 2.2, seed, o);
+    if (!MASONRY.has(t.cap)) {
+      // the cap hangs over the body in soft scallops, with a contact shadow beneath
+      const lip = cd + 1 + (noise2(x * 0.5, p.y, seed + 9) - 0.35) * 2.6;
+      if (d < lip) lerpC([o[0], o[1], o[2]], P.cap[1], sstep(lip, lip - 0.6, d), o);
+      const sh = sstep(lip + 2.5, lip, d) * 0.5;
+      if (sh > 0) lerpC([o[0], o[1], o[2]], P.outline, sh, o);
+    }
     return 1;
   });
   const x = ctx2d(cv);

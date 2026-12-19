@@ -58,10 +58,12 @@ export function makeKit(app: Appearance, pal: Palette, elements: string[], seedS
   // eyes: iris tinted by glow (or hair if glow is too pale)
   const irisBase = luminance(glow) > 0.78 ? mix(hair, [60, 120, 200], 0.4) : glow;
   def('iris', irisBase, { spec: true, rim: false });
+  def('irisGlow', mix(glow, [255, 255, 255], 0.1), { emissive: true, bloom: false, rim: false, outline: false });
+  def('tongue', [236, 110, 120], { rim: false, outline: false });
   def('eyeWhite', [250, 248, 244], { rim: false, contrast: 0.4 });
   def('mouth', mix(skin, [120, 30, 40], 0.65), { rim: false });
-  def('blush', mix(skin, [255, 110, 120], 0.35), { rim: false });
-  def('blushSoft', mix(skin, [255, 96, 120], 0.55), { rim: false, outline: false, alpha: 0.42 });
+  def('blush', mix(skin, [255, 110, 130], 0.5), { rim: false });
+  def('blushSoft', mix(skin, [255, 120, 150], 0.7), { rim: false, outline: false, alpha: 0.5, contrast: 0.5 });
   def('metal', mix([176, 186, 204], acc, 0.18), { spec: true, contrast: 1.25 });
   def('metalT', mix([170, 180, 196], prim, 0.45), { spec: true, contrast: 1.2 });
   def('gold', [236, 184, 64], { spec: true, contrast: 1.15 });

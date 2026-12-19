@@ -257,9 +257,9 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
     const map = s.map; if (!map) return;
     const u = ctx.unit();
     const W = 116; const H = Math.round(Math.max(36, Math.min(64, (W * map.height) / map.width)));
-    const R = 4; // texels per UI unit: drawn as smooth vector shapes, never pixel-scaled
+    // texels per UI unit = device pixels per rem, so the vector map is 1:1 with the screen at any scale / DPR
+    const R = Math.max(2, Math.min(8, Math.ceil(u * (window.devicePixelRatio || 1))));
     if (mmCanvas.width !== W * R || mmCanvas.height !== H * R) { mmCanvas.width = W * R; mmCanvas.height = H * R; mmCanvas.style.width = `${W}rem`; mmCanvas.style.height = `${H}rem`; }
-    void u;
     const g = mmCanvas.getContext('2d')!;
     g.setTransform(R, 0, 0, R, 0, 0);
     const sx = (W - 4) / map.width, sy = (H - 4) / map.height;

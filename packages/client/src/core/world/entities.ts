@@ -8,7 +8,7 @@ import Phaser from 'phaser';
 import type { AnimState, DropSnap, Facing, ItemDef, MobDef, MobSnap, NpcDef, PlayerSnap, Rank, VisualBase } from '@fate/shared';
 import type { ArtApi, CharacterLook, FxApi } from '../../contracts';
 import type { NameGenome } from '@fate/shared';
-import { snap } from '../display';
+import { snap, textResolution } from '../display';
 import { FONT_LABEL, HpBar, Nameplate, hex } from './nameplate';
 import { lootTexture } from './loot';
 import { SampleTrack } from './interp';
@@ -298,7 +298,7 @@ export class NpcEntity extends Actor {
     const m = ROLE_MARK[def.role];
     if (m) {
       this.mark = scene.add.text(0, 0, m.glyph, { fontFamily: FONT_LABEL, fontStyle: '700', fontSize: '12px', color: m.color, stroke: '#140e1c', strokeThickness: 3 })
-        .setOrigin(0.5, 1).setDepth(DEPTH.npc + 1).setResolution(scene.cameras.main.zoom);
+        .setOrigin(0.5, 1).setDepth(DEPTH.npc + 1).setResolution(textResolution());
     }
   }
 
@@ -310,7 +310,7 @@ export class NpcEntity extends Actor {
     this.mark?.setPosition(snap(this.x), Math.round(this.y - 44 + Math.sin(this.t / 260) * 2)); // hovers just over the head, not over the platform above
   }
 
-  setResolution(z: number): void { super.setResolution(z); this.mark?.setResolution(z); }
+  setResolution(z: number): void { super.setResolution(z); this.mark?.setResolution(textResolution(z)); }
   destroy(): void { this.mark?.destroy(); super.destroy(); }
 }
 

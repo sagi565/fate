@@ -177,7 +177,14 @@ const PROPS: Partial<Record<PropKind, (P: PCtx) => void>> = {
     // roof
     const rh = 30;
     r.poly([x0 - 6, by - wh + 1, x0 + w + 6, by - wh + 1, cx + 8, by - wh - rh, cx - 8, by - wh - rh], m.roof, { raw: true });
-    for (let y = by - wh - rh + 5; y < by - wh; y += 5) r.line(x0 + 2, y, x0 + w - 2, y, m.roof, 1, { raw: true });
+    // tile courses: a shaded seam under each row and a lit lip above it, clipped to the roof
+    for (let y = by - wh - rh + 4.5; y < by - wh - 0.5; y += 4.5) {
+      const k = (y - (by - wh - rh)) / (rh + 1), hw = 8 + (w / 2 + 6 - 8) * k;
+      r.rect(cx - hw, y, hw * 2, 0.7, m.roof, { raw: true, level: 1, line: -1, clip: m.roof });
+      r.rect(cx - hw, y - 1.1, hw * 2, 0.6, m.roof, { raw: true, level: 3, line: -1, clip: m.roof });
+    }
+    // stone footing + flower boxes
+    r.rect(x0 - 1, by - 5, w + 2, 5, m.stone, { raw: true });
     // chimney
     r.rect(cx + w * 0.22, by - wh - rh - 4, 8, 18, m.stone, { raw: true, under: true });
     // door + windows (lit)
@@ -188,6 +195,7 @@ const PROPS: Partial<Record<PropKind, (P: PCtx) => void>> = {
       r.rect(wx, by - 30, 14, 12, m.glass, { raw: true });
       r.line(wx + 7, by - 30, wx + 7, by - 18, m.wood, 1, { raw: true }); r.line(wx, by - 24, wx + 14, by - 24, m.wood, 1, { raw: true });
       r.rect(wx - 2, by - 18, 18, 2.5, m.wood, { raw: true });
+      for (let k = 0; k < 6; k++) r.px(wx - 1 + k * 3, by - 19.4 + (k % 2) * 0.6, k % 3 === 1 ? m.leaf : m.flower, 3, { raw: true, r: 1.1 });
       light(P, wx + 7, by - 24, 22, '#ffd080', 0.05);
     }
     // roof window

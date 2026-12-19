@@ -6,7 +6,7 @@
 import type Phaser from 'phaser';
 import type { MapDef } from '@fate/shared';
 import { planMapCached } from './plan';
-import { renderSky, renderClouds, renderLayer, LAYER_W } from './background';
+import { renderSky, renderClouds, renderLayer, renderRays, LAYER_W } from './background';
 import { renderPortalSheet, PORTAL_W, PORTAL_H, PORTAL_FRAMES } from './portal';
 import { addSheet, addImage, addAnim, softLight } from '../phaser';
 import { ambientTextures, AmbientSystem } from './ambient';
@@ -64,6 +64,15 @@ export function buildMap(scene: Phaser.Scene, map: MapDef): BuiltMap {
     return { strip, f: L.factor ?? LAYER_FACTORS[i] ?? 0.3, h: 360 };
   });
 
+  // --- light shafts over the parallax (screen-fixed, additive, slowly breathing)
+  const raysCv = renderRays(t, plan.seed);
+  let rays: Phaser.GameObjects.Image | null = null;
+  if (raysCv) {
+    addImage(scene, `${k}_rays`, raysCv, true);
+    rays = scene.add.image(0, 0, `${k}_rays`).setOrigin(0, 0).setScrollFactor(0).setDepth(-905).setBlendMode(1);
+    objs.push(rays);
+  }
+
   // --- terrain pieces + props (world space)
   plan.ground.forEach((g, i) => {
     addImage(scene, `${k}_G${i}`, g.canvas);
@@ -120,6 +129,7 @@ export function buildMap(scene: Phaser.Scene, map: MapDef): BuiltMap {
       const ox = (cam.width / 2) * (1 - 1 / zoom), oy = (cam.height / 2) * (1 - 1 / zoom);
       const viewL = camX + ox, viewT = camY + oy;
       sky.setPosition(ox, oy).setDisplaySize(vw, vh);
+      if (rays) rays.setPosition(ox, oy).setDisplaySize(vw, vh).setAlpha(0.82 + Math.sin(time * 0.00045) * 0.12 + Math.sin(time * 0.0011 + 1.3) * 0.06);
       const groundV = map.groundY - viewT; // ground line in view units
       if (cloudStrip) {
         const cy = oy + vh * 0.0 - (viewT - (map.groundY - vh * 0.8)) * 0.03;

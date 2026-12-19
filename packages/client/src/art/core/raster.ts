@@ -20,6 +20,7 @@ export interface Mat {
   ramp: RGB[];          // [outline, shadow, base, light, highlight]
   spec?: boolean;       // may reach the highlight step
   emissive?: boolean;   // unlit; feeds the soft glow pass
+  bloom?: boolean;      // emissive only: false = bright but no glow halo (eyes, small gems near faces)
   rim?: boolean;        // receives back rim light (default true)
   outline?: boolean;    // gets the outer outline (default true)
   alpha?: number;       // 0..1
@@ -50,11 +51,11 @@ const sstep = (a: number, b: number, v: number) => {
 
 // Scratch buffers shared by every commit (no per-shape garbage).
 let SC_V = new Float32Array(4096), SC_C = new Float32Array(4096), SC_D = new Float32Array(4096);
-let SC_L = new Uint8Array(4096);
+let SC_L = new Float32Array(4096);
 function scratch(n: number) {
   if (SC_V.length < n) {
     const m = Math.ceil(n * 1.25);
-    SC_V = new Float32Array(m); SC_C = new Float32Array(m); SC_D = new Float32Array(m); SC_L = new Uint8Array(m);
+    SC_V = new Float32Array(m); SC_C = new Float32Array(m); SC_D = new Float32Array(m); SC_L = new Float32Array(m);
   }
   SC_C.fill(0, 0, n); SC_L.fill(0, 0, n);
 }
@@ -71,16 +72,21 @@ export class Raster {
   // top layer
   readonly mat: Uint8Array;
   readonly shade: Float32Array;
-  readonly force: Int8Array;
+  readonly force: Float32Array;
   readonly group: Uint16Array;
   readonly cov: Float32Array;
+  /** soft internal contour: strength (0..1) and the ramp index it inks with */
+  readonly lineA: Float32Array;
+  readonly lineLv: Int8Array;
   // what shows through a partially covered (anti-aliased) top texel
   readonly mat2: Uint8Array;
   readonly shade2: Float32Array;
-  readonly force2: Int8Array;
+  readonly force2: Float32Array;
   readonly cov2: Float32Array;
   mats: (Mat | null)[] = [null];
   T: Transform = { ox: 0, oy: 0, sx: 1, sy: 1, shear: 0 };
+  /** internal contour width in world units (outer outline defaults to 0.62) */
+  lineW = 0.4;
   private nextGroup = 1;
   /** signed distance (texels, + inside) written by shape tests */
   private sd = 0;
@@ -91,12 +97,14 @@ export class Raster {
     const n = this.W * this.H;
     this.mat = new Uint8Array(n);
     this.shade = new Float32Array(n);
-    this.force = new Int8Array(n).fill(-1);
+    this.force = new Float32Array(n).fill(-1);
     this.group = new Uint16Array(n);
     this.cov = new Float32Array(n);
+    this.lineA = new Float32Array(n);
+    this.lineLv = new Int8Array(n);
     this.mat2 = new Uint8Array(n);
     this.shade2 = new Float32Array(n);
-    this.force2 = new Int8Array(n).fill(-1);
+    this.force2 = new Float32Array(n).fill(-1);
     this.cov2 = new Float32Array(n);
   }
 
@@ -163,21 +171,33 @@ export class Raster {
     if (!any) return;
     const g = o.g ?? 0;
     const lineLv = o.line ?? 0;
-    // ---- internal contour lines: the shape's rim where it borders another part
+    // ---- internal contour lines: the shape's rim where it borders another part.
+    // Anti-aliased: strength follows the analytic distance to the shape's edge
+    // (smooth inner edge) and the share of probe directions that see another
+    // part (lines taper off where the neighbouring part ends).
     if (lineLv >= 0 && !o.under && o.clip === undefined) {
-      const lw = Math.max(1, K * 0.42);
-      const probe = Math.ceil(lw) + 1;
+      const lw = Math.max(1, K * this.lineW);
+      const probe = lw + 1.2;
+      const pd = Math.ceil(probe * 0.7071);
+      const pr = Math.ceil(probe);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const k = (y - y0) * bw + (x - x0);
-        if (C[k] <= 0 || D[k] >= lw) continue;
-        for (let dir = 0; dir < 4; dir++) {
-          const nx = x + (dir === 0 ? probe : dir === 1 ? -probe : 0);
-          const ny = y + (dir === 2 ? probe : dir === 3 ? -probe : 0);
+        if (C[k] <= 0 || D[k] >= lw + 0.5) continue;
+        let hits = 0;
+        for (let dir = 0; dir < 8; dir++) {
+          const diag = dir >= 4;
+          const st = diag ? pd : pr;
+          const q = dir & 3;
+          const nx = x + (diag ? (q & 1 ? st : -st) : q === 0 ? st : q === 1 ? -st : 0);
+          const ny = y + (diag ? (q & 2 ? st : -st) : q === 2 ? st : q === 3 ? -st : 0);
           if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
           if (nx >= x0 && nx <= x1 && ny >= y0 && ny <= y1 && C[(ny - y0) * bw + (nx - x0)] > 0) continue;
           const j = ny * W + nx;
-          if (this.mat[j] !== 0 && this.cov[j] > 0.5 && (g === 0 || this.group[j] !== g)) { L[k] = 1; break; }
+          if (this.mat[j] !== 0 && this.cov[j] > 0.5 && (g === 0 || this.group[j] !== g)) hits++;
         }
+        if (!hits) continue;
+        const edge = 1 - sstep(lw - 0.6, lw + 0.5, D[k]);
+        L[k] = edge * (hits >= 2 ? 1 : 0.55);
       }
     }
     const bias = o.bias ?? 0, lvl = o.level ?? -1;
@@ -188,7 +208,7 @@ export class Raster {
       if (c <= 0) continue;
       const i = y * W + x;
       const s = V[k] + bias;
-      const f = L[k] ? lineLv : lvl;
+      const f = lvl;
       if (o.under && this.mat[i] !== 0) {
         this.mat2[i] = m; this.shade2[i] = s; this.force2[i] = f; this.cov2[i] = c;
         continue;
@@ -208,6 +228,8 @@ export class Raster {
         this.mat2[i] = 0; this.cov2[i] = 0; this.cov[i] = c;
       }
       this.mat[i] = m; this.shade[i] = s; this.force[i] = f; this.group[i] = g;
+      if (!clipping || c >= 0.999 || L[k] > 0) { this.lineA[i] = L[k]; this.lineLv[i] = lineLv; }
+      if (this.glz && c >= 0.5) { const o4 = i * 4; this.glz[o4] = this.glz[o4 + 1] = this.glz[o4 + 2] = this.glz[o4 + 3] = 0; }
     }
   }
 
@@ -347,7 +369,7 @@ export class Raster {
         const e = clamp01(sd + 0.5);
         if (e <= 0) continue;
         const i = y * this.W + x;
-        if (e >= 0.999) { this.mat[i] = 0; this.cov[i] = 0; this.mat2[i] = 0; this.cov2[i] = 0; }
+        if (e >= 0.999) { this.mat[i] = 0; this.cov[i] = 0; this.mat2[i] = 0; this.cov2[i] = 0; this.lineA[i] = 0; if (this.glz) this.glz.fill(0, i * 4, i * 4 + 4); }
         else { this.cov[i] *= 1 - e; this.cov2[i] *= 1 - e; }
       }
     }
@@ -370,6 +392,35 @@ export class Raster {
         const k = 1 - sstep(0.55, 1, d);
         if (this.force[i] > 0) { if (k > 0.5) this.force[i] = Math.max(1, Math.min(4, this.force[i] + Math.sign(delta))); }
         else if (this.force[i] < 0) this.shade[i] += delta * k;
+      }
+    }
+  }
+
+  /** Soft color glaze (premultiplied rgb + alpha per texel), lazily allocated. */
+  private glz: Float32Array | null = null;
+
+  /**
+   * Soft painted glaze over existing texels inside an ellipse (blush, warm/cool
+   * tints): fades smoothly to the rim. `groups` limits it to contour groups.
+   */
+  glazeEllipse(cx: number, cy: number, rx: number, ry: number, color: RGB, alpha: number, groups?: number[]) {
+    const [X, Y] = this.tt(cx, cy);
+    const RX = Math.abs(rx * this.T.sx) * this.K, RY = Math.abs(ry * this.T.sy) * this.K;
+    if (RX <= 0 || RY <= 0) return;
+    if (!this.glz) this.glz = new Float32Array(this.W * this.H * 4);
+    const G = this.glz;
+    for (let y = Math.max(0, Math.floor(Y - RY)); y <= Math.min(this.H - 1, Math.ceil(Y + RY)); y++) {
+      for (let x = Math.max(0, Math.floor(X - RX)); x <= Math.min(this.W - 1, Math.ceil(X + RX)); x++) {
+        const i = y * this.W + x;
+        if (!this.mat[i]) continue;
+        if (groups && !groups.includes(this.group[i])) continue;
+        const nx = (x + 0.5 - X) / RX, ny = (y + 0.5 - Y) / RY;
+        const d = nx * nx + ny * ny;
+        if (d >= 1) continue;
+        const a = alpha * (1 - sstep(0.15, 1, d));
+        const o = i * 4, keep = 1 - a;
+        G[o] = G[o] * keep + color[0] * a; G[o + 1] = G[o + 1] * keep + color[1] * a; G[o + 2] = G[o + 2] * keep + color[2] * a;
+        G[o + 3] = G[o + 3] * keep + a;
       }
     }
   }
@@ -436,8 +487,17 @@ export class Raster {
       const M = this.mats[mi]!;
       const f = this.force[i];
       const lv = this.colorAt(M, this.shade[i], f, x, y, ct);
-      if (M.emissive) { hasEmissive = true; emi[i] = 1; }
-      if (rim && M.rim !== false && lv < 2.05 && f !== 0) {
+      const la = this.lineA[i];
+      if (la > 0) {
+        const lc = M.ramp[Math.min(M.ramp.length - 1, Math.max(0, this.lineLv[i]))];
+        ct[0] += (lc[0] - ct[0]) * la; ct[1] += (lc[1] - ct[1]) * la; ct[2] += (lc[2] - ct[2]) * la;
+      }
+      if (this.glz) {
+        const G = this.glz, o4 = i * 4, ga = G[o4 + 3];
+        if (ga > 0) { ct[0] = ct[0] * (1 - ga) + G[o4]; ct[1] = ct[1] * (1 - ga) + G[o4 + 1]; ct[2] = ct[2] * (1 - ga) + G[o4 + 2]; }
+      }
+      if (M.emissive && M.bloom !== false) { hasEmissive = true; emi[i] = 1; }
+      if (rim && M.rim !== false && lv < 2.05 && f !== 0 && la < 0.5) {
         let hit = 0;
         for (let k = 1; k <= rimW && !hit; k++) {
           const xr = x + k;
@@ -473,30 +533,64 @@ export class Raster {
         }
       }
     }
+    if (ol) {
+      // Ink outline in one CPU pass: an anti-aliased disc dilation of the ink
+      // layer (alpha = max of coverage × disc weight), composited under the
+      // paint. The lit (top-left) side of the outline is a touch softer.
+      const ow = (opts.outlineWidth ?? 0.62) * K;
+      const rr = Math.ceil(ow + 0.5);
+      const offs: number[] = [];
+      for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) {
+        const w = clamp01(ow + 0.5 - Math.hypot(dx, dy));
+        if (w > 0) offs.push(dx, dy, w);
+      }
+      const no = offs.length;
+      const inv = 1 / (W + H);
+      // separable square dilation of "has ink" -> cheap reject of far texels
+      const hRow = new Uint8Array(W * H), near = new Uint8Array(W * H);
+      let bx0 = W, by0 = H, bx1 = -1, by1 = -1;
+      for (let y = 0; y < H; y++) {
+        let last = -1e9;
+        const row = y * W;
+        for (let x = 0; x < W; x++) if (ol[(row + x) * 4 + 3] > 0) { last = x; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+        if (last < 0) continue;
+        let prev = -1e9;
+        for (let x = 0; x < W; x++) { if (ol[(row + x) * 4 + 3] > 0) prev = x; if (x - prev <= rr) hRow[row + x] = 1; }
+        prev = 1e9;
+        for (let x = W - 1; x >= 0; x--) { if (ol[(row + x) * 4 + 3] > 0) prev = x; if (prev - x <= rr) hRow[row + x] = 1; }
+      }
+      if (bx1 >= 0) for (let x = Math.max(0, bx0 - rr); x <= Math.min(W - 1, bx1 + rr); x++) {
+        let prev = -1e9;
+        for (let y = 0; y < H; y++) { if (hRow[y * W + x]) prev = y; if (y - prev <= rr) near[y * W + x] = 1; }
+        prev = 1e9;
+        for (let y = H - 1; y >= 0; y--) { if (hRow[y * W + x]) prev = y; if (prev - y <= rr) near[y * W + x] = 1; }
+      }
+      const yA = Math.max(0, by0 - rr), yB = bx1 >= 0 ? Math.min(H - 1, by1 + rr) : -1;
+      const xA = Math.max(0, bx0 - rr), xB = Math.min(W - 1, bx1 + rr);
+      for (let y = yA; y <= yB; y++) for (let x = xA; x <= xB; x++) {
+        if (!near[y * W + x]) continue;
+        const o = (y * W + x) * 4;
+        const ap = d[o + 3] / 255;
+        if (ap >= 0.999) continue;
+        let best = 0, bj = -1;
+        for (let k = 0; k < no; k += 3) {
+          const nx = x + offs[k], ny = y + offs[k + 1];
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const j = (ny * W + nx) * 4;
+          const v = ol[j + 3] * offs[k + 2];
+          if (v > best) { best = v; bj = j; }
+        }
+        if (bj < 0 || best <= 0) continue;
+        const oa = best / 255;
+        const lit = 0.1 * (1 - (x + y) * inv);
+        const ir = ol[bj] + (255 - ol[bj]) * lit, ig = ol[bj + 1] + (255 - ol[bj + 1]) * lit, ib = ol[bj + 2] + (255 - ol[bj + 2]) * lit;
+        const ua = oa * (1 - ap), A = ap + ua;
+        d[o] = (d[o] * ap + ir * ua) / A; d[o + 1] = (d[o + 1] * ap + ig * ua) / A; d[o + 2] = (d[o + 2] * ap + ib * ua) / A;
+        d[o + 3] = Math.round(255 * A);
+      }
+    }
     ctx.putImageData(img, 0, 0);
     let result = cv;
-
-    if (ol) {
-      const ow = (opts.outlineWidth ?? 0.62) * K;
-      const src = makeCanvas(W, H);
-      src.getContext('2d')!.putImageData(new ImageData(ol, W, H), 0, 0);
-      const out = makeCanvas(W, H);
-      const ox = ctx2d(out);
-      const dirs = 16;
-      for (let k = 0; k < dirs; k++) {
-        const a = (k / dirs) * Math.PI * 2;
-        ox.drawImage(src, Math.cos(a) * ow, Math.sin(a) * ow);
-        if (k % 2 === 0) ox.drawImage(src, Math.cos(a) * ow * 0.5, Math.sin(a) * ow * 0.5);
-      }
-      // the lit (top-left) side of the outline is a touch softer
-      ox.globalCompositeOperation = 'source-atop';
-      const lg = ox.createLinearGradient(0, 0, W, H);
-      lg.addColorStop(0, 'rgba(255,255,255,0.10)'); lg.addColorStop(1, 'rgba(255,255,255,0)');
-      ox.fillStyle = lg; ox.fillRect(0, 0, W, H);
-      ox.globalCompositeOperation = 'source-over';
-      ox.drawImage(cv, 0, 0);
-      result = out;
-    }
 
     if (hasEmissive && opts.glow !== null) {
       const g = makeCanvas(W, H);

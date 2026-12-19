@@ -37,7 +37,7 @@ export function renderPose(kit: Kit, look: LookInput, pose: Pose, seed: number, 
   if (pose.rot) {
     const { c, x } = fresh();
     // pivot at the torso so the body lands lying on the ground line
-    x.translate(ANCHOR_X + 3, ANCHOR_Y - 7);
+    x.translate(ANCHOR_X + 7, ANCHOR_Y - 9.5);
     x.rotate((pose.rot * Math.PI) / 180);
     x.drawImage(cv, -ANCHOR_X, -(ANCHOR_Y - 17), FRAME_W, FRAME_H);
     cv = c;

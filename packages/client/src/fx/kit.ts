@@ -100,8 +100,9 @@ export class FxCtx {
 
   /** Bright core + halo, the punctuation of every impact. */
   flashAt(x: number, y: number, color: number, size: number, o: Partial<Emit> = {}): void {
-    this.p.emit({ frame: 'core', x, y, life: 110, scale: [size / 32 * 0.5, size / 32 * 1.1], alpha: [1, 0], fadeOut: 0, tint: 0xffffff, blend: 'add', ...o });
-    this.p.emit({ frame: 'glow', x, y, life: 220, scale: [size / 64 * 1.2, size / 64 * 2.2], alpha: [0.8, 0], fadeOut: 0, tint: color, blend: 'add', ...o });
+    // a hot, slightly tinted core (pure white blows out to a flat disc on bright maps) + a coloured bloom
+    this.p.emit({ frame: 'core', x, y, life: 100, scale: [size / 32 * 0.45, size / 32 * 0.95], scaleEase: 'out', alpha: [0.9, 0], fadeOut: 0, tint: lighten(color, 0.7), blend: 'add', ...o });
+    this.p.emit({ frame: 'glow', x, y, life: 220, scale: [size / 64 * 1.1, size / 64 * 2], scaleEase: 'out', alpha: [0.6, 0], fadeOut: 0, tint: color, blend: 'add', ...o });
   }
 
   ring(x: number, y: number, color: number, radius: number, life: number, o: Partial<Emit> = {}): void {
@@ -145,7 +146,7 @@ export class FxCtx {
       const v = speed * rnd(0.35, 1);
       const base: Emit = {
         frame: 'p2', atlas: 'px', x: x + rnd(-3, 3), y: y + rnd(-3, 3), vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.rise ?? 0),
-        life: life * rnd(0.7, 1.2), layer: o.layer ?? 'front', owner: o.owner, follow: o.follow, snap: true,
+        life: life * rnd(0.7, 1.2), layer: o.layer ?? 'front', owner: o.owner, follow: o.follow,
       };
       this.p.emit({ ...base, ...particleLook(style, sc) });
     }
@@ -168,6 +169,13 @@ export class FxCtx {
     if (!this.config.flashes && blend !== 'multiply') alpha *= 0.25;
     const r = this.screenRect();
     this.p.emit({ frame: 'white', x: r.cx, y: r.cy, scrollFactor: 0, life, scale: (Math.max(r.w, r.h) / 8) * 1.1, alpha: [alpha, 0], fadeOut: 0.9, tint: color, blend, layer: 'screen' });
+  }
+
+  /** Coloured light pressing in from the screen edges (a premium "you got hurt" cue that never covers the action). */
+  screenVignette(color: number, alpha: number, life: number): void {
+    if (!this.config.flashes) alpha *= 0.5;
+    const r = this.screenRect();
+    this.p.emit({ frame: 'vignette', x: r.cx, y: r.cy, scrollFactor: 0, life, scale: (r.w / 128) * 1.08, scaleY: (r.h / 72) / (r.w / 128), alpha: [alpha, 0], fadeIn: 0.08, fadeOut: 0.75, tint: color, layer: 'screen' });
   }
 
   /** Screen-space dimming layer (used by ultimates). */

@@ -8,14 +8,18 @@ import Phaser from 'phaser';
 import type { Rank } from '@fate/shared';
 import { RANK_COLORS } from '@fate/shared';
 import type { ArtApi } from '../../contracts';
-import { display, snap } from '../display';
+import { snap, textResolution } from '../display';
 import { FONT_LABEL as LABEL, FONT_UI as UI } from '../fonts';
 
 export const FONT_UI = UI;
 export const FONT_LABEL = LABEL;
 
 const DEPTH_PLATE = 700;
-const PLATE_H = 11;
+const PLATE_H = 10.5;
+/** Gap between the feet and the top of the plate (world units). */
+const FEET_GAP = 1.5;
+/** Height of the title line under the plate. */
+const SUB_H = 8;
 
 /** Data-URL textures (rank badges) are async in Phaser; cache + notify. */
 const pendingTex = new Map<string, Array<() => void>>();
@@ -36,6 +40,12 @@ export function dataTexture(scene: Phaser.Scene, key: string, url: () => string,
   };
   scene.textures.on(Phaser.Textures.Events.ADD, onAdd);
   scene.textures.addBase64(key, src);
+}
+
+function liftHex(c: string, t: number): string {
+  const v = hex(c);
+  const ch = (sh: number) => { const x = (v >> sh) & 255; return Math.round(x + (255 - x) * t); };
+  return '#' + ((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0');
 }
 
 export function hex(c: string): number {
@@ -68,10 +78,10 @@ export class Nameplate {
   constructor(private scene: Phaser.Scene, private art: ArtApi) {
     this.plate = scene.add.graphics().setDepth(DEPTH_PLATE);
     this.name = scene.add.text(0, 0, '', {
-      fontFamily: FONT_UI, fontStyle: '800', fontSize: '8px', color: '#ffffff',
+      fontFamily: FONT_LABEL, fontStyle: '600', fontSize: '7.5px', color: '#ffffff',
       padding: { top: 1, bottom: 1 },
-      shadow: { offsetX: 0, offsetY: 0.6, color: 'rgba(0,0,0,0.75)', blur: 1.2, fill: true },
-    }).setOrigin(0, 0).setDepth(DEPTH_PLATE + 1).setResolution(display().zoom);
+      shadow: { offsetX: 0, offsetY: 0.5, color: 'rgba(6,2,12,0.8)', blur: 1, fill: true },
+    }).setOrigin(0, 0.5).setDepth(DEPTH_PLATE + 1).setResolution(textResolution());
   }
 
   set(info: PlateInfo): void {
@@ -80,7 +90,9 @@ export class Nameplate {
     if (prev && prev.name === info.name && prev.rank === info.rank && prev.title === info.title && prev.clan === info.clan
       && prev.level === info.level && prev.staff === info.staff && prev.outlaw === info.outlaw && prev.color === info.color) return;
 
-    const color = info.color ?? (info.rank ? RANK_COLORS[info.rank] : '#ffffff');
+    // rank hues are tuned for badges/frames; on the dark capsule the text needs a lifted tint
+    const lift = info.rank === 'S' ? 0 : info.rank === 'A' ? 0.15 : 0.42;
+    const color = info.color ?? (info.rank ? liftHex(RANK_COLORS[info.rank], lift) : '#ffffff');
     const label = info.kind === 'mob' && info.level ? `Lv.${info.level} ${info.name}` : info.name;
     this.name.setText(label).setColor(info.outlaw ? '#ff6a5a' : color);
 
@@ -104,12 +116,13 @@ export class Nameplate {
     if (subText) {
       if (!this.sub) {
         this.sub = this.scene.add.text(0, 0, '', {
-          fontFamily: FONT_LABEL, fontStyle: '500', fontSize: '6.5px', color: '#cfc6e0',
-          stroke: '#120c1c', strokeThickness: 1.6,
+          fontFamily: FONT_UI, fontStyle: '800', fontSize: '6px', color: '#d8d0ea',
+          stroke: '#120c1c', strokeThickness: 1.8,
+          shadow: { offsetX: 0, offsetY: 0.4, color: 'rgba(6,2,12,0.6)', blur: 0.8, stroke: true, fill: false },
         })
-          .setOrigin(0.5, 0).setDepth(DEPTH_PLATE + 1).setResolution(display().zoom).setAlpha(0.85);
+          .setOrigin(0.5, 0.5).setDepth(DEPTH_PLATE + 1).setResolution(textResolution()).setAlpha(0.92);
       }
-      this.sub.setText(subText).setColor(info.staff ? '#7fe0ff' : '#cfc6e0');
+      this.sub.setText(subText).setColor(info.staff ? '#7fe0ff' : '#d8d0ea');
     } else if (this.sub) {
       this.sub.destroy(); this.sub = null;
     }
@@ -118,8 +131,9 @@ export class Nameplate {
 
   private layout(): void {
     if (!this.info) return;
-    const badgeW = this.badge ? this.badge.displayWidth + 2 : 0;
-    this.width = Math.ceil(this.name.width + badgeW + 9);
+    const badgeW = this.badge ? this.badge.displayWidth + 1.5 : 0;
+    // even width keeps the capsule centred exactly on the feet
+    this.width = Math.ceil((this.name.width + badgeW + 9) / 2) * 2;
     this.redraw();
   }
 
@@ -129,11 +143,11 @@ export class Nameplate {
     const g = this.plate;
     g.clear();
     const w = this.width;
-    const x = -Math.round(w / 2);
+    const x = -w / 2;
     const rank = info.rank;
     const frame = info.kind === 'npc' ? '#e8d48a' : rank ? RANK_COLORS[rank] : '#ffffff';
     const r = PLATE_H / 2;
-    g.fillStyle(0x0c0a14, info.kind === 'mob' ? 0.5 : 0.66);
+    g.fillStyle(0x0e0b18, info.kind === 'mob' ? 0.58 : 0.78);
     g.fillRoundedRect(x, 0, w, PLATE_H, r);
     // soft top sheen: reads as a glassy capsule rather than a flat box
     g.fillStyle(0xffffff, info.kind === 'self' ? 0.14 : 0.07);
@@ -156,7 +170,7 @@ export class Nameplate {
   get footprint(): { w: number; h: number } {
     if (!this.info || !this.visible) return { w: 0, h: 0 };
     const subW = this.sub ? Math.ceil(this.sub.width) : 0;
-    return { w: Math.max(this.width, subW) + 4, h: PLATE_H + (this.sub ? 10 : 0) + 1 };
+    return { w: Math.max(this.width, subW) + 4, h: FEET_GAP + PLATE_H + (this.sub ? SUB_H : 0) + 1 };
   }
 
   /** Position under the feet (plus a stacking offset). Call every frame. */
@@ -166,14 +180,16 @@ export class Nameplate {
     this.plate.setVisible(vis); this.name.setVisible(vis);
     this.badge?.setVisible(vis); this.sub?.setVisible(vis);
     if (!vis) return;
+    // Everything is laid out on the backbuffer pixel grid (not whole world units) so the plate
+    // hugs the feet at any zoom and the text stays razor sharp while walking.
     const x = snap(feetX);
-    const y = Math.round(feetY) + 3;
-    const left = x - Math.round(this.width / 2);
+    const y = snap(feetY + FEET_GAP);
+    const left = x - this.width / 2;
     this.plate.setPosition(x, y);
     let cx = left + 4.5;
-    if (this.badge) { this.badge.setPosition(cx - 1, y + 1.5); cx += this.badge.displayWidth + 1; }
-    this.name.setPosition(cx, y + PLATE_H / 2 - this.name.height / 2);
-    this.sub?.setPosition(x, y + PLATE_H + 1);
+    if (this.badge) { this.badge.setPosition(snap(cx - 1), snap(y + (PLATE_H - this.badge.displayHeight) / 2)); cx += this.badge.displayWidth + 1.5; }
+    this.name.setPosition(snap(cx), snap(y + PLATE_H / 2 + 0.2));
+    this.sub?.setPosition(x, snap(y + PLATE_H + SUB_H / 2 + 0.3));
 
     if (this.info.rank === 'S') {
       // Slow glint sweeping the gold name.
@@ -187,8 +203,9 @@ export class Nameplate {
   }
 
   setResolution(z: number): void {
-    this.name.setResolution(z);
-    this.sub?.setResolution(z);
+    const r = textResolution(z);
+    this.name.setResolution(r);
+    this.sub?.setResolution(r);
     this.layout();
   }
 

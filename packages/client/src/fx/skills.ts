@@ -174,7 +174,7 @@ export class SkillFx {
     const reach = Math.max(24, Math.min(120, c.range));
     const px = x + f * reach * rnd(0.6, 0.9), py = by + rnd(-8, 8) + (h % 2 ? 5 : -5);
     const key = visualTexture(ctx.scene, 'fist', s.primary, s.secondary);
-    ctx.p.emit({ frame: visualFrame(ctx.scene, key), atlas: key, x: x + f * 10, y: py, vx: f * reach * 9, drag: 14, life: 140, flipX: f < 0, scale: [1.2, 1], alpha: [1, 0.4], fadeOut: 0.3, owner: k.owner, snap: true });
+    ctx.p.emit({ frame: visualFrame(ctx.scene, key), atlas: key, x: x + f * 10, y: py, vx: f * reach * 9, drag: 14, life: 140, flipX: f < 0, scale: [1.2, 1], alpha: [1, 0.4], fadeOut: 0.3, owner: k.owner });
     for (let i = 0; i < 3; i++) ctx.p.emit({ frame: 'streak', x: px - f * (14 + i * 6), y: py + (i - 1) * 6, rot: f > 0 ? 0 : Math.PI, life: 130, scale: [0.4, 0.15], alpha: [0.85, 0], tint: s.glow, blend: 'add', owner: k.owner });
     ctx.scene.time.delayedCall(50, () => {
       ctx.ring(px, py, s.glow, 24, 200, { owner: k.owner });
@@ -313,7 +313,7 @@ export class SkillFx {
     ctx.groundRing(0, 0, col, 30, 600, { owner: k.owner, follow });
     for (let i = 0; i < 14; i++) {
       ctx.p.emit({ frame: i % 3 ? 'plus' : 'plusBig', atlas: 'px', x: rnd(-16, 16), y: rnd(-30, 4), vy: rnd(-55, -25), drag: 0.8, life: rnd(700, 1000), delay: i * 45,
-        alpha: [1, 0.6], fadeIn: 0.15, tint: [0xe8ffe0, col], blend: 'add', owner: k.owner, follow, snap: true });
+        alpha: [1, 0.6], fadeIn: 0.15, tint: [0xe8ffe0, col], blend: 'add', owner: k.owner, follow });
     }
     for (let i = 0; i < 10; i++) ctx.p.emit({ frame: 'core', x: rnd(-14, 14), y: rnd(-34, 0), vy: rnd(-40, -15), wobble: [3, 1], life: rnd(600, 900), delay: rnd(0, 500), scale: [0.3, 0.04], tint: 0xffffff, blend: 'add', owner: k.owner, follow });
     ctx.styled(s, k.x, k.by, 4, { speed: 40, owner: k.owner, rise: 30 });

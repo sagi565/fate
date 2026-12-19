@@ -73,7 +73,11 @@ export function snap(v: number): number {
   return Math.round(v * z) / z;
 }
 
-/** Text resolution for in-world Phaser text: crisp at the current zoom. */
-export function textResolution(): number {
-  return Math.min(6, Math.max(1, Math.ceil(current.zoom * 1.0)));
+/**
+ * Texture resolution for in-world Phaser text: at least one texel per backbuffer pixel at the
+ * current (possibly fractional) zoom, with headroom for camera zoom punches, so glyph edges stay
+ * crisp instead of being bilinearly upscaled.
+ */
+export function textResolution(z = current.zoom): number {
+  return Math.min(8, Math.max(1, Math.ceil(z * 1.25)));
 }

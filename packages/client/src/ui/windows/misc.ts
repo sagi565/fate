@@ -60,26 +60,50 @@ export const mapWindow: WinDef = {
     const draw = (s: ClientState) => {
       const map = s.map; if (!map) return;
       const W = 340, H = Math.round(Math.max(90, Math.min(150, (W * map.height) / map.width)));
-      canvas.width = W; canvas.height = H; canvas.style.width = `${W}rem`; canvas.style.height = `${H}rem`;
+      // painted as vector shapes at device resolution (R texels per UI unit), never pixel-scaled
+      const R = Math.max(2, Math.min(8, Math.ceil(ctx.unit() * (window.devicePixelRatio || 1))));
+      canvas.width = W * R; canvas.height = H * R; canvas.style.width = `${W}rem`; canvas.style.height = `${H}rem`;
       const g = canvas.getContext('2d')!;
-      const sx = (W - 8) / map.width, sy = (H - 8) / map.height;
-      const X = (x: number) => Math.round(4 + x * sx), Y = (y: number) => Math.round(4 + y * sy);
-      const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#1c1838'); sky.addColorStop(1, '#2e2650');
+      g.setTransform(R, 0, 0, R, 0, 0);
+      const sx = (W - 12) / map.width, sy = (H - 14) / map.height;
+      const X = (x: number) => 6 + x * sx, Y = (y: number) => 8 + y * sy;
+      const pill = (x: number, y: number, w: number, hh: number) => { g.beginPath(); g.roundRect(x, y, w, hh, Math.min(w, hh) / 2); g.fill(); };
+      const dot = (x: number, y: number, r: number) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+      const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#1a1634'); sky.addColorStop(0.6, '#2a2349'); sky.addColorStop(1, '#3a2f58');
       g.fillStyle = sky; g.fillRect(0, 0, W, H);
-      g.fillStyle = 'rgba(255,255,255,0.025)'; for (let x = 0; x < W; x += 8) g.fillRect(x, 0, 1, H); for (let y = 0; y < H; y += 8) g.fillRect(0, y, W, 1);
+      const glow = g.createRadialGradient(W / 2, H * 0.15, 0, W / 2, H * 0.15, W * 0.6);
+      glow.addColorStop(0, 'rgba(241,215,154,0.10)'); glow.addColorStop(1, 'rgba(241,215,154,0)');
+      g.fillStyle = glow; g.fillRect(0, 0, W, H);
+      g.strokeStyle = 'rgba(255,255,255,0.035)'; g.lineWidth = 0.5;
+      g.beginPath(); for (let x = 10; x < W; x += 10) { g.moveTo(x, 0); g.lineTo(x, H); } for (let y = 10; y < H; y += 10) { g.moveTo(0, y); g.lineTo(W, y); } g.stroke();
       for (const p of map.platforms) {
-        const ground = p.y >= map.groundY - 2; const w = Math.max(3, Math.round(p.w * sx));
-        if (ground) { g.fillStyle = '#3a3256'; g.fillRect(X(p.x), Y(p.y), w, H); g.fillStyle = '#7a70a8'; g.fillRect(X(p.x), Y(p.y), w, 2); }
-        else { g.fillStyle = '#07060c'; g.fillRect(X(p.x) - 1, Y(p.y) - 1, w + 2, 4); g.fillStyle = '#a89ed0'; g.fillRect(X(p.x), Y(p.y), w, 2); }
+        const ground = p.y >= map.groundY - 2; const w = Math.max(3, p.w * sx);
+        if (ground) {
+          const gr = g.createLinearGradient(0, Y(p.y), 0, H); gr.addColorStop(0, '#463c68'); gr.addColorStop(1, '#231d3a');
+          g.fillStyle = gr; g.fillRect(X(p.x), Y(p.y), w, H);
+          g.fillStyle = '#8a80b8'; pill(X(p.x), Y(p.y) - 0.6, w, 2);
+        } else {
+          g.fillStyle = 'rgba(7,6,12,0.55)'; pill(X(p.x) - 0.6, Y(p.y) - 0.4, w + 1.2, 3.4);
+          g.fillStyle = '#b4aadc'; pill(X(p.x), Y(p.y) - 0.6, w, 2.2);
+        }
       }
-      g.fillStyle = '#c0a070'; for (const r of map.ropes) g.fillRect(X(r.x), Y(r.y1), 1, Math.max(1, Y(r.y2) - Y(r.y1)));
+      g.strokeStyle = '#c8a878'; g.lineWidth = 1; g.lineCap = 'round';
+      for (const r of map.ropes) { g.beginPath(); g.moveTo(X(r.x), Y(r.y1)); g.lineTo(X(r.x), Math.max(Y(r.y1) + 1, Y(r.y2))); g.stroke(); }
       for (const p of map.portals) {
         const c = p.rankReq ? RANK_COLORS[p.rankReq] : '#7fd4ff';
-        g.fillStyle = '#07060c'; g.fillRect(X(p.x) - 3, Y(p.y) - 9, 7, 9);
-        g.fillStyle = c; g.fillRect(X(p.x) - 2, Y(p.y) - 8, 5, 8);
-        g.fillStyle = '#ffffff'; g.fillRect(X(p.x), Y(p.y) - 6, 1, 4);
+        const px = X(p.x), py = Y(p.y) - 5;
+        const halo = g.createRadialGradient(px, py, 0, px, py, 9); halo.addColorStop(0, c + '88'); halo.addColorStop(1, c + '00');
+        g.fillStyle = halo; dot(px, py, 9);
+        g.fillStyle = 'rgba(7,6,12,0.7)'; g.beginPath(); g.ellipse(px, py, 3.6, 5.2, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = c; g.beginPath(); g.ellipse(px, py, 2.8, 4.4, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.ellipse(px - 0.6, py - 0.8, 1, 2, 0, 0, Math.PI * 2); g.fill();
       }
-      for (const n of map.npcs) { g.fillStyle = '#07060c'; g.fillRect(X(n.x) - 2, Y(n.y) - 6, 5, 6); g.fillStyle = '#ffd84a'; g.fillRect(X(n.x) - 1, Y(n.y) - 5, 3, 4); }
+      for (const n of map.npcs) {
+        const nx = X(n.x), ny = Y(n.y) - 3.5;
+        g.fillStyle = 'rgba(255,216,74,0.25)'; dot(nx, ny, 4.5);
+        g.fillStyle = 'rgba(7,6,12,0.8)'; dot(nx, ny, 2.6);
+        g.fillStyle = '#ffd84a'; dot(nx, ny, 2);
+      }
     };
     const render = (s: ClientState) => {
       const map = s.map; if (!map) return;
