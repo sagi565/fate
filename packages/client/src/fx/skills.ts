@@ -7,14 +7,16 @@ import type {
   BuffComp, DashComp, EffectComponent, HealComp, MeleeComp, ProjectileComp, S2C, SummonComp, TerrainComp, TransformComp, ZoneComp,
 } from '@fate/shared';
 import { FxCtx, makeStyle, pick, rnd, type EntityRef, type Style } from './kit';
-import { darken, lighten, mix } from './color';
+import { darken, hueShift, lighten, mix } from './color';
+import { resolveSkillStyle, type SkillStyle } from './style';
+import { castFlourish, impactFx, trailBurst, bolt, type SkinnedStyle } from './signature';
 import { visualFrame, visualTexture } from './visuals';
 import type { NumberSpec } from './numbers';
 
 type SkillMsg = Extract<S2C, { t: 'skillFx' }>;
 
 interface Cast {
-  msg: SkillMsg; style: Style; owner: string;
+  msg: SkillMsg; style: Style; skin: SkillStyle; owner: string;
   x: number; y: number;          // feet
   bx: number; by: number;        // body center
   facing: 1 | -1;
@@ -45,10 +47,16 @@ export class SkillFx {
     let dx = msg.aimX - x, dy = msg.aimY - by;
     const len = Math.hypot(dx, dy);
     if (len < 6 || !Number.isFinite(len)) { dx = facing; dy = 0; } else { dx /= len; dy /= len; }
-    const style = makeStyle(msg.skill.visual, msg.skill.element);
+    const skin = resolveSkillStyle(msg.skill);
+    const base = makeStyle(msg.skill.visual, msg.skill.element);
+    // `vary` nudges the hue so two skills on the same base never look identical
+    const style: SkinnedStyle = {
+      ...base, primary: hueShift(base.primary, skin.hue), secondary: hueShift(base.secondary, skin.hue * 1.3), glow: hueShift(base.glow, skin.hue * 0.7),
+      skin, castAt: performance.now(),
+    };
     ctx.ownerStyles.set(msg.casterId, style);
     const cast: Cast = {
-      msg, style, owner: msg.casterId, x, y, bx: x, by, facing, dirX: dx, dirY: dy,
+      msg, style, skin, owner: msg.casterId, x, y, bx: x, by, facing, dirX: dx, dirY: dy,
       ultimate: msg.skill.kind === 'ultimate', caster: () => ctx.resolve(msg.casterId),
     };
     if (cast.ultimate) this.cinematic(cast);
@@ -77,10 +85,11 @@ export class SkillFx {
   private castFlash(k: Cast): void {
     const { ctx, } = this, s = k.style;
     const hx = k.bx + k.facing * 7, hy = k.by - 2;
-    ctx.glow(hx, hy, s.glow, 30, 220, { owner: k.owner });
-    ctx.p.emit({ frame: 'core', x: hx, y: hy, life: 120, scale: [0.4, 0.8], alpha: [1, 0], tint: 0xffffff, blend: 'add', owner: k.owner });
-    ctx.styled(s, hx, hy, 6, { speed: 70, owner: k.owner, life: 420 });
-    ctx.groundRing(k.x, k.y, s.primary, 22, 300, { owner: k.owner });
+    ctx.glow(hx, hy, s.glow, 26, 200, { owner: k.owner });
+    ctx.styled(s, hx, hy, 4, { speed: 70, owner: k.owner, life: 420 });
+    castFlourish(ctx, k.skin.cast, {
+      x: k.x, y: k.y, bx: k.bx, by: k.by, facing: k.facing, dirX: k.dirX, dirY: k.dirY, owner: k.owner, element: k.msg.skill.element, ultimate: k.ultimate,
+    }, s, k.skin);
   }
 
   private cinematic(k: Cast): void {
@@ -113,11 +122,60 @@ export class SkillFx {
       ctx.smoke(k.x + k.facing * 8, k.y - 3, 0xd8c8b0, 3, 10, { alpha: [0.55, 0], owner: k.owner, layer: 'front' });
       ctx.p.emit({ frame: 'arc', x: k.x + k.facing * 6, y: k.y - 10, rot: k.facing > 0 ? 0.6 : Math.PI - 0.6, vrot: -8 * k.facing, life: 200, scale: [0.18, 0.26], alpha: [0.9, 0], tint: 0xffffff, blend: 'add', owner: k.owner });
     }
+    this.projectileMotionCast(k, c, ang, mx, my);
     if (c.count >= 3) {
       for (let i = 0; i < c.count; i++) {
         const a = ang + (((i / Math.max(1, c.count - 1)) - 0.5) * c.spreadDeg * Math.PI) / 180;
         ctx.p.emit({ frame: 'streak', x: mx + Math.cos(a) * 10, y: my + Math.sin(a) * 10, rot: a, life: 140, scale: [0.3, 0.5], alpha: [0.9, 0], tint: s.glow, blend: 'add', owner: k.owner });
       }
+    }
+  }
+
+  /** Muzzle dressing that announces how the shot will travel. */
+  private projectileMotionCast(k: Cast, c: ProjectileComp, ang: number, mx: number, my: number): void {
+    const { ctx } = this, s = k.style, sk = k.skin, owner = k.owner, f = k.facing;
+    switch (sk.motion) {
+      case 'rain': {
+        // a volley falls from the sky onto the aim point (the real shots follow the same way down)
+        const tx = k.msg.aimX, ty = k.msg.aimY, n = Math.min(8, 3 + c.count * 2);
+        for (let i = 0; i < n; i++) {
+          const ex = tx + rnd(-34, 34), ey = ty + rnd(-6, 10), sx = ex - 50 * f, sy = ey - 190, life = 260, d = 80 + i * 55;
+          ctx.p.emit({ frame: 'streak', x: sx, y: sy, vx: (ex - sx) / (life / 1000), vy: (ey - sy) / (life / 1000), rot: Math.atan2(ey - sy, ex - sx), life, delay: d, scale: [0.7, 0.9], scaleY: 1.6, alpha: [0.2, 1], fadeOut: 0.1, tint: [s.glow, 0xffffff], blend: 'add', owner });
+          ctx.scene.time.delayedCall(d + life, () => { ctx.flashAt(ex, ey, s.glow, 12, { owner }); ctx.sparks(ex, ey, s.glow, 3, 140, { dir: -Math.PI / 2, spread: 2, owner }); });
+        }
+        ctx.p.emit({ frame: 'circle', atlas: 'fx-sigil', x: tx, y: ty - 150, rot: 0, vrot: 1.2, life: 700, scale: [0.1, 0.32], scaleEase: 'out', scaleY: 0.32, alpha: [0.8, 0], tint: s.glow, blend: 'add', owner });
+        break;
+      }
+      case 'erupt':
+        ctx.p.emit({ frame: 'crack', atlas: 'fx-sigil', x: k.x + f * 14, y: k.y, layer: 'ground', rot: rnd(0, 6), life: 600, scale: 0.28, scaleY: 0.3, alpha: [1, 0], tint: s.glow, blend: 'add', owner });
+        for (let i = 0; i < 6; i++) ctx.p.emit({ frame: pick(['chip', 'p2']), atlas: 'px', x: k.x + f * rnd(6, 24), y: k.y - 2, vx: f * rnd(20, 90), vy: rnd(-200, -80), ay: 700, life: rnd(350, 550), tint: pick([0x8a7a5a, s.primary]), owner });
+        break;
+      case 'orbit':
+        ctx.p.emit({ frame: 'shock', x: k.bx, y: k.by, life: 420, scale: [0.25, 0.42], scaleY: 0.4, alpha: [0.9, 0], tint: s.glow, blend: 'add', owner });
+        break;
+      case 'blink':
+        ctx.p.emit({ frame: 'ring', x: mx, y: my, life: 220, scale: [0.1, 0.5], alpha: [1, 0], tint: s.glow, blend: 'add', owner });
+        ctx.p.emit({ frame: 'flare', x: mx, y: my, life: 160, rot: 0.6, scale: [0.9, 0.2], alpha: [1, 0], tint: lighten(s.glow, 0.4), blend: 'add', owner });
+        break;
+      case 'beam':
+        ctx.p.emit({ frame: 'rays', atlas: 'fx-sigil', x: mx, y: my, vrot: 2, life: 420, scale: [0.2, 0.36], alpha: [0.9, 0], tint: s.glow, blend: 'add', owner });
+        break;
+      case 'chain':
+        for (let i = 0; i < 3; i++) { const a = ang + rnd(-1.2, 1.2); bolt(ctx, mx, my, mx + Math.cos(a) * rnd(12, 22), my + Math.sin(a) * rnd(12, 22), s.glow, 120, 0.7, { owner, delay: i * 40 }); }
+        break;
+      case 'spiral': case 'wave':
+        ctx.p.emit({ frame: 'swirl', atlas: 'fx-sigil', x: mx, y: my, vrot: 10 * sk.hand, life: 300, scale: [0.08, 0.22], alpha: [0.9, 0], tint: s.glow, blend: 'add', owner });
+        break;
+      case 'spin': case 'boomerang':
+        for (let i = 0; i < 2; i++) ctx.p.emit({ frame: 'arc', x: mx, y: my, rot: ang + i * Math.PI, vrot: 22 * f, life: 180, scale: [0.12, 0.22], alpha: [0.9, 0], tint: i ? 0xffffff : s.glow, blend: 'add', owner });
+        break;
+      case 'stream':
+        for (let i = 0; i < 7; i++) { const a = ang + rnd(-0.35, 0.35); ctx.p.emit({ frame: 'streak', x: mx, y: my, vx: Math.cos(a) * rnd(160, 280), vy: Math.sin(a) * rnd(160, 280), drag: 5, rot: a, life: 220, scale: [0.4, 0.1], alpha: [0.9, 0], tint: s.glow, blend: 'add', owner }); }
+        break;
+      case 'zigzag':
+        bolt(ctx, mx, my, mx + Math.cos(ang) * 30, my + Math.sin(ang) * 30, s.glow, 110, 0.9, { owner });
+        break;
+      default: break;
     }
   }
 
@@ -127,16 +185,77 @@ export class SkillFx {
     const hits = Math.max(1, Math.min(8, c.hits));
     const gap = Math.min(95, 300 / hits);
     if (c.lunge > 0) this.speedLines(k, Math.min(6, 2 + c.lunge / 20));
-    if (c.visual === 'beam') { this.beamRay(k, c); return; }
+    if (c.visual === 'beam') { this.beamRay(k, c); this.meleeImpact(k, k.x + k.facing * Math.min(520, c.range), k.by, 0.6, 120); return; }
+    this.meleeMotion(k, c);
+    const reach = Math.max(28, Math.min(160, c.range));
     for (let h = 0; h < hits; h++) {
       ctx.scene.time.delayedCall(h * gap, () => {
         const ref = k.caster();
         const x = ref?.x ?? k.x, by = ref ? ctx.bodyY(ref.y) : k.by;
         if (c.visual === 'fist') this.punch(k, x, by, c, h);
-        else if (c.visual === 'wave') this.waveSlash(k, x, by, c, h);
+        else if (c.visual === 'wave' || k.skin.motion === 'wave') this.waveSlash(k, x, by, c, h);
+        else if (k.skin.motion === 'spin') this.spinSlash(k, x, by, c, h);
         else this.slashArc(k, x, by, c, h);
+        trailBurst(ctx, k.skin.trail, x + k.facing * reach * 0.7, by + rnd(-6, 6), k.style, 4, k.owner, k.facing > 0 ? 0 : Math.PI);
       });
     }
+    this.meleeImpact(k, k.x + k.facing * reach * 0.8, k.by, hits > 1 ? 0.45 : 0.7, 70);
+  }
+
+  private meleeImpact(k: Cast, x: number, y: number, power: number, delay: number): void {
+    this.ctx.scene.time.delayedCall(delay, () => impactFx(this.ctx, k.skin.impact, x, y, k.style, k.skin, { owner: k.owner, power, ground: k.y }));
+  }
+
+  /** How the strike is delivered (presentation only: the server already resolved the hits). */
+  private meleeMotion(k: Cast, c: MeleeComp): void {
+    const { ctx } = this, s = k.style, f = k.facing, owner = k.owner;
+    const reach = Math.max(28, Math.min(160, c.range)), tx = k.x + f * reach * 0.8;
+    switch (k.skin.motion) {
+      case 'blink': {
+        // vanish, reappear at the target in a flash
+        const spr = k.caster()?.sprite;
+        if (spr) ctx.p.emit({ frame: spr.frame.name, atlas: spr.texture.key, x: spr.x, y: spr.y, originY: spr.originY, flipX: spr.flipX, life: 300, scale: spr.scaleX, alpha: [0.7, 0], tint: s.glow, blend: 'add', layer: 'behind', owner });
+        for (const [x, d] of [[k.x, 0], [tx, 60]] as const) {
+          ctx.p.emit({ frame: 'ring', x, y: k.by, delay: d, life: 200, scale: [0.6, 0.1], scaleY: 1.8, alpha: [1, 0], tint: s.glow, blend: 'add', owner });
+          ctx.p.emit({ frame: 'streak', x, y: k.by, rot: Math.PI / 2, delay: d, life: 180, scale: [0.9, 0.3], scaleY: 2, alpha: [0.9, 0], tint: 0xffffff, blend: 'add', owner });
+        }
+        break;
+      }
+      case 'erupt':
+        for (let i = 0; i < 3; i++) {
+          const x = k.x + f * reach * (0.35 + i * 0.3);
+          ctx.scene.time.delayedCall(i * 70, () => impactFx(ctx, 'pillar', x, k.y - 8, s, k.skin, { owner, power: 0.35 + i * 0.1, ground: k.y }));
+        }
+        break;
+      case 'rain':
+        for (let i = 0; i < 4; i++) {
+          const x = tx + rnd(-16, 16), life = 160;
+          ctx.p.emit({ frame: 'streak', x, y: k.by - 120, vy: 120 / (life / 1000), rot: Math.PI / 2, life, delay: i * 50, scale: [0.6, 0.9], scaleY: 1.4, alpha: [0.4, 1], fadeOut: 0.1, tint: [s.glow, 0xffffff], blend: 'add', owner });
+        }
+        break;
+      case 'chain': {
+        let px = k.bx + f * 8, py = k.by;
+        for (let i = 1; i <= 3; i++) { const qx = k.x + f * reach * (i / 3), qy = k.by + rnd(-10, 10); bolt(ctx, px, py, qx, qy, s.glow, 150, 1, { owner, delay: i * 30 }); px = qx; py = qy; }
+        break;
+      }
+      case 'orbit':
+        for (let i = 0; i < 3; i++) ctx.p.emit({ frame: 'core', x: k.bx + Math.cos(i * 2.1) * 20, y: k.by + Math.sin(i * 2.1) * 10, vx: f * 260, drag: 3, life: 260, delay: i * 40, scale: [0.4, 0.1], tint: s.glow, blend: 'add', owner });
+        break;
+      default: break;
+    }
+  }
+
+  /** A full 360° cut around the caster (spin motion). */
+  private spinSlash(k: Cast, x: number, by: number, c: MeleeComp, h: number): void {
+    const { ctx } = this, s = k.style, f = k.facing;
+    const reach = Math.max(28, Math.min(140, c.range)), sc = (reach * 0.8) / 62;
+    for (let i = 0; i < 2; i++) {
+      const base = (h * 1.3 + i * Math.PI) + k.skin.rot;
+      ctx.p.emit({ frame: 'arc', x, y: by, rot: base, vrot: 22 * f, life: 220, scale: [sc * 0.8, sc], scaleY: 0.55, alpha: [0.95, 0], tint: [lighten(s.primary, 0.3), s.primary], blend: 'add', owner: k.owner });
+      ctx.p.emit({ frame: 'arc', x, y: by, rot: base + 0.2, vrot: 22 * f, life: 140, scale: [sc * 0.85, sc * 0.95], scaleY: 0.5, alpha: [1, 0], tint: 0xffffff, blend: 'add', owner: k.owner });
+    }
+    ctx.p.emit({ frame: 'swirl', atlas: 'fx-sigil', x, y: by, vrot: -14 * f, life: 260, scale: [sc * 0.4, sc * 0.55], scaleY: 0.55, alpha: [0.6, 0], tint: s.glow, blend: 'add', owner: k.owner });
+    ctx.sparks(x + rnd(-reach, reach) * 0.6, by + rnd(-8, 8), s.glow, 4, 200, { owner: k.owner });
   }
 
   private slashArc(k: Cast, x: number, by: number, c: MeleeComp, h: number): void {
@@ -146,7 +265,7 @@ export class SkillFx {
     const squash = Math.max(0.4, Math.min(0.95, c.width / (reach * 1.5))) * (h % 2 ? -1 : 1);
     const cx = x - f * reach * 0.08, cy = by + (h % 2 ? 4 : -4);
     const base = f > 0 ? 0 : Math.PI;
-    const tilt = (h % 3 === 2 ? 0.5 : 0.18) * (h % 2 ? -1 : 1) * f;
+    const tilt = ((h % 3 === 2 ? 0.5 : 0.18) * (h % 2 ? -1 : 1) + k.skin.rot * 0.6) * f;
     const sweep = 9 * f * (h % 2 ? -1 : 1);
     // coloured smear, white-hot edge, faint after-smear: three layers read as one sharp slash
     ctx.p.emit({ frame: 'arc', x: cx, y: cy, rot: base + tilt - sweep * 0.02, vrot: sweep, life: 200, scale: [sc * 0.8, sc * 0.95], scaleEase: 'out', scaleY: squash, alpha: [0.95, 0], fadeOut: 0.7, tint: [lighten(s.primary, 0.2), s.primary], blend: 'add', owner: k.owner });
@@ -240,9 +359,45 @@ export class SkillFx {
     ctx.groundRing(zx, zy, s.glow, c.radius * 1.1, 420, { owner: k.owner });
     ctx.p.emit({ frame: 'decal', x: zx, y: zy, layer: 'ground', life: 380, scale: [c.radius / 64 * 0.3, c.radius / 64 * 1.05], scaleEase: 'out', alpha: [0.9, 0], tint: s.primary, blend: 'add', owner: k.owner });
     ctx.styled(s, zx, zy - 4, 8, { dir: -Math.PI / 2, spread: 1.6, speed: 110, owner: k.owner });
+    this.zoneMotion(k, zx, zy, c.radius);
+    ctx.scene.time.delayedCall(k.skin.motion === 'rain' ? 380 : 60, () => impactFx(ctx, k.skin.impact, zx, zy - 12, s, k.skin, { owner: k.owner, power: 0.9, ground: zy }));
     if (c.visual === 'beam' || c.visual === 'star') {
       // a lance of light announces a judgment from the sky
       ctx.p.emit({ frame: 'shaft', x: zx, y: zy + 4, originY: 1, life: 420, scale: [c.radius / 48 * 0.7, c.radius / 48 * 0.25], scaleY: 6 / (c.radius / 48 * 0.7), alpha: [1, 0], tint: 0xffffff, blend: 'add', owner: k.owner });
+    }
+  }
+
+  private zoneMotion(k: Cast, zx: number, zy: number, radius: number): void {
+    const { ctx } = this, s = k.style, owner = k.owner, r = Math.max(24, Math.min(200, radius));
+    switch (k.skin.motion) {
+      case 'rain': {
+        // a shower crashes into the area
+        const n = Math.round(6 + r / 12);
+        for (let i = 0; i < n; i++) {
+          const ex = zx + rnd(-r, r) * 0.9, sx = ex - 40, sy = zy - 200, life = 240, d = i * 40 + rnd(0, 30);
+          ctx.p.emit({ frame: 'streak', x: sx, y: sy, vx: 40 / (life / 1000), vy: 200 / (life / 1000), rot: Math.atan2(200, 40), life, delay: d, scale: [0.7, 1], scaleY: 1.6, alpha: [0.3, 1], fadeOut: 0.08, tint: [s.glow, 0xffffff], blend: 'add', owner });
+          ctx.scene.time.delayedCall(d + life, () => { ctx.flashAt(ex, zy - 3, s.glow, 14, { owner }); trailBurst(ctx, k.skin.trail, ex, zy - 4, s, 2, owner, -Math.PI / 2); });
+        }
+        break;
+      }
+      case 'erupt': case 'straight': {
+        const n = Math.max(3, Math.round(r / 22));
+        for (let i = 0; i < n; i++) {
+          const ex = zx + (i / (n - 1) - 0.5) * r * 1.7;
+          ctx.scene.time.delayedCall(i * 55, () => {
+            ctx.p.emit({ frame: 'pillar', atlas: 'fx-sigil', x: ex, y: zy + 2, originY: 1, life: 360, scale: [0.4, 0.15], scaleY: 1.6, alpha: [0.9, 0], tint: s.glow, blend: 'add', owner });
+            for (let j = 0; j < 3; j++) ctx.p.emit({ frame: pick(['chip', 'p2', 'dust']), atlas: 'px', x: ex + rnd(-5, 5), y: zy - 2, vx: rnd(-50, 50), vy: rnd(-200, -90), ay: 700, life: rnd(350, 550), tint: pick([0x8a7a5a, s.primary]), owner });
+          });
+        }
+        break;
+      }
+      case 'orbit': case 'spiral':
+        for (let i = 0; i < 8; i++) ctx.p.emit({ frame: 'core', x: 0, y: 0, life: 900, scale: [0.35, 0.1], tint: i % 2 ? s.glow : s.secondary, blend: 'add', owner, follow: (() => { const t0 = performance.now(), ph = (i / 8) * Math.PI * 2; return () => { const t = (performance.now() - t0) / 1000; return { x: zx + Math.cos(ph + t * 5) * r * 0.9, y: zy - 8 + Math.sin(ph + t * 5) * r * 0.25 }; }; })() });
+        break;
+      case 'chain':
+        for (let i = 0; i < 4; i++) bolt(ctx, zx + rnd(-r, r), zy - rnd(0, 30), zx + rnd(-r, r), zy - rnd(0, 30), s.glow, 160, 0.9, { owner, delay: i * 60 });
+        break;
+      default: break;
     }
   }
 
@@ -282,6 +437,11 @@ export class SkillFx {
         }
         ctx.p.emit({ frame: 'streak', x: x - f * 14, y: by + rnd(-14, 14), rot: f > 0 ? 0 : Math.PI, life: 200, scale: [0.8, 0.2], alpha: [0.8, 0], tint: s.glow, blend: 'add', owner: k.owner });
         ctx.styled(s, x, by + rnd(-10, 10), 2, { speed: 40, owner: k.owner, life: 380 });
+        trailBurst(ctx, k.skin.trail, x - f * 8, by + rnd(-12, 10), s, 2, k.owner, f > 0 ? Math.PI : 0);
+        if (k.skin.motion === 'blink' && (i === 0 || i === steps)) {
+          ctx.p.emit({ frame: 'ring', x, y: by, life: 220, scale: [0.7, 0.1], scaleY: 1.8, alpha: [1, 0], tint: s.glow, blend: 'add', owner: k.owner });
+          ctx.p.emit({ frame: 'streak', x, y: by, rot: Math.PI / 2, life: 200, scale: [1, 0.3], scaleY: 2, alpha: [0.9, 0], tint: 0xffffff, blend: 'add', owner: k.owner });
+        }
         if (i === steps) ctx.smoke(x + f * 6, y - 4, 0xd8d0c8, 3, 10, { alpha: [0.5, 0], owner: k.owner });
       });
     }

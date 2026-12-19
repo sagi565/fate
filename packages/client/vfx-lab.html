@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Fate — VFX Lab</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #0c0a14; color: #ece4f8; font: 13px/1.35 'Nunito', system-ui, sans-serif; }
+    #nav { display: flex; gap: 8px; padding: 8px 12px; }
+    #nav a { color: #b8a8d8; text-decoration: none; padding: 3px 10px; border: 1px solid #3a2f52; border-radius: 6px; }
+    #nav a.on { color: #f4c860; border-color: #f4c860; }
+    #stage canvas { display: block; }
+  </style>
+</head>
+<body>
+  <nav id="nav"></nav>
+  <div id="stage"></div>
+  <script type="module" src="/src/fx/vfx-lab.ts"></script>
+</body>
+</html>
