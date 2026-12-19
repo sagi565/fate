@@ -41,8 +41,9 @@ function band(P: Painter, M: Model, T: Tone, y: number, h: number, o: { plate?: 
       s.fillStyle = linGrad(s, -2, y - 3, 12, y + h, [[0, mix(Mt.hi, [255, 255, 255], 0.5)], [0.45, Mt.base], [1, Mt.deep]]); s.fill(p);
       s.strokeStyle = css(Mt.deep, 0.9); s.lineWidth = 0.6; s.lineCap = 'round';
       const cx = 5.3, cy = y + h / 2 - 1;
-      s.beginPath(); s.arc(cx, cy, 1.7, 0, Math.PI * 1.6); s.lineTo(cx + 3.6, cy + 1.2); s.stroke();
-      s.beginPath(); s.moveTo(cx - 3.4, cy - 1.6); s.lineTo(cx - 1.6, cy - 2.6); s.stroke();
+      // original engraving (a diamond with a split line), never a real-world village mark
+      s.beginPath(); s.moveTo(cx - 2.4, cy); s.lineTo(cx, cy - 1.9); s.lineTo(cx + 2.4, cy); s.lineTo(cx, cy + 1.9); s.closePath(); s.stroke();
+      s.beginPath(); s.moveTo(cx - 4, cy); s.lineTo(cx + 4, cy); s.stroke();
       s.fillStyle = css(Mt.deep); for (const [a, b] of [[-0.6, y - 1.6], [11, y - 1], [-0.6, y + h - 1.4], [11, y + h - 0.6]]) s.fill(ellipse(a, b, 0.45, 0.45));
     });
   }
