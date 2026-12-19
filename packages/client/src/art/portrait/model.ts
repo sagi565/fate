@@ -5,6 +5,7 @@ import { resolveStyle, type FullStyle } from '../character/style';
 import { RGB, hexToRgb, mix, luminance, ELEMENT_HEX, RANK_HEX } from '../core/color';
 import { rng, Rng } from '../core/rng';
 import { tone, Tone } from './paint';
+import { resolveGear, type Gear } from '../character/gear';
 
 export type Expr = {
   lid: number;          // 0 open .. 0.5 half closed (upper lid drop)
@@ -37,7 +38,14 @@ export interface Model {
   neck: number;         // half-width of the neck
   headK: number;        // head scale
   fem: boolean;         // softer jaw / lashes (derived from cues, purely stylistic)
+  gear: Gear;           // rank-tiered fantasy gear (shared with the sprite)
+  metalT: Tone;         // gear trim metal (or the cloth trim for novice gear)
+  gemT: Tone;           // gear gem colour
+  lashV: number;        // seeded lash variant 0..2
+  irisV: number;        // seeded iris variant 0..3
 }
+
+const METAL: Record<string, [number, number, number]> = { bronze: [206, 134, 74], silver: [206, 216, 232], gold: [246, 196, 72] };
 
 const HAT_FALLBACK: Record<string, string[]> = {
   headband: ['cloth-band'],
@@ -98,7 +106,8 @@ export function buildModel(look: LookInput, seed: number): Model {
   const irisBase = st.eyeColor ? hx(st.eyeColor) : luminance(glow) > 0.78 ? mix(hairC, [60, 120, 200], 0.45) : glow;
   const hs = Math.max(0, Math.min(HAIR_STYLES.length - 1, Math.floor(app.hairStyle) || 0));
   const rankTier = Math.max(0, 'EDCBAS'.indexOf(look.rank));
-  const sh = { broad: 41, average: 36, slim: 32, small: 31 }[app.bodyType] ?? 36;
+  const sh = { broad: 38, average: 34, slim: 31, small: 30 }[app.bodyType] ?? 34;
+  const gear = resolveGear({ appearance: app, elements: look.elements, rank: look.rank, rankPower: look.rankPower }, seed);
   const fem = app.outfit === 'dress' || ['long', 'twintails', 'bob', 'hime', 'waves', 'pigtails', 'braid', 'bun'].includes(HAIR_STYLES[hs]);
   return {
     look, app, st, seed, R,
@@ -121,8 +130,13 @@ export function buildModel(look: LookInput, seed: number): Model {
     rank: look.rank, rankTier,
     expr: exprOf(st, app.eyeStyle, creature),
     shoulder: sh,
-    neck: app.bodyType === 'broad' ? 9.5 : app.bodyType === 'slim' ? 7 : 7.8,
-    headK: app.bodyType === 'small' ? 1.06 : app.bodyType === 'broad' ? 0.97 : 1,
+    neck: app.bodyType === 'broad' ? 7.4 : app.bodyType === 'slim' ? 5.8 : 6.4,
+    headK: app.bodyType === 'small' ? 1.19 : app.bodyType === 'broad' ? 1.1 : 1.15,
     fem,
+    gear,
+    metalT: gear.trimMetal === 'none' ? tone(hx(st.trim || pal.accent)) : tone(METAL[gear.trimMetal], 1.25),
+    gemT: tone(hx(gear.gemColor), 1.1),
+    lashV: (seed >>> 3) % 3,
+    irisV: (seed >>> 7) % 4,
   };
 }

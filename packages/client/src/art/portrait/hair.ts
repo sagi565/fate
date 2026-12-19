@@ -286,3 +286,31 @@ export function hairShape(id: HairStyleId, R: Rng): HairShape {
     case 'bald': return { fringe: false, top: -20, back: [], front: [] };
   }
 }
+
+/** Styles that get extra face-framing side locks (MapleStory-style layered hair). */
+const SIDELOCKS = new Set<HairStyleId>(['short', 'spiky', 'messy', 'ponytail', 'twintails', 'sideswept', 'bun', 'flare', 'braid', 'pigtails', 'curly', 'undercut']);
+const AHOGE = new Set<HairStyleId>(['short', 'messy', 'ponytail', 'twintails', 'sideswept', 'bun', 'braid', 'pigtails', 'shaggy', 'long', 'waves', 'bob', 'hime']);
+
+/**
+ * Layer extra locks over a style, seeded per look: pointed side locks framing
+ * the face (near + far side), sometimes a long flowing strand, and an ahoge
+ * (a single springy lock on the crown). Every name gets its own combination.
+ */
+export function layerLocks(H: HairShape, id: HairStyleId, R: Rng, fem: boolean): HairShape {
+  const front = H.front.slice();
+  const back = H.back.slice();
+  if (SIDELOCKS.has(id)) {
+    const len = fem ? 25 + R() * 6 : 15 + R() * 5;
+    const near = id === 'braid' ? null : lock(-17.2, 0, -19.4 - R() * 1.4, len, fem ? 6.4 : 7.4, -0.05 - R() * 0.04, 0);
+    if (near) front.push(near);
+    // a second, thinner layer in front of the first for depth
+    if (fem && R() < 0.6 && near) front.push(lock(-14.4, 2, -15.8, len - 7 - R() * 3, 3.6, -0.08, 0));
+    front.push(lock(18.2, 1.5, 20.4 + R() * 1.2, len - 2, fem ? 4 : 5, 0.08 + R() * 0.05, 0));
+    if (fem && R() < 0.5) back.push(lock(-22, 6, -26, len + 16, 6, -0.12, 0), lock(22, 6, 25.5, len + 14, 5.4, 0.12, 0));
+  }
+  if (AHOGE.has(id) && R() < 0.45) {
+    const s = R() < 0.5 ? 1 : -1;
+    front.push([[-4, -19.5], [-3 + s * 2, -26], [1 + s * 5, -29.5, 0], [-0.5 + s * 1.6, -25.6], [1.5, -19.5]]);
+  }
+  return { ...H, front, back };
+}
