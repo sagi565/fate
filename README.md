@@ -155,7 +155,8 @@ Outputs in `release/` (gitignored):
 (plus name engine, skill forge, systems and AI director) into one file,
 `dist/server/fate-server.mjs`; the packaged app needs neither tsx nor the TypeScript sources. On
 launch the Electron main process forks that file with Electron's own Node
-(`ELECTRON_RUN_AS_NODE`) on a free `127.0.0.1` port, waits for its `ready` message, then loads the
+(`ELECTRON_RUN_AS_NODE`) on port 2567 of every network interface (see *Playing together at home*
+below; `"lan": false` keeps it on a free `127.0.0.1` port), waits for its `ready` message, then loads the
 built client from `fate://app/` (a stable origin, so your login token survives restarts) with
 `?server=ws://127.0.0.1:<port>/ws` — the websocket override the client already supports in
 `src/net/client.ts`. On quit the server saves every character before the app exits.
@@ -182,12 +183,23 @@ built client from `fate://app/` (a stable origin, so your login token survives r
 | Save folder | `--data-dir=<path>` | `FATE_DATA_DIR` | `dataDir` |
 | Dev chat commands | `--dev` | `FATE_DEV=1` | `devCommands` |
 | Start fullscreen | `--fullscreen` | — | `fullscreen` |
+| Keep the embedded server off the home network | `--no-lan` | `FATE_LAN=0` | `"lan": false` |
 | Allow F12 developer tools in a packaged build | `--devtools` | `FATE_DEVTOOLS=1` | — |
 
 Precedence: command line > environment > settings.json. Each server gets its own browser storage,
 so a local character and an online one never overwrite each other's login. For a key in the
 settings file, edit `settings.json` while the game is closed; the environment variable wins if both
 are set.
+
+**Playing together at home (LAN).** Every desktop app's own world is open to the home network
+on TCP port 2567 (a busy port falls back to a free one) and announces itself with a UDP beacon on
+port 2568 (`packages/desktop/src/lan.ts`). The title screen's *Play together at home* card shows
+the host PC's name and address; the friend presses *Join a friend's game* and picks the host from
+the list of games found on the network, or types its address (`192.168.1.23`, port optional).
+Joining saves `serverUrl` and restarts the app; *Back to my own world* clears it. Windows asks
+once to allow Fate through the firewall; on a network marked *Public* (or if that prompt was
+dismissed) the host presses *Friend can't connect?*, which adds firewall rules after one UAC
+prompt.
 
 **Keys.** F11 or Alt+Enter toggles fullscreen (remembered), Ctrl+F5 reloads. The window has no
 menu bar, remembers its size and position, and a second launch just focuses the running game.

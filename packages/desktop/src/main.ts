@@ -5,8 +5,9 @@
 //     the command line and the environment (see config.ts).
 //  2. Unless a remote server is configured, starts the embedded game server
 //     (dist/server/fate-server.mjs) as a child process running on Electron's own
-//     Node (ELECTRON_RUN_AS_NODE), on a free 127.0.0.1 port, saving into
-//     <app data>/data.
+//     Node (ELECTRON_RUN_AS_NODE), saving into <app data>/data. By default it is
+//     open to the home network on port 2567 so a friend can join (see lan.ts);
+//     "lan": false keeps it on a free 127.0.0.1 port.
 //  3. Serves the built web client from fate://app/ (a stable origin, so the login
 //     token in localStorage survives restarts) and points it at the server with
 //     the client's `?server=` hook (packages/client/src/net/client.ts).
@@ -18,6 +19,8 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync, 
 import { extname, join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AI_ENV_KEYS, parseSettings, partitionFor, resolveLaunchConfig, SETTINGS_TEMPLATE, type DesktopSettings, type LaunchConfig } from './config';
+import { allowFirewall, foundGames, LAN_BEACON_PORT, LAN_PORT, lanAddresses, lanUrl, startLan, stopLan } from './lan';
+import { hostname } from 'node:os';
 
 const APP_SCHEME = 'fate';
 const APP_ORIGIN = `${APP_SCHEME}://app`;
@@ -79,8 +82,9 @@ function startEmbeddedServer(cfg: LaunchConfig): Promise<number> {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ELECTRON_RUN_AS_NODE: '1',
-    FATE_PORT: '0',
-    FATE_HOST: '127.0.0.1',
+    FATE_PORT: cfg.lan ? String(LAN_PORT) : '0',
+    FATE_PORT_FALLBACK: '1',
+    FATE_HOST: cfg.lan ? '0.0.0.0' : '127.0.0.1',
     FATE_DATA_DIR: cfg.dataDir,
     FATE_DEV: cfg.devCommands ? '1' : '0',
   };
@@ -261,6 +265,38 @@ ipcMain.handle('fate:fullscreen:set', (_e, on: unknown) => {
   return !!on;
 });
 
+// LAN bridge for the title screen (packages/client/src/core/lan.ts).
+let lanState: { hosting: boolean; port: number | null; joinedUrl: string | null } = { hosting: false, port: null, joinedUrl: null };
+
+function relaunch(): void {
+  const args = process.argv.slice(1).filter((a) => !/^--(server|local)(=|$)/.test(a));
+  const portable = process.env.PORTABLE_EXECUTABLE_FILE;
+  app.relaunch(portable ? { execPath: portable, args } : { args });
+  app.quit(); // before-quit saves the embedded server first
+}
+
+ipcMain.handle('fate:lan:info', () => ({
+  hosting: lanState.hosting,
+  port: lanState.port,
+  joinedUrl: lanState.joinedUrl,
+  pcName: hostname(),
+  addresses: lanState.hosting ? lanAddresses().map((a) => a.address) : [],
+  games: foundGames().map(({ name, host, port, url }) => ({ name, host, port, url })),
+}));
+ipcMain.handle('fate:lan:join', (_e, address: unknown) => {
+  const url = lanUrl(String(address ?? ''));
+  if (!url) return { ok: false, error: 'That address does not look right.' };
+  saveSettings({ serverUrl: url });
+  setTimeout(relaunch, 50);
+  return { ok: true, url };
+});
+ipcMain.handle('fate:lan:leave', () => {
+  saveSettings({ serverUrl: '' });
+  setTimeout(relaunch, 50);
+  return { ok: true };
+});
+ipcMain.handle('fate:lan:firewall', () => allowFirewall(process.execPath, { tcp: lanState.port ?? LAN_PORT, udp: LAN_BEACON_PORT }));
+
 // ---- lifecycle ------------------------------------------------------------------------------
 async function boot(): Promise<void> {
   Menu.setApplicationMenu(null);
@@ -276,10 +312,14 @@ async function boot(): Promise<void> {
   let wsUrl: string;
   if (cfg.remoteUrl) {
     wsUrl = cfg.remoteUrl;
+    lanState = { hosting: false, port: null, joinedUrl: cfg.remoteUrl };
+    startLan(null);
   } else {
     try {
       const port = await startEmbeddedServer(cfg);
       wsUrl = `ws://127.0.0.1:${port}/ws`;
+      lanState = { hosting: cfg.lan, port: cfg.lan ? port : null, joinedUrl: null };
+      startLan(cfg.lan ? port : null);
     } catch (err) {
       dialog.showErrorBox('Fate', `Could not start the game server.\n\n${err instanceof Error ? err.message : String(err)}\n\nLog: ${join(logDir, 'server.log')}`);
       app.exit(1);
@@ -311,6 +351,7 @@ if (!app.requestSingleInstanceLock()) {
     if (quitting || !serverProc) return;
     event.preventDefault();
     quitting = true;
+    stopLan();
     void stopEmbeddedServer().finally(() => {
       serverLog?.end();
       app.quit();
