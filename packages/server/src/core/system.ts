@@ -1,0 +1,81 @@
+// ============================================================================
+// Server-internal contract between the core (net/world/sim) and pluggable
+// systems (social/economy, events/quests, AI). Owned by the core team; systems
+// only depend on this interface, never on core internals.
+// ============================================================================
+import type {
+  C2S, S2C, CharacterState, ItemDef, MapDef, MobDef, Rank, WorldEventSnap, PlayerSnap, AiDirector,
+} from '@fate/shared';
+
+export interface OnlinePlayer {
+  id: string;                 // character id
+  name: string;
+  char: CharacterState;       // mutable authoritative state
+  mapId: string;
+  x: number; y: number;
+  send(msg: S2C): void;
+}
+
+export interface SystemContext {
+  // lookup
+  players(): Iterable<OnlinePlayer>;
+  playerById(id: string): OnlinePlayer | undefined;
+  playerByName(name: string): OnlinePlayer | undefined;   // case-insensitive
+  playersOnMap(mapId: string): OnlinePlayer[];
+  map(mapId: string): MapDef | undefined;
+  maps(): MapDef[];
+  mobDef(id: string): MobDef | undefined;
+  itemDef(id: string): ItemDef | undefined;
+  itemDefs(): ItemDef[];
+  // messaging
+  send(playerId: string, msg: S2C): void;
+  broadcastMap(mapId: string, msg: S2C): void;
+  broadcastAll(msg: S2C): void;
+  // state mutation helpers (core keeps derived stats / persistence consistent)
+  grantXp(playerId: string, amount: number, reason: string): void;
+  grantGlyph(playerId: string, amount: number, reason: string): void;
+  grantFatePoints(playerId: string, amount: number, reason: string): void;  // negative = loss; applies rank G/K multipliers
+  giveItem(playerId: string, itemId: string, qty: number): boolean;
+  takeItem(playerId: string, uid: string, qty: number): boolean;
+  setRank(playerId: string, rank: Rank, reason: string): void;
+  pushSelf(playerId: string): void;                     // resend full CharacterState
+  setPvpFlag(playerId: string, flag: 'outlaw' | 'vendetta' | 'bounty' | 'duel', on: boolean, meta?: Record<string, unknown>): void;
+  canAttack(attackerId: string, targetId: string): boolean;
+  // world manipulation for events
+  spawnMobs(mapId: string, mobId: string, count: number, x: number, w: number, opts?: { boss?: boolean; tag?: string; scale?: number; nameOverride?: string }): string[];
+  despawnTagged(mapId: string, tag: string): void;
+  setMapEvent(mapId: string, event: WorldEventSnap | null): void;
+  // infra
+  now(): number;
+  log(scope: string, ...args: unknown[]): void;
+  ai: AiDirector;
+  storage: KeyValueStore;
+  sSeatAvailable(): boolean;
+  snapOf(playerId: string): PlayerSnap | undefined;
+}
+
+export interface KeyValueStore {
+  get<T>(collection: string, key: string): T | undefined;
+  set<T>(collection: string, key: string, value: T): void;
+  delete(collection: string, key: string): void;
+  all<T>(collection: string): T[];
+}
+
+/** A pluggable system. Core calls these hooks. */
+export interface GameSystem {
+  name: string;
+  /** C2S message types this system handles. Core routes them here. */
+  handles: C2S['t'][];
+  onMessage?(player: OnlinePlayer, msg: C2S): void | Promise<void>;
+  onTick?(dtMs: number): void;
+  onPlayerJoin?(player: OnlinePlayer): void;
+  onPlayerLeave?(player: OnlinePlayer): void;
+  onMapChange?(player: OnlinePlayer, fromMap: string, toMap: string): void;
+  onKill?(killerId: string, victim: { kind: 'mob' | 'player'; id: string; mobId?: string; boss?: boolean; level: number; mapId: string }): void;
+  onDeath?(playerId: string, killerId?: string): void;
+  onLevelUp?(playerId: string, level: number): void;
+  onNpcInteract?(player: OnlinePlayer, npcId: string): { quests?: import('@fate/shared').QuestState[]; lines?: string[] } | void;
+}
+
+/** Factories each system module must export from its index.ts */
+export type SystemFactory = (ctx: SystemContext) => GameSystem;

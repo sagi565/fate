@@ -1,0 +1,371 @@
+// ============================================================================
+// Fate — shared domain types. THIS FILE IS THE CONTRACT between packages.
+// Do not make breaking changes without updating every consumer.
+// Additive changes (new optional fields, new union members) are fine.
+// ============================================================================
+
+export type Rank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S';
+export const RANKS: Rank[] = ['E', 'D', 'C', 'B', 'A', 'S'];
+
+export type Element =
+  | 'none' | 'fire' | 'water' | 'earth' | 'wind' | 'lightning' | 'ice'
+  | 'light' | 'dark' | 'nature' | 'void' | 'metal' | 'spirit';
+
+export type Archetype =
+  | 'celestial' | 'mage' | 'reaper' | 'brawler' | 'knight' | 'pirate' | 'ninja'
+  | 'trickster' | 'beast' | 'summoner' | 'monk' | 'striker' | 'sage' | 'chef'
+  | 'ranger' | 'warlord' | 'ordinary' | 'glitch' | 'artisan' | 'bard';
+
+export type ConceptTier = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
+export interface Palette {
+  primary: string;   // hex '#rrggbb'
+  secondary: string;
+  accent: string;
+  skin: string;
+  hair: string;
+  glow: string;
+}
+
+/** Visual traits used by the procedural paper-doll renderer (client). */
+export interface Appearance {
+  bodyType: 'slim' | 'average' | 'broad' | 'small';
+  hairStyle: number;     // 0..11
+  eyeStyle: number;      // 0..5
+  outfit: 'robe' | 'armor' | 'jacket' | 'gi' | 'cloak' | 'vest' | 'dress' | 'fur' | 'apron' | 'jersey';
+  headwear: 'none' | 'hood' | 'hat' | 'strawhat' | 'crown' | 'horns' | 'ears' | 'headband' | 'helmet' | 'halo' | 'leaves';
+  accessory: 'none' | 'scarf' | 'cape' | 'wings' | 'tail' | 'mask' | 'belt' | 'necklace';
+  weapon: 'none' | 'staff' | 'sword' | 'fists' | 'shuriken' | 'bow' | 'scythe' | 'ball' | 'pan' | 'claws' | 'book' | 'hammer';
+  auraStyle: 'none' | 'sparks' | 'flames' | 'leaves' | 'motes' | 'shadow' | 'frost' | 'electric' | 'halo';
+}
+
+export interface NameScores {
+  C: number; // classicness 0..100
+  A: number; // aura 0..100
+  P: number; // semantic power 0..100
+  Q: number; // word quality 0..100
+  J: number; // jitter -4..+4
+  words: number;      // content word count (dictionary compounds count as 1)
+  fusion: number;     // 0.88^(words-1)
+  score: number;      // final score
+}
+
+/** Frozen at character creation. Everything else reads from this. */
+export interface NameGenome {
+  canonical: string;      // lowercase
+  display: string;        // as typed (letters only)
+  algoVersion: string;
+  birthRank: Rank;
+  rankPower: number;      // 0..100 within rank
+  scores: NameScores;
+  conceptTier: ConceptTier;
+  elements: Element[];    // 1..2
+  archetype: Archetype;
+  tags: string[];         // semantic tags e.g. ['football','ball','speed']
+  concept: string;        // short human description e.g. "football legend"
+  temperament: 'serene' | 'wrathful' | 'playful' | 'cold' | 'noble' | 'wild' | 'mysterious';
+  palette: Palette;
+  appearance: Appearance;
+  flags: string[];        // e.g. 'icon','mirror','echo','duality','celestial','glitch'
+  seed: string;           // hex 16 chars
+}
+
+export interface Stats {
+  pow: number; agi: number; mnd: number; vit: number; fte: number;
+}
+
+export interface DerivedStats {
+  maxHp: number; maxMp: number; atk: number; matk: number; def: number;
+  critChance: number; critMult: number; moveSpeed: number; jumpPower: number;
+}
+
+// ---------------------------------------------------------------------------
+// Skills — open effect language produced by the Skill Forge.
+// ---------------------------------------------------------------------------
+
+/** Library of base sprites the client knows how to draw procedurally. */
+export type VisualBase =
+  | 'ball' | 'orb' | 'shuriken' | 'leaf' | 'seed' | 'fireball' | 'bolt' | 'beam'
+  | 'wave' | 'peel' | 'pan' | 'blade' | 'arrow' | 'rock' | 'bubble' | 'star'
+  | 'feather' | 'coin' | 'skull' | 'note' | 'tree' | 'plant' | 'clone' | 'beast'
+  | 'wall' | 'spike' | 'ring' | 'cloud' | 'fist' | 'card' | 'anchor' | 'flame'
+  | 'shard' | 'vine' | 'slash' | 'book' | 'crown' | 'banana' | 'food' | 'wing';
+
+export type StatusId =
+  | 'burn' | 'chill' | 'freeze' | 'shock' | 'poison' | 'bleed' | 'stun'
+  | 'slow' | 'blind' | 'confuse' | 'root' | 'knockup' | 'silence' | 'weaken'
+  | 'slip';
+
+export interface StatusApply { status: StatusId; durationMs: number; chance: number; power?: number }
+
+export interface ProjectileComp {
+  type: 'projectile';
+  visual: VisualBase;
+  speed: number;          // px/s
+  count: number;
+  spreadDeg: number;
+  pierce: number;         // enemies passed through
+  bounce: number;         // ricochets between enemies / walls
+  homing: number;         // 0..1
+  gravity: number;        // px/s^2, 0 = straight
+  curve: number;          // deg/s lateral curve (free-kick)
+  lifetimeMs: number;
+  size: number;           // scale 0.5..3
+  damagePct: number;      // % of ATK/MATK per hit
+  splitOnHit?: number;    // spawn N children on hit
+  onHit?: StatusApply[];
+}
+
+export interface MeleeComp {
+  type: 'melee';
+  visual: VisualBase;
+  range: number; width: number; hits: number; damagePct: number;
+  knockback: number; lunge: number; onHit?: StatusApply[];
+}
+
+export interface ZoneComp {
+  type: 'zone';
+  visual: VisualBase;
+  radius: number; durationMs: number; tickMs: number;
+  damagePct: number;      // per tick vs enemies
+  healPct: number;        // per tick allies (% maxHp)
+  slowPct: number;
+  placement: 'self' | 'target' | 'front';
+  onHit?: StatusApply[];
+}
+
+export interface SummonComp {
+  type: 'summon';
+  visual: VisualBase;     // what is drawn (tree, plant, clone, beast, ball...)
+  count: number;
+  durationMs: number;
+  behavior: 'shooter' | 'melee' | 'healer' | 'wall' | 'orbit' | 'bomber' | 'taunt';
+  hpPct: number;          // % of caster max HP
+  powerPct: number;       // damage/heal % per action
+  actionMs: number;       // time between actions
+  attackVisual?: VisualBase;
+}
+
+export interface DashComp {
+  type: 'dash';
+  visual: VisualBase; distance: number; iframesMs: number; damagePct: number; passThrough: boolean; onHit?: StatusApply[];
+}
+
+export interface BuffComp {
+  type: 'buff';
+  target: 'self' | 'party';
+  stat: 'atk' | 'def' | 'speed' | 'crit' | 'regen' | 'lifesteal' | 'mpregen' | 'jump';
+  pct: number; durationMs: number;
+}
+
+export interface HealComp { type: 'heal'; target: 'self' | 'party'; pct: number; visual: VisualBase }
+
+export interface TransformComp {
+  type: 'transform'; visual: VisualBase; durationMs: number; atkPct: number; defPct: number; sizeMult: number;
+}
+
+export interface TerrainComp {
+  type: 'terrain'; visual: VisualBase; shape: 'wall' | 'platform' | 'spikes' | 'vines'; width: number; durationMs: number; damagePct: number;
+}
+
+export type EffectComponent =
+  | ProjectileComp | MeleeComp | ZoneComp | SummonComp | DashComp
+  | BuffComp | HealComp | TransformComp | TerrainComp;
+
+export type SkillKind = 'active' | 'passive' | 'ultimate' | 'utility';
+export type SkillRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
+export type SkillTier = 'signature' | 'branch' | 'mutation' | 'fusion' | 'awakened';
+
+export interface SkillVisual {
+  primary: string;  // hex
+  secondary: string;
+  glow: string;
+  particle: 'sparks' | 'embers' | 'leaves' | 'drops' | 'snow' | 'motes' | 'smoke' | 'stars' | 'petals' | 'bits' | 'confetti';
+  sfx: 'whoosh' | 'kick' | 'zap' | 'boom' | 'slash' | 'chime' | 'thud' | 'splash' | 'grow' | 'pop' | 'roar' | 'sizzle';
+}
+
+export interface SkillDef {
+  id: string;             // stable, e.g. `${canonical}:j2:s1`
+  name: string;           // "Free Kick"
+  description: string;    // one line, English
+  fantasy: string;        // flavor line
+  kind: SkillKind;
+  tier: SkillTier;
+  rarity: SkillRarity;
+  element: Element;
+  jobIndex: number;       // 0..5
+  level: number;          // skill level 1..20
+  cooldownMs: number;
+  mpCost: number;
+  castMs: number;
+  components: EffectComponent[];
+  visual: SkillVisual;
+  budget: number;         // power budget it was balanced to
+  cost: number;           // computed cost (<= budget)
+  key?: string;           // default hotkey suggestion
+}
+
+export interface JobInstance {
+  index: number;          // 0..5 (0 = novice at level 1)
+  title: string;          // "Street Striker"
+  family: 'common' | 'guild' | 'knight' | 'noble' | 'sovereign';
+  rankAtAdvancement: Rank;
+  level: number;
+  skillIds: string[];
+  flavor: string;
+  seed: string;
+}
+
+/** 12-axis deed vector, each 0..1. */
+export interface DeedVector {
+  brawl: number; precision: number; arcane: number; guard: number; bond: number;
+  mentor: number; greed: number; wander: number; violence: number; survival: number;
+  boss: number; defiance: number;
+}
+
+export interface DeedLedger {
+  kills: number; bossKills: number; bossKillsAboveLevel: number; deaths: number;
+  questsDone: number; hardQuestsDone: number; damageDealt: number; healingDone: number;
+  partiesJoined: number; partyTimeSec: number; tradesDone: number; itemsCrafted: number;
+  pvpWins: number; pvpLosses: number; mapsVisited: string[]; playTimeSec: number;
+  nightPlaySec: number; meleeHits: number; rangedHits: number; magicHits: number;
+  glyphEarned: number; helpedLowerRank: number;
+  /** stats since the last job advancement (reset after each review) */
+  sinceAdvance: Omit<DeedLedger, 'sinceAdvance' | 'mapsVisited'> & { mapsVisited: number; levelsGained: number; clanRankValue: number };
+}
+
+export interface ReviewCategoryScore { key: 'quests' | 'survival' | 'clan' | 'bosses' | 'pace' | 'economy' | 'pvp'; weight: number; score: number }
+
+export interface AdvancementReview {
+  performance: number;            // 0..100
+  categories: ReviewCategoryScore[];
+  rankBefore: Rank;
+  rankAfter: Rank;
+  change: 'up' | 'down' | 'none';
+  reason: string;
+}
+
+// ---------------------------------------------------------------------------
+// Items & economy
+// ---------------------------------------------------------------------------
+
+export type ItemSlot = 'weapon' | 'armor' | 'helmet' | 'gloves' | 'boots' | 'accessory';
+export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  kind: 'equip' | 'consumable' | 'material' | 'cosmetic';
+  slot?: ItemSlot;
+  rarity: ItemRarity;
+  levelReq: number;
+  rankReq?: Rank;
+  price: number;           // NPC buy price in Glyph
+  stats?: Partial<Stats & { atk: number; matk: number; def: number; hp: number; mp: number }>;
+  effect?: { hp?: number; mp?: number; buff?: BuffComp };
+  icon: string;            // procedural icon key
+  description: string;
+  stack?: number;
+  bound?: boolean;
+}
+
+export interface InventoryEntry { itemId: string; qty: number; uid: string; enhance?: number }
+
+// ---------------------------------------------------------------------------
+// World
+// ---------------------------------------------------------------------------
+
+export type Biome = 'meadow' | 'forest' | 'city' | 'desert' | 'snow' | 'volcano' | 'ruins' | 'sky' | 'abyss' | 'palace';
+
+export interface Platform { x: number; y: number; w: number; oneWay: boolean }
+export interface Rope { x: number; y1: number; y2: number }
+export interface Portal { id: string; x: number; y: number; toMap: string; toPortal: string; label: string; rankReq?: Rank }
+export interface NpcDef { id: string; name: string; x: number; y: number; role: 'shop' | 'job' | 'quest' | 'storage' | 'clan' | 'bounty' | 'flavor'; shopItems?: string[]; lines: string[]; look: Partial<Appearance> & { palette?: Partial<Palette> } }
+export interface SpawnDef { mobId: string; x: number; y: number; w: number; count: number; respawnMs: number }
+
+export interface MapDef {
+  id: string;
+  name: string;
+  biome: Biome;
+  width: number;       // px
+  height: number;      // px
+  groundY: number;     // y of main ground
+  platforms: Platform[];
+  ropes: Rope[];
+  portals: Portal[];
+  npcs: NpcDef[];
+  spawns: SpawnDef[];
+  rankReq?: Rank;      // min rank to enter (Upper Spire = A, Sovereign Court = S)
+  pvp: 'none' | 'contested' | 'arena';
+  town: boolean;
+  music: string;       // procedural music key
+  levelRange: [number, number];
+}
+
+export interface MobDef {
+  id: string;
+  name: string;
+  level: number;
+  hp: number; atk: number; def: number; xp: number; glyph: [number, number];
+  speed: number;
+  element: Element;
+  boss: boolean;
+  look: { shape: 'slime' | 'mushroom' | 'wolf' | 'golem' | 'bat' | 'spirit' | 'knight' | 'dragon' | 'plant' | 'imp'; palette: Partial<Palette>; size: number };
+  attacks: EffectComponent[];
+  drops: { itemId: string; chance: number }[];
+}
+
+// ---------------------------------------------------------------------------
+// Live entity snapshots (server -> client)
+// ---------------------------------------------------------------------------
+
+export type Facing = -1 | 1;
+export type AnimState = 'idle' | 'walk' | 'jump' | 'fall' | 'climb' | 'cast' | 'attack' | 'hit' | 'dead' | 'dash';
+
+export interface PlayerSnap {
+  id: string; name: string; x: number; y: number; vx: number; vy: number;
+  facing: Facing; anim: AnimState; hp: number; maxHp: number; mp: number; maxMp: number;
+  level: number; rank: Rank; rankPower: number; jobTitle: string; clan?: string;
+  outlaw?: boolean; transformed?: VisualBase; statuses: StatusId[]; lastInputSeq: number;
+  castSkillId?: string; staff?: boolean;
+}
+
+export interface MobSnap { id: string; mobId: string; x: number; y: number; vx: number; facing: Facing; anim: AnimState; hp: number; maxHp: number; statuses: StatusId[] }
+export interface ProjectileSnap { id: string; ownerId: string; visual: VisualBase; x: number; y: number; vx: number; vy: number; size: number; color: string; rot: number }
+export interface SummonSnap { id: string; ownerId: string; visual: VisualBase; x: number; y: number; facing: Facing; hp: number; maxHp: number; color: string; anim: AnimState }
+export interface ZoneSnap { id: string; ownerId: string; visual: VisualBase; x: number; y: number; radius: number; color: string; endsAt: number }
+export interface DropSnap { id: string; itemId: string; x: number; y: number; ownerId?: string; glyph?: number }
+
+export interface WorldEventSnap {
+  id: string; templateId: string; title: string; description: string; tier: 'local' | 'regional' | 'global' | 'mythic';
+  mapId: string; startsAt: number; endsAt: number; participants: string[];
+  /** visual overrides for the map while active */
+  skyTint?: string; weather?: 'none' | 'rain' | 'snow' | 'ash' | 'petals' | 'storm' | 'eclipse' | 'steam' | 'stars';
+  arena?: { x: number; w: number };
+}
+
+export interface PartyMember { id: string; name: string; level: number; rank: Rank; hp: number; maxHp: number; mapId: string; online: boolean }
+export interface PartyState { id: string; leaderId: string; members: PartyMember[] }
+export interface ClanState { id: string; name: string; rank: Rank; level: number; leaderId: string; members: { id: string; name: string; role: 'founder' | 'elder' | 'vanguard' | 'member' | 'initiate'; rank: Rank; level: number; online: boolean }[]; glyph: number; palette: Palette; motto: string }
+
+/** Full private state of the player's own character. */
+export interface CharacterState {
+  id: string;
+  genome: NameGenome;
+  level: number; xp: number; xpToNext: number;
+  rank: Rank; fatePoints: number; fpToPromote: number;
+  stats: Stats; freeStatPoints: number; derived: DerivedStats;
+  hp: number; mp: number;
+  glyph: number;
+  job: JobInstance; jobHistory: JobInstance[];
+  skills: SkillDef[];
+  hotbar: (string | null)[];          // 10 slots of skill ids or item ids
+  inventory: InventoryEntry[];
+  equipment: Partial<Record<ItemSlot, InventoryEntry>>;
+  ledger: DeedLedger;
+  mapId: string;
+  partyId?: string; clanId?: string;
+  titles: string[];
+  lastReview?: AdvancementReview;
+  createdAt: number;
+}

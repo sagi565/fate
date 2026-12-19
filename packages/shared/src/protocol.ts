@@ -1,0 +1,83 @@
+// ============================================================================
+// Network protocol — JSON over WebSocket. One message = { t: string, ...payload }.
+// Client -> Server: C2S. Server -> Client: S2C.
+// ============================================================================
+import type {
+  CharacterState, ClanState, DropSnap, MapDef, MobDef, MobSnap, PartyState, PlayerSnap,
+  ProjectileSnap, Rank, SkillDef, SummonSnap, WorldEventSnap, ZoneSnap, AdvancementReview,
+  JobInstance, NameGenome, ItemDef, InventoryEntry, StatusId, VisualBase, Stats,
+} from './types';
+
+export interface InputState {
+  seq: number;
+  left: boolean; right: boolean; up: boolean; down: boolean; jump: boolean;
+  dtMs: number;
+}
+
+export type C2S =
+  | { t: 'hello'; token?: string; client: string }
+  | { t: 'checkName'; name: string }                           // availability only, never rank
+  | { t: 'createCharacter'; name: string }
+  | { t: 'login'; token: string }
+  | { t: 'input'; input: InputState }
+  | { t: 'cast'; skillId: string; aimX: number; aimY: number; facing: -1 | 1 }
+  | { t: 'basicAttack'; facing: -1 | 1 }
+  | { t: 'usePortal'; portalId: string }
+  | { t: 'pickup' }
+  | { t: 'chat'; channel: 'map' | 'world' | 'party' | 'clan' | 'whisper'; text: string; to?: string }
+  | { t: 'allocateStat'; stat: keyof Stats; amount: number }
+  | { t: 'setHotbar'; slot: number; ref: string | null }
+  | { t: 'useItem'; uid: string }
+  | { t: 'equip'; uid: string }
+  | { t: 'unequip'; slot: string }
+  | { t: 'npcInteract'; npcId: string }
+  | { t: 'shopBuy'; npcId: string; itemId: string; qty: number }
+  | { t: 'shopSell'; uid: string; qty: number }
+  | { t: 'advanceJob' }
+  | { t: 'partyInvite'; targetName: string } | { t: 'partyAccept'; partyId: string } | { t: 'partyLeave' } | { t: 'partyKick'; targetId: string }
+  | { t: 'clanCreate'; name: string; motto: string } | { t: 'clanInvite'; targetName: string } | { t: 'clanAccept'; clanId: string } | { t: 'clanLeave' }
+  | { t: 'tradeRequest'; targetName: string } | { t: 'tradeAccept'; tradeId: string }
+  | { t: 'tradeOffer'; tradeId: string; items: { uid: string; qty: number }[]; glyph: number }
+  | { t: 'tradeLock'; tradeId: string } | { t: 'tradeConfirm'; tradeId: string } | { t: 'tradeCancel'; tradeId: string }
+  | { t: 'duelRequest'; targetName: string } | { t: 'duelAccept'; duelId: string }
+  | { t: 'placeBounty'; targetName: string; glyph: number }
+  | { t: 'questAccept'; questId: string } | { t: 'questTurnIn'; questId: string }
+  | { t: 'respawn' }
+  | { t: 'ping'; ts: number };
+
+export interface DamageEvent { targetId: string; sourceId: string; amount: number; crit: boolean; element: string; heal?: boolean; x: number; y: number; status?: StatusId }
+
+export interface QuestState { id: string; title: string; description: string; kind: 'name' | 'destiny' | 'hidden' | 'hunt' | 'bounty' | 'daily' | 'party'; objectives: { label: string; have: number; need: number }[]; rewards: { xp: number; glyph: number; fp: number; itemIds?: string[] }; status: 'available' | 'active' | 'complete' | 'turnedIn'; giverNpcId?: string }
+
+export type S2C =
+  | { t: 'welcome'; serverTime: number; version: string }
+  | { t: 'nameCheck'; name: string; available: boolean; reason?: string; omen?: string }
+  | { t: 'characterCreated'; token: string; character: CharacterState; reveal: { rank: Rank; rankPower: number; concept: string; omen: string } }
+  | { t: 'loggedIn'; character: CharacterState }
+  | { t: 'error'; code: string; message: string }
+  | { t: 'mapEnter'; map: MapDef; mobDefs: MobDef[]; itemDefs: ItemDef[]; youId: string; spawnX: number; spawnY: number }
+  | { t: 'snapshot'; tick: number; time: number; players: PlayerSnap[]; mobs: MobSnap[]; projectiles: ProjectileSnap[]; summons: SummonSnap[]; zones: ZoneSnap[]; drops: DropSnap[] }
+  | { t: 'damage'; events: DamageEvent[] }
+  | { t: 'skillFx'; casterId: string; skillId: string; skill: Pick<SkillDef, 'id' | 'name' | 'visual' | 'components' | 'element' | 'kind'>; x: number; y: number; facing: -1 | 1; aimX: number; aimY: number }
+  | { t: 'death'; entityId: string; killerId?: string }
+  | { t: 'self'; character: CharacterState }                       // full private state refresh
+  | { t: 'selfPatch'; patch: Partial<Pick<CharacterState, 'hp' | 'mp' | 'xp' | 'level' | 'glyph' | 'fatePoints' | 'rank' | 'inventory' | 'equipment' | 'freeStatPoints' | 'stats' | 'derived' | 'hotbar' | 'skills' | 'job'>> }
+  | { t: 'levelUp'; level: number; canAdvance: boolean }
+  | { t: 'advancement'; job: JobInstance; newSkills: SkillDef[]; review: AdvancementReview }
+  | { t: 'rankChange'; from: Rank; to: Rank; reason: string }
+  | { t: 'chat'; channel: string; from: string; fromRank?: Rank; text: string; time: number; system?: boolean }
+  | { t: 'notify'; kind: 'info' | 'success' | 'warning' | 'loot' | 'event' | 'rank'; text: string }
+  | { t: 'worldEvent'; event: WorldEventSnap; phase: 'omen' | 'start' | 'end'; result?: string }
+  | { t: 'npcDialog'; npcId: string; name: string; lines: string[]; shop?: { itemId: string; price: number }[]; quests?: QuestState[]; canAdvance?: boolean }
+  | { t: 'party'; party: PartyState | null } | { t: 'partyInvite'; partyId: string; from: string }
+  | { t: 'clan'; clan: ClanState | null } | { t: 'clanInvite'; clanId: string; clanName: string; from: string }
+  | { t: 'tradeInvite'; tradeId: string; from: string }
+  | { t: 'trade'; tradeId: string; you: { items: InventoryEntry[]; glyph: number; locked: boolean; confirmed: boolean }; them: { name: string; items: InventoryEntry[]; glyph: number; locked: boolean; confirmed: boolean }; status: 'open' | 'done' | 'cancelled' }
+  | { t: 'duelInvite'; duelId: string; from: string } | { t: 'duel'; duelId: string; a: string; b: string; status: 'countdown' | 'fight' | 'done'; winner?: string }
+  | { t: 'quests'; quests: QuestState[] }
+  | { t: 'playerInfo'; id: string; name: string; genome: Pick<NameGenome, 'palette' | 'appearance' | 'elements' | 'archetype' | 'flags' | 'display'>; rank: Rank; rankPower: number; jobTitle: string; level: number; clan?: string }
+  | { t: 'pong'; ts: number; serverTime: number }
+  | { t: 'transform'; entityId: string; visual: VisualBase | null };
+
+export function encode(msg: C2S | S2C): string { return JSON.stringify(msg); }
+export function decode<T = C2S | S2C>(raw: string): T { return JSON.parse(raw) as T; }

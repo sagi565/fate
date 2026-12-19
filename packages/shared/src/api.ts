@@ -1,0 +1,122 @@
+// ============================================================================
+// Cross-package function contracts. Implementations live in their packages;
+// these interfaces let parallel teams code against each other.
+// ============================================================================
+import type {
+  AdvancementReview, DeedLedger, DeedVector, JobInstance, NameGenome, Rank, SkillDef, SkillKind,
+} from './types';
+
+// ---- @fate/name-engine ------------------------------------------------------
+export interface NameValidation {
+  ok: boolean;
+  canonical: string;
+  display: string;
+  /** 'empty' | 'chars' | 'length' | 'porn' */
+  error?: string;
+  message?: string;
+}
+
+/**
+ * name-engine exports:
+ *   validateName(raw: string): NameValidation
+ *   analyzeName(display: string): NameGenome            // pure + deterministic
+ *   omenFor(genome: NameGenome): string                  // one evocative line, no rank leak
+ *   explainScores(genome: NameGenome): string[]          // debug/human readable breakdown
+ *   lookupConcept(word: string): ConceptEntry | undefined
+ */
+export interface ConceptEntry {
+  word: string;
+  C: number; A: number; P: number;        // base classicness / aura / power
+  tier: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+  elements: string[];
+  archetype: string;
+  tags: string[];
+  concept: string;
+  icon?: boolean;
+}
+
+// ---- @fate/skill-forge ------------------------------------------------------
+export interface ForgeInput {
+  genome: NameGenome;
+  rank: Rank;                 // CURRENT rank (after review)
+  rankPower: number;
+  jobIndex: number;           // 0..5
+  level: number;
+  deeds: DeedVector;
+  previousSkills: SkillDef[];
+  previousJob?: JobInstance;
+}
+
+export interface ForgeOutput {
+  job: JobInstance;
+  newSkills: SkillDef[];      // skills gained at this advancement
+  upgradedSkills: SkillDef[]; // existing skills that evolved / mutated
+}
+
+/**
+ * skill-forge exports:
+ *   forgeJob(input: ForgeInput): ForgeOutput                       // deterministic given input
+ *   forgeJobWithLLM(input: ForgeInput, llm?: LlmClient): Promise<ForgeOutput>  // optional LLM ideation, falls back to forgeJob
+ *   reviewAdvancement(input: ReviewInput): AdvancementReview
+ *   deedVectorFromLedger(ledger: DeedLedger): DeedVector
+ *   skillBudget(level: number, rank: Rank, rankPower: number, kind: SkillKind): number
+ *   skillCost(skill: SkillDef): number
+ *   basicAttackFor(genome: NameGenome): SkillDef                  // the default "Z" attack, name-flavoured
+ */
+export interface ReviewInput {
+  rank: Rank;
+  birthRank: Rank;
+  ledgerSinceAdvance: DeedLedger['sinceAdvance'];
+  level: number;
+  sSeatAvailable: boolean;
+}
+
+export interface LlmClient {
+  complete(system: string, user: string): Promise<string>;
+}
+
+export type { AdvancementReview, DeedLedger, DeedVector };
+
+// ---- AI Director (server, live AI decisions during play) ---------------------
+// Implemented in @fate/server/src/ai. Uses Claude via the Anthropic API when
+// ANTHROPIC_API_KEY is set; otherwise every call falls back to the procedural
+// generators so the game is fully playable offline. All AI outputs are JSON,
+// validated + clamped by the game (AI never sets raw numbers outside budgets),
+// moderated (pornography only), and cached so the world stays consistent.
+export interface AiDirector {
+  readonly online: boolean;
+  /** Unknown word / name: AI judges classicness, aura, power, tags, elements, archetype, concept. */
+  judgeName(display: string): Promise<Partial<ConceptEntry> | null>;
+  /** Invent 3-5 skill ideas for an advancement (free text -> compiled by skill-forge). */
+  ideateSkills(input: ForgeInput): Promise<SkillIdea[] | null>;
+  /** Decide whether / what world event happens given who is on a map right now. */
+  directEvent(ctx: EventContext): Promise<EventDecision | null>;
+  /** Write a quest tailored to a character (name quest / destiny quest / hidden quest). */
+  writeQuest(ctx: QuestContext): Promise<QuestDraft | null>;
+  /** NPC line that reacts to the player's name, rank and recent deeds. */
+  npcLine(ctx: { npcName: string; npcRole: string; playerName: string; rank: Rank; concept: string; recent: string[] }): Promise<string | null>;
+}
+
+export interface SkillIdea {
+  name: string; fantasy: string; description: string;
+  kind: 'active' | 'passive' | 'ultimate' | 'utility';
+  /** free-form mechanic hints the compiler maps onto EffectComponents */
+  mechanics: { creates?: string; motion?: string; behavior?: string; onHit?: string; target?: string; element?: string }[];
+}
+
+export interface EventContext {
+  mapId: string; mapName: string; biome: string;
+  players: { id: string; name: string; rank: Rank; rankPower: number; tags: string[]; elements: string[]; archetype: string; partyId?: string }[];
+  recentEvents: string[]; serverHour: number;
+}
+
+export interface EventDecision {
+  fire: boolean; templateId?: string; title: string; description: string;
+  tier: 'local' | 'regional' | 'global' | 'mythic'; durationSec: number;
+  participants: string[]; weather?: string; skyTint?: string;
+  spawn?: { mobConcept: string; count: number; boss: boolean }[];
+  rewardHint?: string;
+}
+
+export interface QuestContext { playerName: string; concept: string; tags: string[]; rank: Rank; level: number; jobTitle: string; kind: 'name' | 'destiny' | 'hidden' | 'party'; mapNames: string[]; mobNames: string[] }
+export interface QuestDraft { title: string; description: string; objectives: { kind: 'kill' | 'collect' | 'visit' | 'survive' | 'talk'; target: string; count: number; label: string }[]; rewardFlavor: string }
