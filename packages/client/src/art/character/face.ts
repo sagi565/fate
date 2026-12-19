@@ -9,7 +9,7 @@ import { Ctx, arc } from './ctx';
 /** Face geometry (head-local units, relative to S.hx / S.hy). */
 export const FACE = {
   /** near / far eye centres */
-  eyeN: [0.9, 2.3] as const, eyeF: [6.35, 2.2] as const,
+  eyeN: [0.75, 2.4] as const, eyeF: [6.5, 2.3] as const,
   mouth: [3.75, 5.75] as const,
 };
 
@@ -45,8 +45,8 @@ export function drawFace(c: Ctx) {
 
   const eye = (cx: number, cy: number, near: boolean) => {
     const sc = near ? 1 : 0.82;
-    const rx = (es === 4 ? 1.75 : es === 3 ? 1.72 : 1.58) * sc;
-    const ry = (es === 3 ? 2.75 : es === 4 ? 1.75 : es === 2 ? 2.2 : es === 1 ? 2.65 : 2.5) * tallK * (near ? 1 : 0.97);
+    const rx = (es === 4 ? 1.9 : es === 3 ? 1.86 : 1.72) * sc;
+    const ry = (es === 3 ? 2.95 : es === 4 ? 1.9 : es === 2 ? 2.4 : es === 1 ? 2.9 : 2.7) * tallK * (near ? 1 : 0.97);
     const inner = near ? 1 : -1; // direction of the nose-side corner
     const outer = -inner;
     switch (pose.eyes) {
@@ -156,73 +156,74 @@ export function drawFace(c: Ctx) {
   brow(x - 0.7, x + 2.3, 'b', true);
   brow(x + 5.0, x + 7.2, 'a', false);
 
-  // ---- marks
+  // ---- marks (placed for the chibi face: eyes at FACE.eyeN / eyeF, cheeks just below them)
   const ink = id.ink;
+  const cy = y + 5.0; // cheek line
   switch (mark) {
     case 'scar': // a diagonal slash across the near eye and cheek
-      r.capsule(x - 1.4, y - 1.4, x + 1.8, y + 4.2, 0.36, 0.2, id.skinDark, { ...L, level: 2 });
-      r.capsule(x - 1.3, y - 1.2, x + 1.7, y + 4.0, 0.14, 0.08, id.scar, { ...L, level: 3.5 });
-      for (const t of [0.3, 0.62]) { const px = x - 1.4 + 3.2 * t, py = y - 1.4 + 5.6 * t; r.capsule(px - 0.6, py + 0.3, px + 0.6, py - 0.3, 0.09, 0.09, id.skinDark, { ...L, level: 1 }); }
+      r.capsule(x - 1.2, y - 0.6, x + 2.2, y + 5.4, 0.38, 0.2, id.skinDark, { ...L, level: 2 });
+      r.capsule(x - 1.1, y - 0.4, x + 2.1, y + 5.2, 0.15, 0.08, id.scar, { ...L, level: 3.5 });
+      for (const t of [0.3, 0.62]) { const px = x - 1.2 + 3.4 * t, py = y - 0.6 + 6 * t; r.capsule(px - 0.65, py + 0.3, px + 0.65, py - 0.3, 0.1, 0.1, id.skinDark, { ...L, level: 1 }); }
       break;
     case 'whiskers':
       for (let i = 0; i < 3; i++) {
-        r.capsule(x - 2.2, y + 3.4 + i * 0.75, x + 0.2, y + 3.7 + i * 0.55, 0.1, 0.16, ink, { ...L, level: 0.5 });
-        r.capsule(x + 6.6, y + 3.6 + i * 0.6, x + 8.0, y + 3.3 + i * 0.75, 0.14, 0.08, ink, { ...L, level: 0.5, keep: (lx) => lx < x + 7.9 });
+        r.capsule(x - 2.0, cy - 0.4 + i * 0.75, x + 0.5, cy + i * 0.55, 0.1, 0.17, ink, { ...L, level: 0.5 });
+        r.capsule(x + 7.3, cy - 0.2 + i * 0.6, x + 8.6, cy - 0.5 + i * 0.75, 0.15, 0.08, ink, { ...L, level: 0.5, keep: (lx) => lx < x + 8.6 });
       }
       break;
     case 'freckles':
-      for (const [fx, fy] of [[-1.2, 3.3], [-0.3, 3.8], [0.7, 3.4], [-0.8, 4.4], [5.9, 3.4], [6.6, 3.9], [5.4, 4.0]] as const) r.ellipse(x + fx, y + fy, 0.2, 0.18, id.skinDark, { ...L, level: 1 });
+      for (const [fx, fy] of [[-0.9, -0.2], [0, 0.3], [1.0, -0.1], [-0.4, 0.8], [6.6, -0.1], [7.3, 0.4], [6.1, 0.5]] as const) r.ellipse(x + fx, cy + fy, 0.21, 0.19, id.skinDark, { ...L, level: 1 });
       break;
     case 'tattoo': // a curling line under the near eye + a dot
-      arc(r, x + 0.2, y + 3.2, 1.8, 1.4, 160, 330, 0.12, 0.26, id.tattoo, 2, g);
-      r.ellipse(x - 1.6, y + 3.2, 0.32, 0.32, id.tattoo, { ...L, level: 2 });
-      r.capsule(x + 2.0, y + 2.2, x + 2.4, y + 4.2, 0.22, 0.06, id.tattoo, { ...L, level: 2 });
+      arc(r, x + 0.5, cy - 0.3, 1.8, 1.3, 160, 330, 0.12, 0.26, id.tattoo, 2, g);
+      r.ellipse(x - 1.3, cy - 0.3, 0.32, 0.32, id.tattoo, { ...L, level: 2 });
+      r.capsule(x + 2.4, cy - 1.0, x + 2.7, cy + 1.0, 0.22, 0.06, id.tattoo, { ...L, level: 2 });
       break;
-    case 'stripes': // beast stripes on cheeks + forehead
+    case 'stripes': // beast stripes on cheeks
       for (const k of [0, 1]) {
-        r.capsule(x - 2.4, y + 3.0 + k * 1.3, x + 0.2, y + 3.4 + k * 1.1, 0.34, 0.06, ink, { ...L, level: 1 });
-        r.capsule(x + 8.0, y + 3.0 + k * 1.3, x + 6.5, y + 3.3 + k * 1.1, 0.3, 0.06, ink, { ...L, level: 1, keep: (lx) => lx < x + 7.9 });
+        r.capsule(x - 2.2, cy - 0.6 + k * 1.2, x + 0.4, cy - 0.2 + k * 1.0, 0.34, 0.06, ink, { ...L, level: 1 });
+        r.capsule(x + 8.7, cy - 0.6 + k * 1.2, x + 7.2, cy - 0.3 + k * 1.0, 0.3, 0.06, ink, { ...L, level: 1, keep: (lx) => lx < x + 8.6 });
       }
       break;
-    case 'gem': // forehead gem (hidden by fringe? sits low on the brow centre)
-      r.poly([x + 3.1, y - 1.6, x + 3.75, y - 0.75, x + 3.1, y + 0.2, x + 2.45, y - 0.75], id.gemE, { g, line: 0 });
-      r.px(x + 2.75, y - 1.15, id.white, 4, { g, r: 0.18 });
+    case 'gem': // forehead gem between the brows
+      r.poly([x + 3.7, y - 1.6, x + 4.35, y - 0.75, x + 3.7, y + 0.2, x + 3.05, y - 0.75], id.gemE, { g, line: 0 });
+      r.px(x + 3.35, y - 1.15, id.white, 4, { g, r: 0.18 });
       break;
     case 'eyepatch': {
       // black patch over the far eye with a strap across the forehead
-      r.ellipse(x + 6.1, ey - 0.1, 2.0, 2.3, ink, { g, line: 0 });
-      r.ellipse(x + 5.6, ey - 0.8, 0.55, 0.4, ink, { g, line: -1, level: 2 });
-      r.capsule(x + 5.0, ey - 1.9, x - 6, y - 4.5, 0.26, 0.26, ink, { ...L, level: 0.5 });
+      r.ellipse(x + 6.5, y + 2.3, 2.1, 2.5, ink, { g, line: 0 });
+      r.ellipse(x + 6.0, y + 1.5, 0.6, 0.45, ink, { g, line: -1, level: 2 });
+      r.capsule(x + 5.4, y + 0.2, x - 6, y - 4.2, 0.26, 0.26, ink, { ...L, level: 0.5 });
       break;
     }
   }
 
-  // ---- facial hair
+  // ---- facial hair (follows the round chibi jaw; the mouth stays clear)
   const fh = st.facialHair;
   const beard = id.beard;
   if (fh === 'stubble') {
     const hc = kit.mats[id.hair]!.ramp[1];
-    r.glazeEllipse(x + 3.2, y + 6.6, 4.2, 1.6, hc, 0.22, [g]);
-    r.glazeEllipse(x - 1.4, y + 4.2, 1.6, 2.2, hc, 0.16, [g]);
+    r.glazeEllipse(x + 3.8, y + 7.0, 3.8, 1.6, hc, 0.24, [g]);
+    r.glazeEllipse(x - 0.8, y + 5.6, 1.4, 1.9, hc, 0.16, [g]);
   }
   if (fh === 'full') {
-    // jaw beard hugging the face (clipped to skin) + a short tuft below the chin
     const keepJaw = (lx: number, ly: number) => {
       const X = lx - x, Y = ly - y;
-      return Y > 3.4 + 2.7 * Math.exp(-(((X - 3.1) / 2.4) ** 2)) + Math.max(0, -X - 2.5) * 1.5;
+      return Y > 5.0 + 1.9 * Math.exp(-(((X - FACE.mouth[0]) / 1.9) ** 2)) + Math.max(0, -X - 1.8) * 1.2;
     };
-    r.ellipse(x + 2.2, y + 3.4, 6.2, 4.6, beard, { g: c.G.hair, clip: id.skin, line: -1, keep: keepJaw });
-    r.ellipse(x + 3.0, y + 7.4, 2.8, 1.9, beard, { g: c.G.hair, line: 0, keep: (_lx, ly) => ly > y + 6.4 });
-    r.capsule(x + 1.6, y + 7.6, x + 4.2, y + 7.2, 0.16, 0.1, beard, { clip: beard, line: -1, level: 1 });
-    r.capsule(x - 3.4, y - 0.4, x - 2.6, y + 4.4, 0.7, 0.7, beard, { g: c.G.hair, clip: id.skin, line: -1 }); // sideburn
+    r.ellipse(x + 2.6, y + 4.2, 6.4, 4.9, beard, { g: c.G.hair, clip: id.skin, line: -1, keep: keepJaw });
+    r.ellipse(x + 4.0, y + 8.3, 2.6, 1.7, beard, { g: c.G.hair, line: 0, keep: (_lx, ly) => ly > y + 7.4 });
+    r.capsule(x + 2.9, y + 8.5, x + 5.0, y + 8.1, 0.16, 0.1, beard, { clip: beard, line: -1, level: 1 });
+    r.capsule(x - 2.2, y + 0.4, x - 1.6, y + 5.4, 0.7, 0.7, beard, { g: c.G.hair, clip: id.skin, line: -1 }); // sideburn
   }
   if (fh === 'goatee') {
-    r.poly([x + 2.2, y + 6.3, x + 4.2, y + 6.3, x + 3.8, y + 8.8, x + 3.0, y + 9.6, x + 2.4, y + 8.6], beard, { g: c.G.hair, line: 0 });
+    const gx = x + FACE.mouth[0];
+    r.poly([gx - 1.0, y + 6.7, gx + 1.0, y + 6.7, gx + 0.6, y + 9.0, gx - 0.1, y + 9.9, gx - 0.7, y + 8.9], beard, { g: c.G.hair, line: 0 });
   }
   if (fh === 'mustache' || fh === 'full' || fh === 'goatee' && seed % 2 === 0) {
-    const my = y + 4.45;
-    r.capsule(x + 3.0, my - 0.05, x + 1.5, my + 0.55, 0.36, 0.12, beard, { g: c.G.hair, line: -1 });
-    r.capsule(x + 3.2, my - 0.05, x + 4.7, my + 0.5, 0.33, 0.11, beard, { g: c.G.hair, line: -1 });
+    const mx0 = x + FACE.mouth[0], my0 = y + FACE.mouth[1] - 0.65;
+    r.capsule(mx0 - 0.1, my0 - 0.05, mx0 - 1.5, my0 + 0.55, 0.36, 0.12, beard, { g: c.G.hair, line: -1 });
+    r.capsule(mx0 + 0.1, my0 - 0.05, mx0 + 1.5, my0 + 0.5, 0.33, 0.11, beard, { g: c.G.hair, line: -1 });
   }
 
   // ---- mouth (default expression varies per name)

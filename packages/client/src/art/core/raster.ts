@@ -449,8 +449,8 @@ export class Raster {
     if (M.dither) s += (hash2(x >> 1, y >> 1) - 0.5) * 0.05 * (1 - this.cel);
     const cel = this.cel;
     const w = 0.035 - 0.027 * cel;
-    // crisp mode: the shadow band starts a bit earlier (one clear shadow shape) and the light band is narrower
-    const t0 = 0.45 + 0.03 * cel, t1 = 0.82 + 0.03 * cel;
+    // crisp mode: a smaller, clear shadow shape and a slightly wider lit band (bright anime read)
+    const t0 = 0.45 - 0.07 * cel, t1 = 0.82 - 0.03 * cel;
     let lv = 1 + sstep(t0 - w, t0 + w, s) + sstep(t1 - w, t1 + w, s) * (1 - 0.35 * cel) + (M.spec ? sstep(0.935 - 0.01 * cel, 0.965 - 0.025 * cel, s) : 0);
     lv += (s - 0.62) * 0.42 * (1 - 0.85 * cel); // painterly gradient inside the cel bands
     const hi = M.spec ? 4 : 3.2;

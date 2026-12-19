@@ -56,8 +56,8 @@ export function skeleton(kit: Kit, pose: Pose): Skel {
   const back = pose.view === 'back';
   const sF: [number, number] = back ? [B.sh * 0.9, shY] : [B.sh * 0.5, shY];
   const sB: [number, number] = back ? [-B.sh * 0.9, shY] : [-B.sh * 0.72, shY];
-  const aF = arm(sF, pose.aF[0], pose.aF[1], B.upper, B.fore);
-  const aB = arm(sB, pose.aB[0], pose.aB[1], B.upper, B.fore);
+  const aF = raise(sF, arm(sF, pose.aF[0], pose.aF[1], B.upper, B.fore));
+  const aB = raise(sB, arm(sB, pose.aB[0], pose.aB[1], B.upper, B.fore));
   const hipF: [number, number] = [B.hip * 0.3, hipY];
   const hipB: [number, number] = [-B.hip * 0.4, hipY];
   // chibi legs: the stride targets are authored for the old long legs, so scale them down
@@ -68,6 +68,25 @@ export function skeleton(kit: Kit, pose: Pose): Skel {
     hipY, neckY, shY, hx: 1 + pose.head[0], hy: neckY - 6.4 * hk + 1.2 + pose.head[1], hk,
     sF, eF: aF.el, hF: aF.h, sB, eB: aB.el, hB: aB.h,
     hipF, kF: lF.k, fF: lF.f, hipB, kB: lB.k, fB: lB.f,
+    armFBehind: !back && aF.up > 0.35,
+  };
+}
+
+/**
+ * Chibi overhead reach: short arms raised straight up would end in front of the big
+ * face, so an arm pointing upward stretches (it is drawn behind the head) until the
+ * hand clears the top of the head — the classic chibi "hand pops over the head" read.
+ */
+function raise(s: [number, number], a: { el: [number, number]; h: [number, number] }) {
+  const vx = a.h[0] - s[0], vy = a.h[1] - s[1], L = Math.hypot(vx, vy) || 1;
+  const upness = -vy / L; // 1 = straight up
+  const t = Math.max(0, Math.min(1, (upness - 0.5) / 0.42));
+  const up = t * t * (3 - 2 * t);
+  const k = 1 + up * 1.45;
+  return {
+    el: [s[0] + (a.el[0] - s[0]) * k, s[1] + (a.el[1] - s[1]) * k] as [number, number],
+    h: [s[0] + vx * k, s[1] + vy * k] as [number, number],
+    up,
   };
 }
 
@@ -88,7 +107,7 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
   };
 
   if (!back) drawBackAccessory(ctx);
-  withHead(ctx, () => drawHairBack(ctx));
+  if (!back) withHead(ctx, () => drawHairBack(ctx));
   if (!back) { drawWeapon(ctx, 'behind'); drawArm(ctx, 'B'); }
   else { drawArm(ctx, 'B'); drawArm(ctx, 'F'); }
   drawLeg(ctx, 'B');
@@ -97,6 +116,10 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
   drawCollar(ctx);
   drawNeckAccessory(ctx);
   if (!back) r.shadeEllipse(S.hx + 0.5, S.neckY + 0.6, 4.2, 1.8, -0.3, [G.torso, G.neck]);
+  // seen from behind, the long back hair hangs OVER the body
+  if (back) withHead(ctx, () => drawHairBack(ctx));
+  // a raised front arm goes behind the big head (its hand pops out above it)
+  if (S.armFBehind) { drawArm(ctx, 'F'); drawHand(ctx, 'F'); }
   withHead(ctx, () => {
     drawHead(ctx);
     drawHair(ctx);
@@ -105,10 +128,10 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
   });
   if (back) drawBackAccessory(ctx);
   if (!back) {
-    drawArm(ctx, 'F');
+    if (!S.armFBehind) drawArm(ctx, 'F');
     drawPauldron(ctx);
     drawWeapon(ctx, 'front');
-    drawHand(ctx, 'F');
+    if (!S.armFBehind) drawHand(ctx, 'F');
   }
   if (app.accessory === 'scarf' && !back) drawScarfFront(ctx);
   drawEffects(ctx);
@@ -852,7 +875,8 @@ function drawEffects(c: Ctx) {
   const id = kit.id, g = c.G.fx;
   if (pose.punch) {
     const h = S.hF;
-    for (let i = 0; i < 3; i++) r.line(h[0] - 4 - i, h[1] - 2 + i * 2, h[0] - 9 - i * 2, h[1] - 2 + i * 2, id.smear, 3, { g });
+    // short speed streaks trailing the fist (kept off the face / chest of the compact chibi body)
+    for (let i = 0; i < 3; i++) r.capsule(h[0] - 2.4 - (i % 2) * 0.6, h[1] - 1.4 + i * 1.4, h[0] - 5.6 - (i % 2) * 1.2, h[1] - 1.4 + i * 1.4, 0.32, 0.1, id.smear, { g, line: -1, level: 3 });
   }
   if (pose.cast && pose.cast > 0.05) {
     const h = S.hF;

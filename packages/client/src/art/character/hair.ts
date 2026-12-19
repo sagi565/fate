@@ -36,7 +36,7 @@ const TUFTS: Partial<Record<HairName, { n: number; a0: number; a1: number; len: 
   bun:       { n: 2, a0: -60, a1: -110, len: 1.4, w: 2.2 },
 };
 
-interface Rec { x0: number; y0: number; cx: number; cy: number; x1: number; y1: number; w: number; tip: boolean }
+interface Rec { x0: number; y0: number; cx: number; cy: number; x1: number; y1: number; w: number; tip: boolean; blade?: boolean }
 
 /** Per-frame hair painter: remembers every lock so tint / glow / flicker passes can follow the silhouette. */
 class HairPainter {
@@ -45,11 +45,14 @@ class HairPainter {
   /** tapered lock with its own contour group (strand separation) */
   lock(x0: number, y0: number, x1: number, y1: number, w: number, bend: number, o: { g?: number; m?: number; tip?: boolean; keep?: (lx: number, ly: number) => boolean; own?: boolean; bias?: number; blade?: boolean; cx?: number; hw?: number } = {}) {
     const { r, kit } = this.c;
+    // keep tall spikes inside the frame (the chibi head is big; floating hair rises further)
+    const yTop = (1.4 - r.T.oy) / r.T.sy;
+    if (y1 < yTop) y1 = yTop + (y1 - yTop) * 0.15;
     const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
     const cx = (x0 + x1) / 2 + (-dy / len) * bend, cy = (y0 + y1) / 2 + (dx / len) * bend;
     const g = o.g ?? (o.own === false ? this.c.G.hair : r.newGroup());
     r.poly(o.blade ? bladePts(x0, y0, x1, y1, w, bend) : lockPts(x0, y0, x1, y1, w, bend), o.m ?? kit.id.hair, { g, line: 0, lw: 0.3, keep: o.keep, bias: o.bias, cx: o.cx, hw: o.hw });
-    this.recs.push({ x0, y0, cx, cy, x1, y1, w, tip: o.tip !== false });
+    this.recs.push({ x0, y0, cx, cy, x1, y1, w, tip: o.tip !== false, blade: o.blade });
   }
   /** tint the outer part of each recorded lock (clipped to hair) */
   tint(from = 0.55, m?: number) {
@@ -67,7 +70,12 @@ class HairPainter {
       const mx = (qx + L.x1) / 2, my = (qy + L.y1) / 2;
       const dx = L.x1 - qx, dy = L.y1 - qy, len = Math.hypot(dx, dy) || 1;
       const bend = ((cx - mx) * -dy + (cy - my) * dx) / len;
-      r.poly(lockPts(qx, qy, L.x1, L.y1, w, bend), M, { clip: hair, line: -1 });
+      if (L.blade) {
+        // a blade lock: tint its own silhouette below the split point (so the tint never spills onto the neighbours)
+        const dX = L.x1 - L.x0, dY = L.y1 - L.y0, l2 = dX * dX + dY * dY || 1;
+        const lb = Math.hypot(L.x1 - L.x0, L.y1 - L.y0) || 1, b = ((L.cx - (L.x0 + L.x1) / 2) * -dY + (L.cy - (L.y0 + L.y1) / 2) * dX) / lb;
+        r.poly(bladePts(L.x0, L.y0, L.x1, L.y1, L.w, b), M, { clip: hair, line: -1, keep: (lx, ly) => ((lx - L.x0) * dX + (ly - L.y0) * dY) / l2 > a });
+      } else r.poly(lockPts(qx, qy, L.x1, L.y1, w, bend), M, { clip: hair, line: -1 });
     }
   }
   /** soft emissive halo behind the hair silhouette */
@@ -405,7 +413,7 @@ export function drawHair(c: Ctx) {
       break;
     case 'flare': {
       // tall upswept fighter mane: a fan of big blade-like spikes, tallest at the crown, all sweeping back
-      const g2 = F.float ? 1.15 : 1;
+      const g2 = (F.float ? 1.04 : 0.92);
       sp(-178, -14.5, -10 * g2, 3.4, 1.4);
       sp(-152, -11.5, -18 * g2, 3.7, 1.6);
       sp(-126, -6.5, -22.5 * g2, 3.8, 1.5);
@@ -485,7 +493,7 @@ export function drawHair(c: Ctx) {
     // roots are cut below the cap edge so they melt into the crown (no visible root outline)
     const rootCut = (_lx: number, ly: number) => ly > hy + LOCK_BASE + 0.2;
     H.lock(hx - 3.8, hy - 7.0, hx - 2.2 - sw * 0.1, hy + yEnd - lf * 0.1, side === 'chin' ? 2.5 : 2.1, -0.7, { tip: side !== 'chin', keep: rootCut });
-    if (side !== 'chin') H.lock(hx - 2.0, hy - 6.6, hx - 1.1 - sw * 0.08, hy + yEnd * 0.55 - lf * 0.1, 1.35, 0.5, { keep: rootCut });
+    if (side !== 'chin') H.lock(hx - 2.3, hy - 6.6, hx - 1.7 - sw * 0.08, hy + yEnd * 0.55 - lf * 0.1, 1.35, 0.5, { keep: rootCut });
     if (!back) H.lock(hx + 7.2, hy - 7.0, hx + 8.5 - sw * 0.05, hy + (side === 'short' ? 2.6 : side === 'chin' ? 5.4 : 6.4) - lf * 0.1, side === 'chin' ? 1.7 : 1.4, -0.5, { tip: side !== 'chin', keep: rootCut });
     if (side === 'chin') r.rect(hx - 4.6, hy + 5.8, 3.8, 0.22, hair, { clip: hair, line: -1, level: 1 });
   }

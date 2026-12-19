@@ -17,6 +17,8 @@ export interface Skel {
   sB: [number, number]; eB: [number, number]; hB: [number, number];
   hipF: [number, number]; kF: [number, number]; fF: [number, number];
   hipB: [number, number]; kB: [number, number]; fB: [number, number];
+  /** the front arm is raised overhead: it (and its hand) is drawn behind the head */
+  armFBehind: boolean;
 }
 
 export interface DrawOpts { rank: string; flags: string[]; seed: number }
