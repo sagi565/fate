@@ -51,6 +51,12 @@ function buildSkills(): { skill: LabSkill; label: string; genome?: NameGenome }[
   } else if (SECTION === 'cast') {
     const els: Element[] = ['fire', 'nature', 'void'];
     for (const c of CASTS) for (const el of els) out.push({ skill: mk(`c:${c}:${el}`, el, 'orb', { motion: 'straight', trail: 'ribbon', impact: 'burst', cast: c }, [proj({ visual: 'orb', speed: 260 })]), label: `cast ${c} · ${el}` });
+  } else if (SECTION === 'melee') {
+    const kinds: [Element, 'slash' | 'fist' | 'blade'][] = [['fire', 'slash'], ['lightning', 'fist'], ['void', 'blade']];
+    for (const m of ['straight', 'spin', 'blink', 'erupt', 'rain', 'chain', 'wave', 'orbit'] as const) for (const [el, vb] of kinds) {
+      const comps: EffectComponent[] = [{ type: 'melee', visual: vb, range: 70, width: 50, hits: vb === 'fist' ? 3 : 2, damagePct: 100, knockback: 20, lunge: 0 }];
+      out.push({ skill: mk(`me:${m}:${el}`, el, 'orb', { motion: m, cast: 'none' }, comps), label: `melee ${m} · ${vb} · ${el}` });
+    }
   } else {
     const names = q.get('names')?.split(',').map((s) => s.trim()).filter(Boolean) ?? ['Thor', 'Pikachu', 'Messi', 'Goku', 'Naruto', 'Elsa', 'Gandalf', 'Batman'];
     for (const n of names) {
@@ -207,7 +213,7 @@ async function main(): Promise<void> {
     scene: [scene], render: { antialias: true, roundPixels: false, preserveDrawingBuffer: true },
   });
   const nav = document.getElementById('nav');
-  if (nav) nav.innerHTML = ['motion', 'trail', 'impact', 'cast', 'names'].map((s) => `<a href="?section=${s}" class="${s === SECTION ? 'on' : ''}">${s}</a>`).join('');
+  if (nav) nav.innerHTML = ['motion', 'trail', 'impact', 'cast', 'melee', 'names'].map((s) => `<a href="?section=${s}" class="${s === SECTION ? 'on' : ''}">${s}</a>`).join('');
   const lab = {
     fire: () => scene.fire(), pause: () => scene.scene.pause(), resume: () => scene.scene.resume(), game, scene, fx,
     /** Freeze the real loop and simulate `ms` of game time at 60 fps (deterministic screenshots). */

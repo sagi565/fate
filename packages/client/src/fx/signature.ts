@@ -78,7 +78,8 @@ export function castFlourish(ctx: FxCtx, kind: CastFx, k: CastSpot, s: Style, sk
     case 'glyph': {
       // a big element sigil blooms in front of the caster, holds, then bursts into its particles
       const gx = hx + f * 18, gy = hy - 4;
-      ctx.p.emit({ frame: 'glow', x: gx, y: gy, life: 520, scale: [0.4 * sc, 0.75 * sc], alpha: [0.6, 0], tint: s.glow, blend: 'add', owner });
+      ctx.p.emit({ frame: 'glow', x: gx, y: gy, life: 520, scale: [0.6 * sc, 1.0 * sc], alpha: [0.85, 0], tint: s.glow, blend: 'add', owner });
+      ctx.p.emit({ frame: 'circle', atlas: SIGIL, x: gx, y: gy, vrot: 1.2 * skin.hand, life: 560, scale: [0.2 * sc, 0.4 * sc], scaleEase: 'out', alpha: [0.7, 0], tint: s.primary, blend: 'add', owner });
       ctx.p.emit({ frame: glyphFrame(k.element), atlas: SIGIL, x: gx, y: gy, rot: skin.rot * 0.4, vrot: 0.5 * skin.hand, life: 560, scale: [0.18 * sc, 0.5 * sc], scaleEase: 'pop', alpha: [1, 0], fadeOut: 0.35, tint: lighten(s.glow, 0.2), blend: 'add', owner });
       ctx.p.emit({ frame: 'circleInner', atlas: SIGIL, x: gx, y: gy, vrot: -3 * skin.hand, life: 520, scale: [0.2 * sc, 0.42 * sc], scaleEase: 'out', alpha: [0.8, 0], tint: s.primary, blend: 'add', owner });
       for (let i = 0; i < 6; i++) {
