@@ -21,7 +21,7 @@ export interface Skel {
   armFBehind: boolean;
 }
 
-export interface DrawOpts { rank: string; flags: string[]; seed: number }
+export interface DrawOpts { rank: string; flags: string[]; seed: number; rankPower?: number }
 
 export interface Ctx {
   r: Raster; kit: Kit; app: Appearance; pose: Pose; S: Skel; G: Record<string, number>; o: DrawOpts; back: boolean;

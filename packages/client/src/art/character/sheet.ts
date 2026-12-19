@@ -37,7 +37,7 @@ export function renderPose(kit: Kit, look: LookInput, pose: Pose, seed: number, 
   const r = new Raster(FRAME_W, FRAME_H, res);
   const K = r.K;
   const flags = [...(look.flags ?? []), ...look.elements.map((e) => `elem:${e}`)];
-  drawCharacter(r, kit, look.appearance, pose, { rank: look.rank, flags, seed });
+  drawCharacter(r, kit, look.appearance, pose, { rank: look.rank, flags, seed, rankPower: look.rankPower });
   let cv = r.resolve({ rim: kit.rim, rimStrength: 0.16, glowAlpha: 0.7, cel: 1, ink: 0.45, outlineWidth: 0.7 });
   const fresh = () => { const c = makeCanvas(FRAME_W * K, FRAME_H * K); const x = ctx2d(c); x.scale(K, K); return { c, x }; };
   if (pose.rot) {

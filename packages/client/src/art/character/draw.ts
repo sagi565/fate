@@ -16,6 +16,9 @@ import { Ctx, Skel, DrawOpts, Side, V2, rad, along, rpoly, arc, ribbon, starPts,
 import { drawHair, drawHairBack } from './hair';
 import { drawFace } from './face';
 import { drawHeadwear, capsHair } from './headwear';
+import { gearKitOf } from './gear/mats';
+import { GCtx, drawGearBackPiece, drawGearTailsBack, drawGearShoulder, drawGearChest, drawGearForearm, drawGearLeg, drawGearHead, drawGearSparkles } from './gear/body';
+import { drawGearWeapon, drawGearKnuckles } from './gear/weapons';
 
 export type { DrawOpts } from './ctx';
 
@@ -91,7 +94,9 @@ function raise(s: [number, number], a: { el: [number, number]; h: [number, numbe
 }
 
 export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, o: DrawOpts) {
-  r.mats = kit.mats;
+  const elements = o.flags.filter((f) => f.startsWith('elem:')).map((f) => f.slice(5));
+  const gk = gearKitOf(kit, app, o.rank, elements, o.rankPower ?? 50);
+  r.mats = gk.mats;
   r.setT({ ox: ANCHOR_X + pose.x, oy: ANCHOR_Y, sx: pose.sx * CHAR_SCALE, sy: pose.sy * CHAR_SCALE, shear: pose.lean * 0.42 });
   const S = skeleton(kit, pose);
   const back = pose.view === 'back';
@@ -101,40 +106,52 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
     hat: r.newGroup(), armF: r.newGroup(), wpn: r.newGroup(), fx: r.newGroup(),
   };
   const st = kit.style;
-  const ctx: Ctx = {
+  const ctx: GCtx = {
     r, kit, app, pose, S, G, o, back, rand: rng(o.seed), st,
-    hs: app.hairStyle, capped: capsHair(app, st.headVariant),
+    hs: app.hairStyle, capped: capsHair(app, st.headVariant), gk,
   };
 
-  if (!back) drawBackAccessory(ctx);
+  if (!back) { drawGearBackPiece(ctx); drawBackAccessory(ctx); }
   if (!back) withHead(ctx, () => drawHairBack(ctx));
-  if (!back) { drawWeapon(ctx, 'behind'); drawArm(ctx, 'B'); }
-  else { drawArm(ctx, 'B'); drawArm(ctx, 'F'); }
+  if (!back) {
+    drawWeapon(ctx, 'behind');
+    drawArm(ctx, 'B');
+    drawGearForearm(ctx, 'B');
+    drawGearKnuckles(ctx, 'B');
+  } else { drawArm(ctx, 'B'); drawArm(ctx, 'F'); }
+  if (!back) drawGearTailsBack(ctx);
   drawLeg(ctx, 'B');
+  drawGearLeg(ctx, 'B');
   drawLeg(ctx, 'F');
+  drawGearLeg(ctx, 'F');
+  if (!back) drawGearShoulder(ctx, 'B');
   drawTorso(ctx);
+  if (back) drawGearTailsBack(ctx);
   drawCollar(ctx);
   drawNeckAccessory(ctx);
   if (!back) r.shadeEllipse(S.hx + 0.5, S.neckY + 0.6, 4.2, 1.8, -0.3, [G.torso, G.neck]);
   // seen from behind, the long back hair hangs OVER the body
   if (back) withHead(ctx, () => drawHairBack(ctx));
   // a raised front arm goes behind the big head (its hand pops out above it)
-  if (S.armFBehind) { drawArm(ctx, 'F'); drawHand(ctx, 'F'); }
+  if (S.armFBehind) { drawArm(ctx, 'F'); drawGearForearm(ctx, 'F'); drawHand(ctx, 'F'); drawGearKnuckles(ctx, 'F'); }
   withHead(ctx, () => {
     drawHead(ctx);
     drawHair(ctx);
     drawHeadwear(ctx);
+    drawGearHead(ctx);
     if (!back) drawMask(ctx);
   });
-  if (back) drawBackAccessory(ctx);
+  if (back) { drawBackAccessory(ctx); drawGearBackPiece(ctx); }
   if (!back) {
-    if (!S.armFBehind) drawArm(ctx, 'F');
-    drawPauldron(ctx);
+    if (!S.armFBehind) { drawArm(ctx, 'F'); drawGearForearm(ctx, 'F'); }
+    if (gk.gear.shoulders === 'none') drawPauldron(ctx);
+    else drawGearShoulder(ctx, 'F');
     drawWeapon(ctx, 'front');
-    if (!S.armFBehind) drawHand(ctx, 'F');
+    if (!S.armFBehind) { drawHand(ctx, 'F'); drawGearKnuckles(ctx, 'F'); }
   }
   if (app.accessory === 'scarf' && !back) drawScarfFront(ctx);
   drawEffects(ctx);
+  drawGearSparkles(ctx);
 }
 
 // ============================================================== limbs
@@ -488,6 +505,8 @@ function drawTorso(c: Ctx) {
     r.rect(1.2, hp - 2.8, 2, 2, id.gold, { g: c.G.neck, line: 0 });
     r.rect(-ws - 1.6, hp - 1.8, 2.4, 2.8, id.leather, { g: c.G.neck });
   }
+  const ov = drawGearChest(c as GCtx);
+  if (ov && emblemAt) emblemAt = ov;
   if (emblemAt && !c.back && st.emblem !== 'none') drawEmblem(c, st.emblem, emblemAt[0], emblemAt[1]);
 }
 
@@ -726,128 +745,9 @@ function drawScarfFront(c: Ctx) {
 
 // ============================================================== weapons
 function drawWeapon(c: Ctx, layer: 'behind' | 'front') {
-  const { r, S, kit, app, pose } = c;
-  const id = kit.id, g = c.G.wpn;
-  const h: V2 = [S.hF[0], S.hF[1]];
-  const a = pose.wpn;
-  const w = app.weapon;
-  if (layer === 'behind') {
-    // bow string hand + ball under the arm handled elsewhere
-    return;
-  }
-  if (pose.smear) drawSmear(c);
-  switch (w) {
-    case 'sword': {
-      r.capsule(...along(h, a, -3, 0), ...along(h, a, 1, 0), 0.9, 0.9, id.leather, { g });
-      r.ellipse(...along(h, a, -3.6, 0), 1.1, 1.1, id.gold, { g });
-      r.poly(rpoly(h, a, [1, -1.3, 12, -1.2, 15.5, 0, 12, 1.2, 1, 1.3]), id.metal, { g });
-      r.line(...along(h, a, 2, 0), ...along(h, a, 12, 0), id.metal, 4, { g });
-      r.poly(rpoly(h, a, [0.4, -3, 1.6, -3, 1.6, 3, 0.4, 3]), id.gold, { g });
-      break;
-    }
-    case 'staff': {
-      r.capsule(...along(h, a, -8, 0), ...along(h, a, 14, 0), 0.9, 0.9, id.wood, { g });
-      const top = along(h, a, 16.5, 0);
-      r.ellipse(top[0] - 1.5, top[1] + 0.5, 1.2, 2.2, id.gold, { g });
-      r.ellipse(top[0] + 1.5, top[1] + 0.5, 1.2, 2.2, id.gold, { g });
-      r.ellipse(top[0], top[1], 2.2, 2.2, id.glowE, { g });
-      break;
-    }
-    case 'scythe': {
-      r.capsule(...along(h, a, -8, 0), ...along(h, a, 18, 0), 0.9, 0.9, id.wood, { g });
-      const t = along(h, a, 17, 0);
-      // crescent blade curving backward
-      const pts: number[] = [];
-      for (let i = 0; i <= 8; i++) {
-        const k = i / 8;
-        pts.push(...along(t, a, 1.5 - k * 2 - k * k * 5, -k * 15));
-      }
-      for (let i = 8; i >= 0; i--) {
-        const k = i / 8;
-        pts.push(...along(t, a, -2.6 - k * 1.2 - k * k * 3.4, -k * 13));
-      }
-      r.poly(pts, id.metal, { g });
-      r.ellipse(t[0], t[1], 1.4, 1.4, id.gold, { g });
-      break;
-    }
-    case 'hammer': {
-      r.capsule(...along(h, a, -4, 0), ...along(h, a, 11, 0), 1.0, 1.0, id.wood, { g });
-      r.poly(rpoly(h, a, [9.5, -4.5, 15, -4.5, 15, 4.5, 9.5, 4.5]), id.metal, { g });
-      r.poly(rpoly(h, a, [11.5, -4.6, 13, -4.6, 13, 4.6, 11.5, 4.6]), id.acc, { g, clip: id.metal, line: -1 });
-      break;
-    }
-    case 'pan': {
-      r.capsule(...along(h, a, -2, 0), ...along(h, a, 5, 0), 0.9, 0.8, id.ink, { g });
-      // pan seen at three-quarter: an ellipse in weapon space
-      const ring = (ra: number, rb: number, off: number) => {
-        const pts: number[] = [];
-        for (let i = 0; i < 16; i++) { const t = (i / 16) * Math.PI * 2; pts.push(...along(h, a, 10 + Math.cos(t) * ra, off + Math.sin(t) * rb)); }
-        return pts;
-      };
-      r.poly(ring(5.2, 3.6, 0), id.ink, { g });
-      r.poly(ring(3.9, 2.5, -0.4), id.metal, { g, line: -1, bias: -0.3 });
-      const sh = along(h, a, 11.5, -1.6); r.px(sh[0], sh[1], id.metal, 4, { g });
-      break;
-    }
-    case 'claws': {
-      for (let k = -1; k <= 1; k++) {
-        const s0 = along(h, a, 1, k * 1.3), s1 = along(h, a, 7.5 - Math.abs(k), k * 2.2);
-        r.capsule(s0[0], s0[1], s1[0], s1[1], 0.7, 0.3, id.metal, { g });
-      }
-      break;
-    }
-    case 'shuriken': {
-      if (pose.thrown === undefined || pose.thrown <= 0) drawStar(c, h[0] + 1, h[1] - 1, 2.8, a);
-      else {
-        const tx = h[0] + 4 + pose.thrown * 14, ty = h[1] - 2;
-        drawStar(c, tx, ty, 2.8, a + pose.thrown * 180);
-        r.line(tx - 4, ty, tx - 9, ty, id.smear, 3);
-      }
-      break;
-    }
-    case 'bow': {
-      const draw = pose.bow ?? 0;
-      const top = along(h, a, 11, -2), bot = along(h, a, -11, -2);
-      const mid1 = along(h, a, 6, 1.6), mid2 = along(h, a, -6, 1.6);
-      r.capsule(h[0], h[1], mid1[0], mid1[1], 1.0, 0.9, id.wood, { g });
-      r.capsule(mid1[0], mid1[1], top[0], top[1], 0.9, 0.6, id.wood, { g });
-      r.capsule(h[0], h[1], mid2[0], mid2[1], 1.0, 0.9, id.wood, { g });
-      r.capsule(mid2[0], mid2[1], bot[0], bot[1], 0.9, 0.6, id.wood, { g });
-      const pull: V2 = draw > 0 ? [S.hB[0], S.hB[1]] : along(h, a, 0, -2 - draw);
-      r.line(top[0], top[1], pull[0], pull[1], id.white, 3, { g });
-      r.line(pull[0], pull[1], bot[0], bot[1], id.white, 3, { g });
-      if (draw > 0.3) {
-        r.line(pull[0], pull[1], h[0] + 5, h[1], id.wood, 3, { g });
-        r.px(h[0] + 5, h[1], id.metal, 4); r.px(h[0] + 6, h[1], id.metal, 3);
-      }
-      break;
-    }
-    case 'book': {
-      const open = pose.bookOpen ?? 0;
-      const p = along(h, 0, 2.5, 1.5);
-      if (open > 0.4) {
-        r.poly([p[0] - 5, p[1] - 1, p[0], p[1] + 0.5, p[0] + 5, p[1] - 1, p[0] + 5, p[1] + 2.5, p[0], p[1] + 3.5, p[0] - 5, p[1] + 2.5], id.prim, { g });
-        r.poly([p[0] - 4.5, p[1] - 1.6, p[0], p[1] - 0.2, p[0] + 4.5, p[1] - 1.6, p[0] + 4.5, p[1] + 1.6, p[0], p[1] + 2.6, p[0] - 4.5, p[1] + 1.6], id.white, { g, line: 1 });
-        r.line(p[0], p[1] - 0.2, p[0], p[1] + 2.4, id.white, 1, { g });
-        r.px(p[0] - 2.5, p[1] + 0.5, id.glowE, 4); r.px(p[0] + 2.5, p[1] + 0.5, id.glowE, 4);
-      } else {
-        r.rect(p[0] - 3, p[1] - 4, 6, 7.5, id.prim, { g });
-        r.rect(p[0] + 2, p[1] - 3.5, 1.2, 6.5, id.white, { g, line: -1 });
-        r.rect(p[0] - 1.5, p[1] - 1.5, 2.5, 2.5, id.gold, { g, line: -1 });
-      }
-      break;
-    }
-  }
-}
-
-function drawStar(c: Ctx, x: number, y: number, R: number, ang: number) {
-  const pts: number[] = [];
-  for (let i = 0; i < 8; i++) {
-    const a = rad(ang + i * 45), rr = i % 2 === 0 ? R : R * 0.38;
-    pts.push(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-  }
-  c.r.poly(pts, c.kit.id.metal, { g: c.G.wpn });
-  c.r.px(x, y, c.kit.id.ink, 1);
+  if (layer === 'behind') return;
+  if (c.pose.smear) drawSmear(c);
+  drawGearWeapon(c as GCtx);
 }
 
 function drawSmear(c: Ctx) {
