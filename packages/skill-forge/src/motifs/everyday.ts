@@ -4,7 +4,7 @@ import { br, idn, motif, myth, pa, sig, ult, ut } from './types';
 export const EVERYDAY = [
   motif({
     id: 'football', elements: ['wind'], archetypes: ['striker'],
-    keys: ['football', 'soccer', 'messi', 'pele', 'maradona', 'neymar', 'mbappe', 'zidane', 'beckham', 'ronaldinho', 'haaland', 'goal', 'striker', 'kick', 'dribble', 'penalty'],
+    keys: ['messi', 'football', 'soccer', 'pele', 'maradona', 'neymar', 'mbappe', 'zidane', 'beckham', 'ronaldinho', 'haaland', 'goal', 'striker', 'kick', 'dribble', 'penalty'],
     titles: ['Rookie', 'Street Striker', 'Playmaker', 'Maestro', 'Legend', 'Immortal No. 10'],
     altTitles: { deeds: ['guard', 'survival'], titles: ['Rookie', 'Shot Stopper', 'Sweeper Keeper', 'Iron Keeper', 'Wall of Ages', 'Eternal Keeper'] },
     basic: ['Toe Poke', 'creates: small football; motion: poked forward, fast'],
