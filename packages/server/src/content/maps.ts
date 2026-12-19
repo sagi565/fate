@@ -8,6 +8,8 @@
 import type { Biome, MapDef, NpcDef, Platform, Portal, Rank, Rope, SpawnDef } from '@fate/shared';
 
 export const TIER = 64;
+/** Visible ground depth under groundY (map.height − groundY). */
+export const FLOOR_DEPTH = 100;
 
 class MapBuilder {
   readonly platforms: Platform[] = [];
@@ -16,6 +18,8 @@ class MapBuilder {
   readonly npcs: NpcDef[] = [];
   readonly spawns: SpawnDef[] = [];
   constructor(readonly groundY: number) {}
+  // NOTE: every map keeps FLOOR_DEPTH (100px) of ground below groundY so the bottom HUD never covers
+  // the player's nameplate when the camera is clamped to the map's bottom edge.
 
   y(tier: number): number { return this.groundY - tier * TIER; }
 
@@ -303,21 +307,21 @@ const arena = new MapBuilder(672)
     look: { outfit: 'vest', bodyType: 'broad', weapon: 'fists', palette: { primary: '#8a2a2a', secondary: '#2a2a2a' } } });
 
 export const MAPS: MapDef[] = [
-  hearthmere.build({ id: 'town_hearthmere', name: 'Hearthmere', biome: 'city', width: 2600, height: 720, levelRange: [1, 200], music: 'town_hearthmere', town: true }),
-  mudfield.build({ id: 'lowlands_mudfield', name: 'The Lowlands: Mudfield', biome: 'meadow', width: 2200, height: 720, levelRange: [1, 8], music: 'field_lowlands' }),
-  reedmarsh.build({ id: 'lowlands_reedmarsh', name: 'The Lowlands: Reedmarsh', biome: 'meadow', width: 2600, height: 780, levelRange: [5, 12], music: 'field_lowlands' }),
-  meadow.build({ id: 'sunpetal_meadow', name: 'Sunpetal Meadow', biome: 'meadow', width: 2800, height: 720, levelRange: [8, 18], music: 'field_meadow' }),
-  wood.build({ id: 'whisperbark_wood', name: 'Whisperbark Wood', biome: 'forest', width: 3000, height: 900, levelRange: [15, 28], music: 'field_forest' }),
-  hollow.build({ id: 'mossheart_hollow', name: 'Mossheart Hollow', biome: 'forest', width: 2000, height: 720, levelRange: [25, 35], music: 'boss_forest' }),
-  dunes.build({ id: 'glasswind_dunes', name: 'Glasswind Dunes', biome: 'desert', width: 3000, height: 720, levelRange: [30, 45], music: 'field_desert' }),
-  ridge.build({ id: 'frostveil_ridge', name: 'Frostveil Ridge', biome: 'snow', width: 2800, height: 900, levelRange: [40, 55], music: 'field_snow' }),
-  caldera.build({ id: 'cinderforge_caldera', name: 'Cinderforge Caldera', biome: 'volcano', width: 2600, height: 720, levelRange: [50, 72], music: 'field_volcano' }),
-  ruins.build({ id: 'hollow_crown_ruins', name: 'Hollow Crown Ruins', biome: 'ruins', width: 3000, height: 900, levelRange: [60, 85], music: 'field_ruins' }),
-  underdeep.build({ id: 'the_underdeep', name: 'The Underdeep', biome: 'abyss', width: 2400, height: 900, levelRange: [80, 110], music: 'field_abyss' }),
-  spire.build({ id: 'upper_spire', name: 'Upper Spire', biome: 'sky', width: 2400, height: 1000, levelRange: [90, 130], music: 'zone_spire', rankReq: 'A' }),
-  court.build({ id: 'sovereign_court', name: 'Sovereign Court', biome: 'palace', width: 2400, height: 720, levelRange: [120, 200], music: 'zone_court', rankReq: 'S' }),
-  march.build({ id: 'shattered_march', name: 'The Shattered March', biome: 'ruins', width: 2800, height: 720, levelRange: [30, 90], music: 'pvp_contested', pvp: 'contested' }),
-  arena.build({ id: 'crucible_arena', name: 'The Crucible', biome: 'city', width: 1600, height: 720, levelRange: [1, 200], music: 'pvp_arena', pvp: 'arena' }),
+  hearthmere.build({ id: 'town_hearthmere', name: 'Hearthmere', biome: 'city', width: 2600, height: 772, levelRange: [1, 200], music: 'town_hearthmere', town: true }),
+  mudfield.build({ id: 'lowlands_mudfield', name: 'The Lowlands: Mudfield', biome: 'meadow', width: 2200, height: 772, levelRange: [1, 8], music: 'field_lowlands' }),
+  reedmarsh.build({ id: 'lowlands_reedmarsh', name: 'The Lowlands: Reedmarsh', biome: 'meadow', width: 2600, height: 832, levelRange: [5, 12], music: 'field_lowlands' }),
+  meadow.build({ id: 'sunpetal_meadow', name: 'Sunpetal Meadow', biome: 'meadow', width: 2800, height: 772, levelRange: [8, 18], music: 'field_meadow' }),
+  wood.build({ id: 'whisperbark_wood', name: 'Whisperbark Wood', biome: 'forest', width: 3000, height: 952, levelRange: [15, 28], music: 'field_forest' }),
+  hollow.build({ id: 'mossheart_hollow', name: 'Mossheart Hollow', biome: 'forest', width: 2000, height: 772, levelRange: [25, 35], music: 'boss_forest' }),
+  dunes.build({ id: 'glasswind_dunes', name: 'Glasswind Dunes', biome: 'desert', width: 3000, height: 772, levelRange: [30, 45], music: 'field_desert' }),
+  ridge.build({ id: 'frostveil_ridge', name: 'Frostveil Ridge', biome: 'snow', width: 2800, height: 952, levelRange: [40, 55], music: 'field_snow' }),
+  caldera.build({ id: 'cinderforge_caldera', name: 'Cinderforge Caldera', biome: 'volcano', width: 2600, height: 772, levelRange: [50, 72], music: 'field_volcano' }),
+  ruins.build({ id: 'hollow_crown_ruins', name: 'Hollow Crown Ruins', biome: 'ruins', width: 3000, height: 952, levelRange: [60, 85], music: 'field_ruins' }),
+  underdeep.build({ id: 'the_underdeep', name: 'The Underdeep', biome: 'abyss', width: 2400, height: 952, levelRange: [80, 110], music: 'field_abyss' }),
+  spire.build({ id: 'upper_spire', name: 'Upper Spire', biome: 'sky', width: 2400, height: 1052, levelRange: [90, 130], music: 'zone_spire', rankReq: 'A' }),
+  court.build({ id: 'sovereign_court', name: 'Sovereign Court', biome: 'palace', width: 2400, height: 772, levelRange: [120, 200], music: 'zone_court', rankReq: 'S' }),
+  march.build({ id: 'shattered_march', name: 'The Shattered March', biome: 'ruins', width: 2800, height: 772, levelRange: [30, 90], music: 'pvp_contested', pvp: 'contested' }),
+  arena.build({ id: 'crucible_arena', name: 'The Crucible', biome: 'city', width: 1600, height: 772, levelRange: [1, 200], music: 'pvp_arena', pvp: 'arena' }),
 ];
 
 export const MAP_INDEX: ReadonlyMap<string, MapDef> = new Map(MAPS.map((m) => [m.id, m]));

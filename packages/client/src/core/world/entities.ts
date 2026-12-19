@@ -307,7 +307,7 @@ export class NpcEntity extends Actor {
     this.t += dtMs;
     if (playerX !== null && Math.abs(playerX - this.x) < 140) this.facing = playerX < this.x ? -1 : 1;
     this.place(now, true);
-    this.mark?.setPosition(snap(this.x), Math.round(this.y - 62 + Math.sin(this.t / 260) * 2));
+    this.mark?.setPosition(snap(this.x), Math.round(this.y - 44 + Math.sin(this.t / 260) * 2)); // hovers just over the head, not over the platform above
   }
 
   setResolution(z: number): void { super.setResolution(z); this.mark?.setResolution(z); }

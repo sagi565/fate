@@ -69,6 +69,8 @@ export interface ReviewInput {
   ledgerSinceAdvance: DeedLedger['sinceAdvance'];
   level: number;
   sSeatAvailable: boolean;
+  /** the job index being advanced INTO (1 = first advancement at Lv 10). Inferred from level when omitted. */
+  jobIndex?: number;
 }
 
 export interface LlmClient {

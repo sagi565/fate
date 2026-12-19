@@ -6,6 +6,7 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "node scripts/dev.mjs",
     "dev:server": "npm -w @fate/server run dev",
     "dev:client": "npm -w @fate/client run dev",
     "build": "npm -w @fate/client run build",

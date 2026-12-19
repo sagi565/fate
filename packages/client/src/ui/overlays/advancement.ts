@@ -36,8 +36,10 @@ export function createAdvancement(ctx: Ctx): { el: HTMLElement; update(s: Client
     const perfFill = h('div', { class: 'f-rev-meter-fill' });
     const cats = review.categories.map((c) => {
       const fill = h('i');
-      const row = h('div', { class: 'f-rev-cat' }, h('span', { class: 'f-rev-cat-k' }, CAT_LABEL[c.key]), h('span', { class: 'f-rev-cat-w' }, `${c.weight}%`),
-        h('div', { class: 'f-rev-cat-bar' }, fill), h('b', { class: 'f-rev-cat-v' }, String(Math.round(c.score))));
+      const pct = Math.round(c.weight <= 1 ? c.weight * 100 : c.weight);
+      const row = h('div', { class: cx('f-rev-cat', c.neutral && 'neutral'), title: c.neutral ? 'Untried yet — not counted. It can shield you, never lift you.' : undefined },
+        h('span', { class: 'f-rev-cat-k' }, CAT_LABEL[c.key]), h('span', { class: 'f-rev-cat-w' }, `${pct}%`),
+        h('div', { class: 'f-rev-cat-bar' }, fill), h('b', { class: 'f-rev-cat-v' }, c.neutral ? '—' : String(Math.round(c.score))));
       return { row, fill, c };
     });
     const moment = h('div', { class: cx('f-rev-moment', `ch-${review.change}`), style: { '--ra': RANK_COLORS[after], '--rb': RANK_COLORS[review.rankBefore], '--rg': RANK_GLOW[after] } },
@@ -66,7 +68,7 @@ export function createAdvancement(ctx: Ctx): { el: HTMLElement; update(s: Client
       h('div', { class: 'f-adv-foot' }, next1));
 
     // ---- page 2: skills ----
-    const cards = h('div', { class: 'f-adv-cards' });
+    const cards = h('div', { class: cx('f-adv-cards', `n${newSkills.length}`) });
     const done = button(ctx, 'Continue your journey', close, { kind: 'gold', key: 'Enter' });
     const page2el = h('div', { class: 'f-adv-p2' },
       h('div', { class: 'f-adv-kicker' }, 'Forged from your name'),
@@ -84,7 +86,7 @@ export function createAdvancement(ctx: Ctx): { el: HTMLElement; update(s: Client
     const at = (dt: number, run: () => void) => { t += dt; steps.push({ at: t, run }); };
     at(0, () => root.classList.add('s-title'));
     at(job.title.length * 45 + 700, () => root.classList.add('s-review'));
-    cats.forEach((c, i) => at(i === 0 ? 500 : 260, () => { c.row.classList.add('on'); setVar(c.fill, '--r', (c.c.score / 100).toFixed(3)); ctx.sfx('ui_click', 0.3); }));
+    cats.forEach((c, i) => at(i === 0 ? 500 : 260, () => { c.row.classList.add('on'); setVar(c.fill, '--r', c.c.neutral ? '1' : (c.c.score / 100).toFixed(3)); ctx.sfx('ui_click', 0.3); }));
     at(500, () => {
       root.classList.add('s-perf');
       setVar(perfFill, '--r', (review.performance / 100).toFixed(3));
@@ -100,7 +102,7 @@ export function createAdvancement(ctx: Ctx): { el: HTMLElement; update(s: Client
     at(900, () => { root.classList.add('s-next'); next1.focus(); });
     let idx = 0; let t0 = 0;
     sc.raf((now) => { if (!t0) t0 = now; while (idx < steps.length && now - t0 >= steps[idx].at) steps[idx++].run(); return idx < steps.length; });
-    const skip1 = () => { root.classList.add('instant'); while (idx < steps.length) steps[idx++].run(); perfNum.textContent = String(review.performance); requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('instant'))); };
+    const skip1 = () => { root.classList.add('instant'); while (idx < steps.length) steps[idx++].run(); perfNum.textContent = String(Math.round(review.performance)); requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('instant'))); };
 
     let cardTimers: number[] = [];
     const page2 = () => {

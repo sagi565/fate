@@ -41,7 +41,8 @@ export interface FxApi {
   syncZones(list: ZoneSnap[]): void;
   damage(events: DamageEvent[]): void;                              // numbers, hit sparks, hit-stop, shake
   death(x: number, y: number, color: string): void;
-  levelUp(x: number, y: number): void;
+  /** `label` (default true): draw the world-space "LEVEL UP" lettering — off when the DOM UI shows its own banner. */
+  levelUp(x: number, y: number, label?: boolean): void;
   rankAura(target: Phaser.GameObjects.Sprite, rank: Rank, rankPower: number, color: string): () => void; // returns disposer
   worldEvent(evt: WorldEventSnap | null, phase: 'omen' | 'start' | 'end'): void;      // weather, sky tint, screen effects
   hitStop(ms: number): void;
@@ -59,7 +60,7 @@ export interface AudioApi {
 export type SkillDefVisualSfx = SkillDef['visual']['sfx'];
 
 // ---------------- STORE (src/state/store.ts, owned by core) -------------------
-export interface ChatLine { channel: string; from: string; fromRank?: Rank; text: string; time: number; system?: boolean }
+export interface ChatLine { channel: string; from: string; fromRank?: Rank; text: string; time: number; system?: boolean; staff?: boolean; to?: string }
 export interface Toast { id: number; kind: 'info' | 'success' | 'warning' | 'loot' | 'event' | 'rank'; text: string }
 
 export interface ClientState {

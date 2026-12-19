@@ -234,7 +234,11 @@ export interface DeedLedger {
   sinceAdvance: Omit<DeedLedger, 'sinceAdvance' | 'mapsVisited'> & { mapsVisited: number; levelsGained: number; clanRankValue: number };
 }
 
-export interface ReviewCategoryScore { key: 'quests' | 'survival' | 'clan' | 'bosses' | 'pace' | 'economy' | 'pvp'; weight: number; score: number }
+export interface ReviewCategoryScore {
+  key: 'quests' | 'survival' | 'clan' | 'bosses' | 'pace' | 'economy' | 'pvp'; weight: number; score: number;
+  /** no data yet (never partied / fought a boss / traded / dueled): excluded from the average — can shield, never lift */
+  neutral?: boolean;
+}
 
 export interface AdvancementReview {
   performance: number;            // 0..100
@@ -243,6 +247,10 @@ export interface AdvancementReview {
   rankAfter: Rank;
   change: 'up' | 'down' | 'none';
   reason: string;
+  /** score with untried categories counted as 0 — promotion is judged on this (omitted by older reviewers) */
+  earned?: number;
+  /** true when this review could not demote (first advancement: Fate observes, it does not judge yet) */
+  grace?: boolean;
 }
 
 // ---------------------------------------------------------------------------

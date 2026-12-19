@@ -107,9 +107,10 @@ export function fallbackReview(input: ReviewInput): AdvancementReview {
   const th = REVIEW_THRESHOLDS[input.rank];
   const idx = RANK_INDEX[input.rank];
   const floor = Math.max(0, RANK_INDEX[input.birthRank] - 2);
+  const firstChapter = input.jobIndex !== undefined ? input.jobIndex <= 1 : input.level < 30;
   let rankAfter: Rank = input.rank;
   if (th.up !== null && performance >= th.up && idx < 5 && (RANKS[idx + 1] !== 'S' || input.sSeatAvailable)) rankAfter = RANKS[idx + 1];
-  else if (th.down !== null && performance < th.down && idx - 1 >= floor) rankAfter = RANKS[idx - 1];
+  else if (th.down !== null && performance < th.down && idx - 1 >= floor && !firstChapter) rankAfter = RANKS[idx - 1];
   const change = rankAfter === input.rank ? 'none' : RANK_INDEX[rankAfter] > idx ? 'up' : 'down';
   return {
     performance, categories: cats, rankBefore: input.rank, rankAfter, change,

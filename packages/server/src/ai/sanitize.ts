@@ -7,6 +7,7 @@
 import type {
   Archetype, ConceptEntry, Element, EventContext, EventDecision, QuestDraft, SkillIdea, WorldEventSnap,
 } from '@fate/shared';
+import { sanitizeIdea } from '@fate/skill-forge';
 import { isPornographic } from './moderation';
 
 export const ELEMENTS: readonly Element[] = [
@@ -119,10 +120,13 @@ export function sanitizeSkillIdeas(raw: unknown, opts: { maxUltimates: number })
   const out: SkillIdea[] = [];
   const seen = new Set<string>();
   let ultimates = 0;
-  for (const s of list) {
-    if (!isObj(s)) continue;
+  for (const item of list) {
+    if (!isObj(item) || !cleanText(item.name, 60)) continue;
+    // the Skill Forge's own normaliser first (kind aliases, string mechanics, drops empty fields),
+    // then our stricter checks: moderation, dedupe, ultimate cap, closed vocabularies
+    const s = sanitizeIdea(item) as unknown as Obj;
     const name = cleanText(s.name, 28);
-    const description = cleanText(s.description, 160);
+    const description = cleanText(s.description, 160) ?? cleanText(s.fantasy, 160);
     if (!name || !description || seen.has(name.toLowerCase())) continue;
     let kind = oneOf(s.kind, SKILL_KINDS) ?? 'active';
     if (kind === 'ultimate') {

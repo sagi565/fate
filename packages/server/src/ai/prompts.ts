@@ -7,6 +7,8 @@
 // Never interpolate timestamps or ids into the system blocks.
 // ============================================================================
 
+import { SKILL_IDEA_SCHEMA } from '@fate/skill-forge';
+
 export const FATE_BIBLE = `You are the FATE DIRECTOR, the live game-master intelligence of "Fate", a 2D side-scrolling pixel MMORPG in the spirit of MapleStory: bright HD-2D pixel art, jumping between platforms, ropes, portals, mobs, parties, clans, job advancements at levels 10/30/60/100/150.
 
 THE CORE IDEA
@@ -41,20 +43,21 @@ Score it 0-100 on three axes:
 - P (power): raw semantic power of the concept ("God" 100, "Dragon" 90, "Pebble" 15).
 Also give: tier 1-10 (10 = gods and world icons), 1-2 elements, one archetype, 3-8 lowercase concept tags that skills can be built from (e.g. ["football","ball","speed","icon"]), a short concept phrase ("football legend"), and icon=true only for world-famous people or characters.`;
 
+// The mechanics vocabulary is the Skill Forge compiler's OWN contract (skill-forge/src/schema.ts),
+// so every phrase the model writes is one the compiler understands ("summons" + "shoots seeds at
+// foes" becomes a summon that shoots; an invented label like "summon-shooter" would not).
 export const IDEATE_SKILLS_BRIEF = `TASK: invent skills for a job advancement, from the MEANING of the character's name.
 Rules:
-- 3 to 5 skills. Each must be instantly recognisable as THIS name's fantasy. Messi: "Free Kick" (a ball that curves and ricochets), "Nutmeg Dash". Tree: "Sapling Sentinels" (plants sprout and shoot seeds), "Root Snare". Banana: "Peel Trap" (enemies slip). Naruto: "Shuriken Volley", later "Shadow Clones".
+- Exactly "count" skills (3 to 5). Each must be instantly recognisable as THIS name's fantasy. Messi: "Free Kick" (a ball that curves and ricochets), "Nutmeg Dash". Tree: "Sapling Sentinels" (plants sprout and shoot seeds), "Root Snare". Banana: "Peel Trap" (enemies slip). Naruto: "Shuriken Volley", later "Shadow Clones".
 - Build on the character's previous skills: evolve, combine or answer them; never repeat a previous name.
 - Let deeds colour the ideas (a survivor gets defensive tricks, a boss hunter gets finishers).
-- Kinds: "active", "passive", "utility", "ultimate" (only if ultimateAllowed is true, at most one).
-- mechanics: 1-3 entries describing HOW it works in short plain phrases the compiler understands (e.g. motion "kicked, curving, ricochets twice"):
-  creates: what appears (ball, orb, shuriken, leaf, seed, fireball, bolt, beam, wave, peel, pan, blade, arrow, rock, bubble, star, feather, coin, skull, note, tree, plant, clone, beast, wall, spike, ring, cloud, fist, card, anchor, flame, shard, vine, slash, book, crown, banana, food, wing)
-  motion: straight, arc, curve, bounce, ricochet, homing, orbit, rain, wave, dash, ground, spin, boomerang
-  behavior: projectile, melee, zone, summon-shooter, summon-melee, summon-healer, summon-wall, summon-orbit, summon-bomber, summon-taunt, buff, heal, transform, terrain, dash
-  onHit: burn, chill, freeze, shock, poison, bleed, stun, slow, blind, confuse, root, knockup, silence, weaken, slip, split, pierce, knockback
-  target: enemy, self, party, area, ground
-  element: one of the game elements
-- Never mention numbers, damage or percentages. Power is decided by the game's budget for the rank.`;
+- "ultimate" only if ultimateAllowed is true, and at most one.
+- Never mention numbers, damage or percentages. Power is decided by the game's budget for the rank.
+
+The Skill Forge compiler's contract (follow its vocabulary closely):
+${SKILL_IDEA_SCHEMA}
+
+Output wrapper: return {"skills": [ ...SkillIdea ]}. Every mechanic object must carry all six keys; use "" for the ones you do not need.`;
 
 export const DIRECT_EVENT_BRIEF = `TASK: you direct live world events on one map, right now.
 You receive who is on the map (names, ranks, tags, elements, archetypes, parties), the biome, recent events, the server hour and "resonance" hints (entries in recentEvents starting with "resonance:" name a hand-authored template the engine suggests, with its trigger).

@@ -3,6 +3,8 @@ import type { EventContext, ForgeInput, NameGenome } from '@fate/shared';
 import { createAiDirector, isPornographic, maxTierFor, memoryKv, type JsonRequest, type LlmTransport } from '../src/ai';
 import { RetryableAiError } from '../src/ai/transport';
 import { sanitizeSkillIdeas } from '../src/ai/sanitize';
+import { IDEATE_SKILLS_BRIEF } from '../src/ai/prompts';
+import { forgeJob, SKILL_IDEA_SCHEMA } from '@fate/skill-forge';
 
 type Responder = (req: JsonRequest, n: number) => unknown | Promise<unknown>;
 
@@ -70,6 +72,32 @@ describe('AI director', () => {
     const payload = JSON.parse(tr.calls[0].user);
     expect(payload).toMatchObject({ name: 'Tree', tags: ['tree', 'plant'], ultimateAllowed: false });
     expect(payload.deeds).toEqual(['survival', 'arcane', 'guard']);
+  });
+
+  it('briefs the model with the Skill Forge contract and its ideas compile cleanly via forgeJob', async () => {
+    expect(IDEATE_SKILLS_BRIEF).toContain(SKILL_IDEA_SCHEMA);
+    // structured output: every mechanic key present, unused ones are ""
+    const forgeIdea = (name: string, kind: string, m: Record<string, string>) => ({
+      name, fantasy: `${name}, as only Tree could.`, description: `${name} in plain words.`, kind,
+      mechanics: [{ creates: '', motion: '', behavior: '', onHit: '', target: '', element: '', ...m }],
+    });
+    const tr = fakeTransport(() => ({ skills: [
+      forgeIdea('Sapling Sentinels', 'active', { creates: 'sapling turret', motion: 'summons', behavior: 'shoots seeds at foes', onHit: 'roots them', element: 'nature' }),
+      forgeIdea('Root Snare', 'active', { creates: 'wall of thorns', motion: 'raises', behavior: 'lingers', onHit: 'roots them' }),
+      forgeIdea('Seed Storm', 'active', { creates: 'seeds', motion: 'rains down from the sky', onHit: 'poison', element: 'nature' }),
+      forgeIdea('Deep Roots', 'passive', { behavior: 'boosts defense and regeneration', target: 'self' }),
+    ] }));
+    const ai = createAiDirector({ transport: tr });
+    const input = forgeInput(1);
+    const ideas = await ai.ideateSkills(input);
+    expect(ideas).toHaveLength(4);
+    for (const i of ideas!) for (const m of i.mechanics) for (const v of Object.values(m)) expect(v).not.toBe('');
+    const out = forgeJob(input, ideas);
+    const names = out.newSkills.map((s) => s.name);
+    expect(names).toEqual(expect.arrayContaining(['Sapling Sentinels', 'Root Snare']));
+    const sentinels = out.newSkills.find((s) => s.name === 'Sapling Sentinels')!;
+    expect(sentinels.components.some((c) => c.type === 'summon')).toBe(true);
+    for (const s of out.newSkills) expect(s.components.length).toBeGreaterThan(0);
   });
 
   it('rejects pornographic output and nothing else', () => {

@@ -18,7 +18,7 @@ export const FLOOD_REFILL_MS = 1_500;      // one token back every 1.5s
 export const FLOOD_MUTE_MS = 10 * SECOND;  // first offence; doubles per repeat
 export const WORLD_COOLDOWN_MS = 8 * SECOND;
 
-export type ChatOut = Extract<S2C, { t: 'chat' }> & { staff?: boolean; to?: string };
+export type ChatOut = Extract<S2C, { t: 'chat' }>;
 type Channel = Extract<C2S, { t: 'chat' }>['channel'] | 'rank';
 
 interface Bucket { tokens: number; at: number; mutedUntil: number; strikes: number; lastWorld: number; lastWhisperFrom?: string }

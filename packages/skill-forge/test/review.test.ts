@@ -24,6 +24,7 @@ describe('advancement review', () => {
     expect(p.categories.reduce((a, c) => a + c.weight, 0)).toBeCloseTo(1, 5);
     expect(p.performance).toBeGreaterThan(90);
     expect(performanceScore(awful, 60).performance).toBeLessThan(15);
+    expect(performanceScore(awful, 60).earned).toBeLessThanOrEqual(performanceScore(awful, 60).performance);
   });
 
   it('promotes a star performer by exactly one rank', () => {
@@ -71,6 +72,58 @@ describe('advancement review', () => {
     const fromA = review('A', 'A', good);
     expect(fromE.change).toBe('up');
     expect(fromA.change).toBe('none');
+  });
+});
+
+describe('advancement review fairness', () => {
+  // a normal first session: Lv 1 -> 10 in ~75 min, a couple of quests, one death, nothing social yet
+  const freshNormal: Since = { ...zero, kills: 90, deaths: 1, questsDone: 3, levelsGained: 9, playTimeSec: 75 * 60, glyphEarned: 2500, mapsVisited: 3 };
+  // FATE_DEV /level: no play time, no quests, no deaths
+  const freshDev: Since = { ...zero, levelsGained: 9, playTimeSec: 0 };
+  // a clearly bad run: many deaths, no quests, crawling pace
+  const bad: Since = { ...zero, kills: 300, deaths: 40, questsDone: 0, levelsGained: 20, playTimeSec: 3600 * 25 };
+  // a reasonable Lv 10 -> 30 run: solo-ish, a few quests, some deaths, one boss
+  const steady: Since = { ...zero, kills: 900, deaths: 5, questsDone: 10, bossKills: 1, levelsGained: 20, playTimeSec: 3600 * 7, partiesJoined: 1, partyTimeSec: 1800, glyphEarned: 40_000, tradesDone: 1 };
+  const at = (rank: Rank, s: Since, level: number, jobIndex: number, birthRank: Rank = rank) =>
+    reviewAdvancement({ rank, birthRank, ledgerSinceAdvance: s, level, jobIndex, sSeatAvailable: true });
+
+  it('untouched categories are neutral and excluded, not zero', () => {
+    const p = performanceScore(freshNormal, 10);
+    const neutral = p.categories.filter((c) => c.neutral).map((c) => c.key).sort();
+    expect(neutral).toEqual(['bosses', 'clan', 'economy', 'pvp']);
+    expect(p.performance).toBeGreaterThanOrEqual(REVIEW_THRESHOLDS.S.down! + 5);
+  });
+
+  it('a normally-playing new character keeps every rank at the first advancement', () => {
+    for (const rank of ['S', 'A', 'B', 'C', 'D'] as Rank[]) {
+      expect(at(rank, freshNormal, 10, 1).rankAfter).toBe(rank);
+      expect(at(rank, freshDev, 10, 1).rankAfter).toBe(rank);
+    }
+  });
+
+  it('the first advancement never demotes, even a bad start (grace)', () => {
+    const r = at('S', bad, 10, 1);
+    expect(r.rankAfter).toBe('S');
+    expect(r.grace).toBe(true);
+    // inferred from level when jobIndex is missing
+    expect(reviewAdvancement({ rank: 'A', birthRank: 'A', ledgerSinceAdvance: bad, level: 12, sSeatAvailable: true }).rankAfter).toBe('A');
+  });
+
+  it('neutral categories cannot buy a promotion: a fresh E stays E', () => {
+    const r = at('E', freshNormal, 10, 1);
+    expect(r.change).toBe('none');
+    expect(r.earned!).toBeLessThan(REVIEW_THRESHOLDS.E.up!);
+  });
+
+  it('a reasonable player keeps rank at later reviews', () => {
+    for (const rank of ['S', 'A', 'B', 'C', 'D'] as Rank[]) expect(at(rank, steady, 30, 2).rankAfter).toBe(rank);
+  });
+
+  it('a clearly bad player can drop one rank at later reviews', () => {
+    expect(at('S', bad, 30, 2).rankAfter).toBe('A');
+    expect(at('A', bad, 30, 2).rankAfter).toBe('B');
+    expect(at('B', bad, 60, 3).rankAfter).toBe('C');
+    expect(at('C', bad, 60, 3).rankAfter).toBe('D');
   });
 });
 

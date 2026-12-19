@@ -58,10 +58,11 @@ function commonEntry(word: string, kind: keyof typeof COMMON_VALUES, band: numbe
 }
 
 function nameEntry(word: string, surname: boolean): LexEntry {
+  const proper = word.charAt(0).toUpperCase() + word.slice(1); // a person's name reads capitalised
   return {
     word, C: surname ? 26 : 32, A: surname ? 18 : 22, P: surname ? 12 : 14, tier: 9, elements: ['none'],
     archetype: 'ordinary', tags: ['person', surname ? 'surname' : 'given_name'],
-    concept: surname ? `someone of house ${word}` : `someone called ${word}`, kind: 'name',
+    concept: surname ? `someone of house ${proper}` : `someone called ${proper}`, kind: 'name',
   };
 }
 

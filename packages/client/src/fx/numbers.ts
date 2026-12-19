@@ -81,7 +81,7 @@ export class DamageNumbers {
     const pop: Pop = {
       c, glyphs, age: 0, life,
       x: spec.x + (isLabel ? 0 : (Math.random() - 0.5) * 10), y: baseY,
-      vx: isLabel ? 0 : (Math.random() - 0.5) * 24, vy: spec.kind === 'heal' ? -52 : isLabel ? -26 : -150, gy: spec.kind === 'heal' ? 30 : isLabel ? 0 : 215,
+      vx: isLabel ? 0 : (Math.random() - 0.5) * 24, vy: spec.kind === 'heal' ? -52 : isLabel ? -26 : -130, gy: spec.kind === 'heal' ? 30 : isLabel ? 0 : 215,
       kind: spec.kind, targetId: spec.targetId, born: now, baseScale: spec.big ? 1.25 : 1, big: set === 'c', hold: true, tagged: !!spec.status && !isLabel,
     };
     // a stacked number rides along with the one beneath it so the column rises as one

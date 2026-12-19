@@ -97,7 +97,8 @@ class FxEngine implements FxApi {
       const mine = !ctx.localId || e.sourceId === ctx.localId;
       const onMe = !!ctx.localId && e.targetId === ctx.localId;
       // numbers float from above the head
-      const headY = ref ? ctx.bodyY(ref.y) - (ref.height ?? ctx.config.bodyHeight) * 0.5 - 6 : e.y - 26;
+      const h = ref?.height ?? ctx.config.bodyHeight;
+      const headY = ref ? ctx.bodyY(ref.y, h) - h * 0.5 - 6 : e.y - 26;
       const x = ref?.x ?? e.x;
       const kind = e.heal ? 'heal' : e.amount <= 0 ? 'miss' : onMe ? 'hurt' : e.crit ? 'crit' : 'normal';
       const text = kind === 'miss' ? 'MISS' : (e.heal ? '+' : '') + Math.round(Math.abs(e.amount)).toString();
@@ -145,8 +146,8 @@ class FxEngine implements FxApi {
 
   death(x: number, y: number, color: string): void { if (this.ctx) death(this.ctx, x, y, color); }
 
-  levelUp(x: number, y: number): void {
-    if (this.ctx && this.numbers) { const n = this.numbers; levelUp(this.ctx, x, y, { spawn: (s) => n.spawn(s) }); }
+  levelUp(x: number, y: number, label = true): void {
+    if (this.ctx && this.numbers) { const n = this.numbers; levelUp(this.ctx, x, y, { spawn: (s) => n.spawn(s) }, label); }
   }
 
   rankAura(target: Phaser.GameObjects.Sprite, rank: Rank, rankPower: number, color: string): () => void {

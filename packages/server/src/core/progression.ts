@@ -75,7 +75,7 @@ export class Progression {
       p.send({ t: 'levelUp', level: c.level, canAdvance: canAdvance(c) });
       this.game.hook('onLevelUp', (s) => s.onLevelUp?.(p.id, c.level));
       if (canAdvance(c) && c.level === nextAdvanceLevel(c)) {
-        p.send({ t: 'notify', kind: 'rank', text: `Your story is ready for a new chapter. Visit Archivist Oren in Hearthmere (or press Advance).` });
+        p.send({ t: 'notify', kind: 'rank', text: `Your story is ready for a new chapter. Visit Archivist Oren in Hearthmere.` });
       }
     }
     if (c.level >= LEVEL_CAP) c.xp = 0;
@@ -162,6 +162,7 @@ export class Progression {
       // 1) performance review may promote/demote one rank
       const review = forge.reviewAdvancement({
         rank: c.rank, birthRank: c.genome.birthRank, ledgerSinceAdvance: c.ledger.sinceAdvance, level: c.level, sSeatAvailable: this.game.sSeatAvailable(),
+        jobIndex: c.job.index + 1,
       });
       if (review.rankAfter !== c.rank) this.setRank(c, review.rankAfter, review.reason);
 

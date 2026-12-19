@@ -101,7 +101,7 @@ export function death(ctx: FxCtx, x: number, y: number, colorHex: string): void 
 }
 
 /** Pillar of light + rising stars + "LEVEL UP" lettering. */
-export function levelUp(ctx: FxCtx, x: number, y: number, numbers: { spawn: (s: NumberSpec) => void }): void {
+export function levelUp(ctx: FxCtx, x: number, y: number, numbers: { spawn: (s: NumberSpec) => void }, label = true): void {
   const fy = ctx.feetY(y), gold = 0xffd86a;
   ctx.screenFlash(0xfff4c0, 0.22, 380);
   // twin pillars: wide warm glow + narrow white core, anchored at the feet
@@ -115,5 +115,5 @@ export function levelUp(ctx: FxCtx, x: number, y: number, numbers: { spawn: (s: 
       life: rnd(800, 1400), delay: rnd(0, 500), tint: [0xffffff, pick([gold, 0xfff4c0, 0xffb040])], blend: 'add', vrot: rnd(-4, 4), flicker: 0.25, scale: [1, 0.5] });
   }
   for (let i = 0; i < 8; i++) ctx.p.emit({ frame: 'core', x: x + rnd(-14, 14), y: fy - rnd(10, 60), vy: rnd(-50, -20), wobble: [4, 1], life: rnd(900, 1300), delay: rnd(100, 700), scale: [0.35, 0.05], tint: gold, blend: 'add' });
-  numbers.spawn({ x, y: ctx.bodyY(y) - 34, targetId: `lvl:${x}`, text: 'LEVEL UP', kind: 'banner', color: gold });
+  if (label) numbers.spawn({ x, y: ctx.bodyY(y) - 34, targetId: `lvl:${x}`, text: 'LEVEL UP', kind: 'banner', color: gold });
 }

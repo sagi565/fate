@@ -407,11 +407,16 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  private lastLevelFxAt = -Infinity;
   private onLevelUp(): void {
     const { mods, store } = this.ctx;
     if (!this.self) return;
-    safe(() => mods.fx.levelUp(this.self!.x, this.self!.y), undefined);
-    safe(() => mods.audio.sfx('levelup'), undefined);
+    // several levels in one burst (quest turn-in, dev /level) play ONE pillar, not a strobe
+    if (this.time.now - this.lastLevelFxAt < 1500) return;
+    this.lastLevelFxAt = this.time.now;
+    // the DOM UI shows its own centre-stage banner and plays the sting; don't double either
+    safe(() => mods.fx.levelUp(this.self!.x, this.self!.y, !mods.real.ui), undefined);
+    if (!mods.real.ui) safe(() => mods.audio.sfx('levelup'), undefined);
     const me = store.get().me;
     if (me) safe(() => mods.audio.leitmotif(me.genome), undefined);
     this.director.zoomPunch(0.06);

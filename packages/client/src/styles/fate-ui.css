@@ -699,8 +699,10 @@
 
 /* ================================================================= CHAT === */
 .f-chat { position: absolute; left: 4rem; bottom: 9rem; width: 208rem; pointer-events: auto; display: flex; flex-direction: column;
-  background: linear-gradient(180deg, rgba(10,8,18,.55), rgba(10,8,18,.78)); box-shadow: 0 0 0 1rem rgba(7,6,12,.8), inset 0 1rem 0 rgba(255,255,255,.05);
-  transition: opacity .6s, background .4s; }
+  /* at rest the chat is a soft shade that lets the world through; it firms up on hover/focus */
+  background: linear-gradient(180deg, rgba(10,8,18,.08), rgba(10,8,18,.5) 70%); box-shadow: 0 0 0 1rem rgba(7,6,12,.35);
+  transition: opacity .6s, background .4s, box-shadow .4s; }
+.f-chat:hover { background: linear-gradient(180deg, rgba(10,8,18,.55), rgba(10,8,18,.78)); box-shadow: 0 0 0 1rem rgba(7,6,12,.8), inset 0 1rem 0 rgba(255,255,255,.05); }
 .f-chat.focus { background: rgba(10,8,18,.9); box-shadow: 0 0 0 1rem var(--ink), inset 0 0 0 1rem rgba(241,215,154,.25); }
 .f-chat.idle { opacity: .55; background: rgba(10,8,18,.25); }
 .f-chat.idle .f-chat-tabs, .f-chat.idle .f-chat-bar { opacity: 0; }
@@ -711,6 +713,10 @@
 .f-chat-tab.unread::after { content: ''; position: absolute; right: 1rem; top: 1rem; width: 2rem; height: 2rem; background: var(--cc); }
 .f-chat-log { -webkit-mask: linear-gradient(180deg, transparent 0, #000 8rem); mask: linear-gradient(180deg, transparent 0, #000 8rem); height: 74rem; overflow-y: auto; padding: 2rem 4rem; display: flex; flex-direction: column; gap: 0; scrollbar-width: none; user-select: text; -webkit-user-select: text; }
 .f-chat-log::-webkit-scrollbar { display: none; }
+/* newest lines sit on the input bar, like every MMO chat (margin-top:auto keeps the box scrollable) */
+.f-chat-log > :first-child { margin-top: auto; }
+/* tabs only when you reach for the chat — at rest they would sit on top of the world */
+.f-chat:not(:hover):not(.focus) .f-chat-tabs { opacity: 0; }
 .f-cl { font-family: var(--f-chat); font-size: 9rem; line-height: 8rem; color: #e8e2f4; text-shadow: 1rem 1rem 0 rgba(0,0,0,.8); word-break: break-word; padding: 0.5rem 0; animation: f-line-in .25s var(--ease-out); }
 @keyframes f-line-in { from { opacity: 0; transform: translateX(-3rem); } }
 .f-cl-time { color: #5d5672; margin-right: 3rem; font-size: 7rem; }
@@ -719,6 +725,7 @@
 .f-cl .f-name:hover { text-decoration: underline; }
 .f-cl .f-staff { width: 6rem; height: 6rem; font-size: 5rem; vertical-align: 0; }
 .f-cl-colon { color: #8a83a8; }
+.f-cl-dir { color: var(--cc); opacity: .8; }
 .ch-world .f-cl-text { color: #ffd8b0; } .ch-party .f-cl-text { color: #b8f0bc; } .ch-clan .f-cl-text { color: #bfe2ff; } .ch-whisper .f-cl-text { color: #ffc8ea; }
 .ch-system { color: var(--gold); font-style: italic; }
 .ch-system .f-cl-text { color: var(--gold); }
@@ -887,6 +894,8 @@
 .f-lvup { position: relative; display: flex; flex-direction: column; align-items: center; }
 .f-lvup-rays { position: absolute; top: 50%; left: 50%; width: 200rem; height: 200rem; margin: -100rem 0 0 -100rem; background: repeating-conic-gradient(rgba(255,230,140,.18) 0 8deg, transparent 8deg 24deg); -webkit-mask: radial-gradient(circle, #000, transparent 65%); mask: radial-gradient(circle, #000, transparent 65%); animation: f-rays 12s linear infinite; }
 .f-lvup-kicker { position: relative; font-family: var(--f-label); font-weight: 700; font-size: 14rem; letter-spacing: 4rem; color: #fff2a8; text-shadow: var(--outline), 0 0 10rem rgba(255,216,74,.6); text-transform: uppercase; }
+.f-lvup-num.bump { animation: f-lvup-bump .22s var(--ease-out); }
+@keyframes f-lvup-bump { 0% { transform: scale(1.25); } 100% { transform: none; } }
 .f-lvup-num { position: relative; font-size: 56rem; font-weight: 700; line-height: 1; color: #fff8e0; text-shadow: 0 3rem 0 #8a5a1a, 3rem 0 0 var(--ink), -3rem 0 0 var(--ink), 0 -3rem 0 var(--ink), 0 6rem 0 var(--ink); }
 .f-lvup-sub, .f-lvup-adv { position: relative; margin-top: 4rem; font-size: 8rem; color: var(--text); text-shadow: var(--outline); display: flex; gap: 4rem; align-items: center; }
 .f-lvup-adv { color: var(--gold); padding: 3rem 8rem; background: rgba(8,6,14,.85); box-shadow: 0 0 0 1rem var(--gold-3); }
@@ -963,6 +972,9 @@
 .f-rev-cat-bar { height: 5rem; background: rgba(0,0,0,.5); box-shadow: 0 0 0 1rem var(--ink); overflow: hidden; }
 .f-rev-cat-bar i { display: block; height: 100%; transform-origin: 0 0; transform: scaleX(var(--r, 0)); transition: transform .6s var(--ease-out); background: linear-gradient(180deg, #e0d8ff 0 1rem, #8a7ac8 1rem); }
 .f-rev-cat-v { font-family: var(--f-label); font-size: 6rem; text-align: right; color: var(--text); font-weight: 400; }
+.f-rev-cat.neutral.on { opacity: .55; }
+.f-rev-cat.neutral .f-rev-cat-bar i { background: repeating-linear-gradient(135deg, rgba(200,192,230,.35) 0 2rem, transparent 2rem 4rem); }
+.f-rev-cat.neutral .f-rev-cat-v { color: var(--text-faint); }
 .f-rev-moment { width: 150rem; display: flex; flex-direction: column; align-items: center; text-align: center; opacity: 0; transform: scale(.8); transition: opacity .5s, transform .6s var(--ease-back); }
 .s-moment .f-rev-moment { opacity: 1; transform: none; }
 .f-rev-moment-k { font-family: var(--f-label); font-weight: 700; font-size: 10rem; letter-spacing: 3rem; text-transform: uppercase; color: var(--text-dim); }
@@ -984,7 +996,10 @@
 .f-adv-foot { position: absolute; left: 0; right: 0; bottom: 20rem; display: flex; justify-content: center; opacity: 0; transition: opacity .6s; }
 .s-next .f-adv-p1 .f-adv-foot, .s-done .f-adv-p2 .f-adv-foot { opacity: 1; }
 .f-adv-p2-title { font-size: 22rem; font-weight: 700; color: #fff3d6; margin: 4rem 0 12rem; text-shadow: 0 2rem 0 var(--ink); }
-.f-adv-cards { display: flex; gap: 8rem; justify-content: center; align-items: stretch; padding: 0 20rem; }
+.f-adv-cards { display: flex; flex-wrap: wrap; gap: 8rem; justify-content: center; align-items: stretch; max-width: 516rem; }
+/* 4 skills read best as 2×2; 5 as 3+2 (one row of 4–5 cards would overflow the 640-wide view) */
+.f-adv-cards.n4 { max-width: 344rem; }
+.f-adv-cards.n4 .f-adv-card, .f-adv-cards.n5 .f-adv-card, .f-adv-cards.n6 .f-adv-card { width: 164rem; }
 .f-adv-card { width: 164rem; animation: f-card-in .6s var(--ease-back) both; }
 .f-adv-card.nodelay { animation-duration: .01s; }
 @keyframes f-card-in { 0% { opacity: 0; transform: translateY(20rem) rotateY(80deg) scale(.9); } 100% { opacity: 1; transform: none; } }

@@ -35,13 +35,25 @@ export function createBanners(ctx: Ctx): { el: HTMLElement; update(s: ClientStat
   };
   const moment = (node: HTMLElement, ms: number) => { queue.push({ node, ms }); if (!busy) next(); };
 
+  // Several levels at once (a big quest turn-in, /level in dev) coalesce into ONE moment that
+  // counts up to the newest level instead of queueing a banner per level.
+  let lvShown: { node: HTMLElement; num: HTMLElement; sub: HTMLElement } | null = null;
   scope.add(ctx.store.on('levelUp', (m) => {
+    const subFor = (adv: boolean) => adv
+      ? h('div', { class: 'f-lvup-adv' }, glyphImg('star', '#ffd84a', 'f-glyph-sm'), 'A new path opens. Seek Archivist Oren in Hearthmere.')
+      : h('div', { class: 'f-lvup-sub' }, '+5 attribute points');
+    if (lvShown && (lvShown.node.isConnected || queue.some((q) => q.node === lvShown!.node)) && !lvShown.node.classList.contains('out')) {
+      text(lvShown.num, String(m.level));
+      lvShown.num.classList.remove('bump'); void lvShown.num.offsetWidth; lvShown.num.classList.add('bump');
+      if (m.canAdvance) { const sub = subFor(true); lvShown.sub.replaceWith(sub); lvShown.sub = sub; }
+      return;
+    }
     ctx.sfx('levelup');
-    moment(h('div', { class: 'f-lvup' },
-      h('div', { class: 'f-lvup-rays' }),
-      h('div', { class: 'f-lvup-kicker' }, 'Level Up'),
-      h('div', { class: 'f-lvup-num' }, String(m.level)),
-      m.canAdvance ? h('div', { class: 'f-lvup-adv' }, glyphImg('star', '#ffd84a', 'f-glyph-sm'), 'A new path opens. Seek the Oracle to advance.') : h('div', { class: 'f-lvup-sub' }, '+5 attribute points')), m.canAdvance ? 3600 : 2400);
+    const num = h('div', { class: 'f-lvup-num' }, String(m.level));
+    const sub = subFor(m.canAdvance);
+    const node = h('div', { class: 'f-lvup' }, h('div', { class: 'f-lvup-rays' }), h('div', { class: 'f-lvup-kicker' }, 'Level Up'), num, sub);
+    lvShown = { node, num, sub };
+    moment(node, m.canAdvance ? 3600 : 2400);
   }));
 
   scope.add(ctx.store.on('rankChange', (m) => {

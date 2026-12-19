@@ -35,9 +35,12 @@ export function createDialog(ctx: Ctx): { el: HTMLElement; update(s: ClientState
     const d = ctx.s().dialog; if (!d) return;
     const str = d.lines[line] ?? '';
     clearInterval(typing); shown = 0; textEl.textContent = ''; more.classList.remove('on');
+    // time-based, so a busy frame never slows the reading speed (~45 chars/s)
+    const t0 = performance.now();
     typing = window.setInterval(() => {
-      shown += 1; textEl.textContent = str.slice(0, shown);
-      if (shown % 3 === 0) ctx.sfx('ui_click', 0.08);
+      const next = Math.min(str.length, Math.max(shown + 1, Math.floor((performance.now() - t0) / 22)));
+      if (Math.floor(next / 3) > Math.floor(shown / 3)) ctx.sfx('ui_click', 0.08);
+      shown = next; textEl.textContent = str.slice(0, shown);
       if (shown >= str.length) { clearInterval(typing); more.classList.add('on'); renderOptions(); }
     }, 22);
   };
@@ -157,7 +160,8 @@ export function createDialog(ctx: Ctx): { el: HTMLElement; update(s: ClientState
     if (!ctx.s().dialog || e.repeat) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
-    if (view === 'talk' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); advance(); }
+    // stopPropagation: Space must page the dialog, not also make the hero jump
+    if (view === 'talk' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); e.stopPropagation(); advance(); }
     else if (view === 'talk' && /^[1-9]$/.test(e.key)) {
       const b = opts.querySelector<HTMLButtonElement>(`[data-k="${e.key}"]`);
       if (b) { e.preventDefault(); e.stopPropagation(); b.click(); }

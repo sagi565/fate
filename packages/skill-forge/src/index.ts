@@ -6,7 +6,7 @@ export { forgeJob, forgeSeed, planJob, basicAttackFor, templateIdea, ENGINE_VERS
 export { compileIdea, sanitizeIdea, parseMechanicString, classify, describe, type CompileContext, type Mechanic } from './compile';
 export { skillBudget, skillCost, balanceSkill, rankCoefficient, componentCost, mpCostFor, KIND_BUDGET, LIMITS, MIN_FILL } from './budget';
 export { deedVectorFromLedger, deedFingerprint, dominantDeeds, neutralDeeds, DEED_AXES } from './deeds';
-export { reviewAdvancement, performanceScore, categoryScores, nameFloor } from './review';
+export { reviewAdvancement, performanceScore, categoryScores, nameFloor, untouched, isGraceReview, NEUTRAL_CATEGORY_SCORE } from './review';
 export { jobTitleFor, jobFlavor, baseTitle, RANK_FAMILY } from './jobs';
 export { SKILL_IDEA_SCHEMA, SKILL_IDEA_JSON_SCHEMA } from './schema';
 export { skillVisual, ELEMENT_COLORS } from './visual';

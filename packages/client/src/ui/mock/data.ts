@@ -202,9 +202,10 @@ export const EVENT: WorldEventSnap = {
 export function reviewFor(change: 'up' | 'down' | 'none', before: Rank, after: Rank): AdvancementReview {
   const scores = change === 'up' ? [92, 81, 74, 66, 88, 70, 55] : change === 'down' ? [22, 8, 0, 10, 30, 40, 12] : [64, 58, 40, 35, 60, 52, 20];
   const keys = ['quests', 'survival', 'clan', 'bosses', 'pace', 'economy', 'pvp'] as const;
-  const w = [25, 20, 15, 15, 10, 10, 5];
-  const cats = keys.map((key, i) => ({ key, weight: w[i], score: scores[i] }));
-  const perf = Math.round(cats.reduce((a, c) => a + (c.score * c.weight) / 100, 0));
+  const w = [0.25, 0.2, 0.15, 0.15, 0.1, 0.1, 0.05];
+  const cats = keys.map((key, i) => ({ key, weight: w[i], score: scores[i], ...(change === 'none' && key === 'pvp' ? { neutral: true } : {}) }));
+  const active = cats.filter((c) => !('neutral' in c));
+  const perf = Math.round(active.reduce((a, c) => a + c.score * c.weight, 0) / active.reduce((a, c) => a + c.weight, 0));
   return {
     performance: perf, categories: cats, rankBefore: before, rankAfter: after, change,
     reason: change === 'up' ? 'Your deeds outgrew your name. The world takes notice.' : change === 'down' ? 'You fell too often and walked alone. Fate loosens its grip.' : 'Steady hands. Your rank holds.',

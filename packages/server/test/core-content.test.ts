@@ -34,6 +34,10 @@ function reachable(map: MapDef): Set<number> {
 }
 
 describe('world content', () => {
+  it('every map keeps ~100px of ground below groundY so the bottom HUD never hides nameplates', () => {
+    for (const m of MAPS) expect(m.height - m.groundY, m.id).toBe(100);
+  });
+
   it('has at least 12 maps with unique ids across biomes, incl. class zones and PvP', () => {
     expect(MAPS.length).toBeGreaterThanOrEqual(12);
     expect(new Set(MAPS.map((m) => m.id)).size).toBe(MAPS.length);

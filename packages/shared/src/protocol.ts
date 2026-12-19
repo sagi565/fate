@@ -65,7 +65,9 @@ export type S2C =
   | { t: 'levelUp'; level: number; canAdvance: boolean }
   | { t: 'advancement'; job: JobInstance; newSkills: SkillDef[]; review: AdvancementReview }
   | { t: 'rankChange'; from: Rank; to: Rank; reason: string }
-  | { t: 'chat'; channel: string; from: string; fromRank?: Rank; text: string; time: number; system?: boolean }
+  | { t: 'chat'; channel: string; from: string; fromRank?: Rank; text: string; time: number; system?: boolean;
+      /** sender is verified staff (badge; nobody can impersonate it) */ staff?: boolean;
+      /** whisper recipient (display name) — set on both the sender's echo and the recipient's copy */ to?: string }
   | { t: 'notify'; kind: 'info' | 'success' | 'warning' | 'loot' | 'event' | 'rank'; text: string }
   | { t: 'worldEvent'; event: WorldEventSnap; phase: 'omen' | 'start' | 'end'; result?: string }
   | { t: 'npcDialog'; npcId: string; name: string; lines: string[]; shop?: { itemId: string; price: number }[]; quests?: QuestState[]; canAdvance?: boolean }
@@ -73,7 +75,9 @@ export type S2C =
   | { t: 'clan'; clan: ClanState | null } | { t: 'clanInvite'; clanId: string; clanName: string; from: string }
   | { t: 'tradeInvite'; tradeId: string; from: string }
   | { t: 'trade'; tradeId: string; you: { items: InventoryEntry[]; glyph: number; locked: boolean; confirmed: boolean }; them: { name: string; items: InventoryEntry[]; glyph: number; locked: boolean; confirmed: boolean }; status: 'open' | 'done' | 'cancelled' }
-  | { t: 'duelInvite'; duelId: string; from: string } | { t: 'duel'; duelId: string; a: string; b: string; status: 'countdown' | 'fight' | 'done'; winner?: string }
+  | { t: 'duelInvite'; duelId: string; from: string } | { t: 'duel'; duelId: string;
+      /** display names (shown to players) */ a: string; b: string; status: 'countdown' | 'fight' | 'done'; winner?: string;
+      /** entity ids of the duelists / winner */ aId?: string; bId?: string; winnerId?: string }
   | { t: 'quests'; quests: QuestState[] }
   | { t: 'playerInfo'; id: string; name: string; genome: Pick<NameGenome, 'palette' | 'appearance' | 'elements' | 'archetype' | 'flags' | 'display'>; rank: Rank; rankPower: number; jobTitle: string; level: number; clan?: string }
   | { t: 'pong'; ts: number; serverTime: number }

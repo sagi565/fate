@@ -24,7 +24,8 @@ describe('duels', () => {
     w.tick();
     const end = w.last(a, 'duel')!;
     expect(end.status).toBe('done');
-    expect(end.winner).toBe(a.id);
+    expect(end.winnerId).toBe(a.id);
+    expect(end.winner).toBe(a.name);
     expect(w.flags.get(a.id)!.duel.on).toBe(false);
     expect(a.char.glyph).toBe(4000 + 2000 - Math.floor(1000 * RANK_MARKET_TAX.E));
     expect(b.char.glyph).toBe(4000);
@@ -55,7 +56,7 @@ describe('duels', () => {
     w.say(a, '/duel Kevin 50'); w.say(b, '/accept'); w.advance(3100);
     b.mapId = 'field';
     w.social.onMapChange!(b, 'town', 'field');
-    expect(w.last(a, 'duel')!.winner).toBe(a.id);
+    expect(w.last(a, 'duel')!.winnerId).toBe(a.id);
 
     const c = w.add('Tree', { glyph: 100 }), d = w.add('Rock', { glyph: 100 });
     w.say(c, '/duel Rock 40'); w.say(d, '/accept'); w.advance(3100);

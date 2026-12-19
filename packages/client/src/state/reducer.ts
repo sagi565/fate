@@ -6,7 +6,7 @@
 // ============================================================================
 import type { CharacterState, S2C } from '@fate/shared';
 import { RANK_CLASS_NAME, RANK_INDEX } from '@fate/shared';
-import type { ClientState, Toast } from '../contracts';
+import type { ChatLine, ClientState, Toast } from '../contracts';
 
 export const CHAT_MAX = 200;
 
@@ -81,10 +81,7 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
       return out(patchMe(s, msg.patch));
 
     case 'levelUp':
-      toasts.push({
-        kind: 'success',
-        text: msg.canAdvance ? `Level ${msg.level}! Your fate can advance — seek a job master.` : `Level ${msg.level}!`,
-      });
+      // no toast: the centre-stage banner celebrates it, and the server's own notice says where to advance
       return out(patchMe(s, { level: msg.level }));
 
     case 'advancement': {
@@ -92,7 +89,8 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
         ? {
             ...s.me,
             job: msg.job,
-            jobHistory: [...s.me.jobHistory.filter((j) => j.index !== msg.job.index), msg.job],
+            // server semantics: jobHistory holds the PREVIOUS jobs; the new one becomes `job`
+            jobHistory: s.me.job.index === msg.job.index ? s.me.jobHistory : [...s.me.jobHistory.filter((j) => j.index !== s.me!.job.index), s.me.job],
             skills: [...s.me.skills.filter((k) => !msg.newSkills.some((n) => n.id === k.id)), ...msg.newSkills],
             rank: msg.review.rankAfter,
             lastReview: msg.review,
@@ -111,7 +109,7 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
     }
 
     case 'chat': {
-      const line = { channel: msg.channel, from: msg.from, fromRank: msg.fromRank, text: msg.text, time: msg.time, system: msg.system };
+      const line: ChatLine = { channel: msg.channel, from: msg.from, fromRank: msg.fromRank, text: msg.text, time: msg.time, system: msg.system, staff: msg.staff, to: msg.to };
       const chat = s.chat.length >= CHAT_MAX ? [...s.chat.slice(-(CHAT_MAX - 1)), line] : [...s.chat, line];
       return out({ ...s, chat });
     }

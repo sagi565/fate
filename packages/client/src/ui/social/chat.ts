@@ -48,12 +48,18 @@ export function createChat(ctx: Ctx): { el: HTMLElement; update(s: ClientState, 
   const line = (l: ChatLine) => {
     const ch = l.system ? 'system' : l.channel;
     const t = new Date(l.time); const hh = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-    const name = l.system ? null : nameSpan(l.from, l.fromRank, ctx.staff.has(l.from));
-    if (name) name.addEventListener('click', () => { whisperTo = l.from; sendChan = 'whisper'; renderChan(); input.focus(); });
-    return h('div', { class: cx('f-cl', `ch-${ch}`), style: { '--cc': CHAN_COLORS[ch] ?? '#e8e2f4' } },
+    if (l.staff && !l.system) ctx.staff.add(l.from);
+    // whispers: my own echo reads "To Kevin", an incoming one reads "From Kevin"
+    const me = ctx.s().me?.genome.display;
+    const outgoing = l.channel === 'whisper' && !!l.to && l.from === me && l.to !== me;
+    const who = outgoing ? l.to! : l.from;
+    const name = l.system ? null : nameSpan(who, outgoing ? undefined : l.fromRank, outgoing ? ctx.staff.has(who) : (l.staff || ctx.staff.has(l.from)));
+    if (name) name.addEventListener('click', () => { whisperTo = who; sendChan = 'whisper'; renderChan(); input.focus(); });
+    const dir = l.channel === 'whisper' && !l.system ? h('span', { class: 'f-cl-dir' }, outgoing ? 'To ' : 'From ') : null;
+    return h('div', { class: cx('f-cl', `ch-${ch}`, l.staff && 'staff'), style: { '--cc': CHAN_COLORS[ch] ?? '#e8e2f4' } },
       h('span', { class: 'f-cl-time' }, hh),
       CHAN_TAG[ch] ? h('span', { class: 'f-cl-tag' }, CHAN_TAG[ch]) : null,
-      name, name ? h('span', { class: 'f-cl-colon' }, ': ') : null,
+      dir, name, name ? h('span', { class: 'f-cl-colon' }, ': ') : null,
       h('span', { class: 'f-cl-text' }, l.text));
   };
   const renderLog = (s: ClientState) => {
@@ -156,7 +162,7 @@ export function createChat(ctx: Ctx): { el: HTMLElement; update(s: ClientState, 
       if (s.chat === prev.chat) return;
       const fresh = s.chat.length > prev.chat.length ? s.chat.slice(prev.chat.length) : [];
       for (const l of fresh) {
-        if (l.channel === 'whisper' && l.from !== s.me?.genome.display) lastWhisperFrom = l.from;
+        if (l.channel === 'whisper' && !l.system && l.from !== s.me?.genome.display) lastWhisperFrom = l.from;
         const ch = (l.system ? null : l.channel) as Chan | null;
         if (ch && ch !== tab && tab !== 'all' && TABS.some((t) => t.id === ch)) unread.add(ch);
       }

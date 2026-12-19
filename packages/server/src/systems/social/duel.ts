@@ -40,6 +40,7 @@ export interface Duel {
   kind: DuelKind;
   a: string;          // challenger
   b: string;          // challenged
+  aName: string; bName: string;
   wager: number;
   status: 'pending' | 'countdown' | 'fight' | 'done';
   mapId: string;
@@ -92,7 +93,7 @@ export class DuelService {
   private invite(p: OnlinePlayer, target: OnlinePlayer, kind: DuelKind, wager: number, ttl: number): Duel {
     const { ctx } = this;
     const now = ctx.now();
-    const duel: Duel = { id: makeId(kind === 'throne' ? 'thr' : 'dul', now), kind, a: p.id, b: target.id, wager, status: 'pending', mapId: p.mapId, fightAt: 0, endsAt: now + ttl };
+    const duel: Duel = { id: makeId(kind === 'throne' ? 'thr' : 'dul', now), kind, a: p.id, b: target.id, aName: p.name, bName: target.name, wager, status: 'pending', mapId: p.mapId, fightAt: 0, endsAt: now + ttl };
     this.duels.set(duel.id, duel);
     this.hub.invites.add({
       key: `duel:${duel.id}`, kind: kind === 'throne' ? 'throne' : 'duel', toId: target.id, fromId: p.id, fromName: p.name,
@@ -156,11 +157,14 @@ export class DuelService {
 
   private broadcast(d: Duel, winner?: string): void {
     const status = d.status === 'pending' ? 'countdown' : d.status;
-    this.ctx.broadcastMap(d.mapId, { t: 'duel', duelId: d.id, a: d.a, b: d.b, status, ...(winner ? { winner } : {}) });
+    // players see names; ids ride along for code that needs them
+    const winnerName = winner === d.a ? d.aName : winner === d.b ? d.bName : undefined;
+    const msg = { t: 'duel' as const, duelId: d.id, a: d.aName, b: d.bName, aId: d.a, bId: d.b, status, ...(winner ? { winner: winnerName ?? winner, winnerId: winner } : {}) };
+    this.ctx.broadcastMap(d.mapId, msg);
     // the duelists always hear about it, even if one has just left the map
     for (const id of [d.a, d.b]) {
       const p = this.ctx.playerById(id);
-      if (p && p.mapId !== d.mapId) this.ctx.send(id, { t: 'duel', duelId: d.id, a: d.a, b: d.b, status, ...(winner ? { winner } : {}) });
+      if (p && p.mapId !== d.mapId) this.ctx.send(id, msg);
     }
   }
 
