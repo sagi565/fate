@@ -396,6 +396,174 @@ function glyphFrames(set: GlyphSet, ch: string): FrameDef[] {
   return [edge, fill];
 }
 
+// ------------------------------------------------------------------ sigils (casting circles, element glyphs, impact decals)
+export const SIGIL = 'fx-sigil';
+
+type Ctx = CanvasRenderingContext2D;
+const strokeGlow = (c: Ctx, width: number, draw: () => void): void => {
+  // soft bloom pass + crisp pass: reads as glowing ink once tinted & added
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = width * 3.2; draw(); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,1)'; c.lineWidth = width; draw(); c.stroke();
+  c.restore();
+};
+const fillGlow = (c: Ctx, draw: () => void): void => {
+  c.save(); c.shadowColor = 'rgba(255,255,255,0.8)'; c.shadowBlur = 3; c.fillStyle = '#fff'; draw(); c.fill(); c.restore();
+};
+const circ = (c: Ctx, x: number, y: number, r: number) => () => { c.beginPath(); c.arc(x, y, r, 0, TAU); };
+
+/** Tiny angular "runes" between the rings of a casting circle. */
+function runeMark(c: Ctx, x: number, y: number, a: number, s: number, k: number): void {
+  c.save(); c.translate(x, y); c.rotate(a + Math.PI / 2);
+  c.beginPath();
+  switch (k % 6) {
+    case 0: c.moveTo(-s, s); c.lineTo(0, -s); c.lineTo(s, s); c.moveTo(-s * 0.5, 0); c.lineTo(s * 0.5, 0); break;
+    case 1: c.moveTo(0, -s); c.lineTo(0, s); c.moveTo(-s, -s * 0.3); c.lineTo(s, s * 0.3); break;
+    case 2: c.arc(0, 0, s * 0.8, 0.3, Math.PI * 1.7); c.moveTo(0, -s); c.lineTo(0, s); break;
+    case 3: c.moveTo(-s, -s); c.lineTo(s, -s); c.lineTo(-s, s); c.lineTo(s, s); break;
+    case 4: c.moveTo(-s, 0); c.lineTo(0, -s); c.lineTo(s, 0); c.lineTo(0, s); c.closePath(); break;
+    default: c.moveTo(-s, -s); c.lineTo(-s, s); c.lineTo(s, s); c.moveTo(s, -s); c.lineTo(0, 0); break;
+  }
+  c.lineWidth = 0.9; c.strokeStyle = '#fff'; c.lineCap = 'round'; c.stroke();
+  c.restore();
+}
+
+function polyPath(c: Ctx, cx: number, cy: number, r: number, n: number, step: number, rot = -Math.PI / 2): void {
+  c.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const a = rot + (i * step * TAU) / n;
+    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+    if (i) c.lineTo(x, y); else c.moveTo(x, y);
+  }
+}
+
+const GLYPHS: Record<string, (c: Ctx, w: number) => void> = {
+  fire: (c, w) => { const m = w / 2; strokeGlow(c, 2, () => { c.beginPath(); c.moveTo(m, 8); c.bezierCurveTo(m + 16, 24, m + 14, 40, m, 54); c.bezierCurveTo(m - 14, 40, m - 16, 24, m, 8); }); strokeGlow(c, 1.4, () => { c.beginPath(); c.moveTo(m, 26); c.bezierCurveTo(m + 7, 34, m + 6, 42, m, 48); c.bezierCurveTo(m - 6, 42, m - 7, 34, m, 26); }); strokeGlow(c, 1.2, () => polyPath(c, m, m + 4, 27, 3, 1, Math.PI / 2)); },
+  water: (c, w) => { const m = w / 2; strokeGlow(c, 1.4, circ(c, m, m, 26)); for (let i = -1; i <= 1; i++) strokeGlow(c, 2, () => { c.beginPath(); const y = m + i * 10; c.moveTo(m - 18, y); c.bezierCurveTo(m - 9, y - 7, m - 3, y + 7, m + 4, y); c.bezierCurveTo(m + 10, y - 6, m + 14, y + 4, m + 18, y); }); },
+  ice: (c, w) => { const m = w / 2; for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; strokeGlow(c, 1.8, () => { c.beginPath(); c.moveTo(m, m); c.lineTo(m + Math.cos(a) * 26, m + Math.sin(a) * 26); const bx = m + Math.cos(a) * 15, by = m + Math.sin(a) * 15; c.moveTo(bx, by); c.lineTo(bx + Math.cos(a + 0.7) * 8, by + Math.sin(a + 0.7) * 8); c.moveTo(bx, by); c.lineTo(bx + Math.cos(a - 0.7) * 8, by + Math.sin(a - 0.7) * 8); }); } strokeGlow(c, 1.2, () => polyPath(c, m, m, 8, 6, 1)); },
+  lightning: (c, w) => { const m = w / 2; strokeGlow(c, 1.3, () => polyPath(c, m, m, 28, 4, 1)); fillGlow(c, () => { c.beginPath(); c.moveTo(m + 6, 8); c.lineTo(m - 10, m + 3); c.lineTo(m - 1, m + 3); c.lineTo(m - 6, w - 8); c.lineTo(m + 11, m - 4); c.lineTo(m + 2, m - 4); c.closePath(); }); },
+  nature: (c, w) => { const m = w / 2; strokeGlow(c, 1.8, () => { c.beginPath(); c.moveTo(m, w - 8); c.lineTo(m, 16); }); for (const sgn of [-1, 1]) for (const y of [24, 38]) strokeGlow(c, 1.6, () => { c.beginPath(); c.moveTo(m, y + 8); c.quadraticCurveTo(m + sgn * 18, y + 4, m + sgn * 16, y - 8); c.quadraticCurveTo(m + sgn * 4, y - 4, m, y + 8); }); strokeGlow(c, 1.2, circ(c, m, m, 28)); },
+  dark: (c, w) => { const m = w / 2; strokeGlow(c, 1.8, () => { c.beginPath(); c.moveTo(m - 24, m); c.quadraticCurveTo(m, m - 20, m + 24, m); c.quadraticCurveTo(m, m + 20, m - 24, m); }); fillGlow(c, circ(c, m, m, 6)); strokeGlow(c, 1.2, () => { c.beginPath(); c.arc(m, m, 28, -2.6, -0.54); }); strokeGlow(c, 1.2, () => { c.beginPath(); c.arc(m, m, 28, 0.54, 2.6); }); },
+  void: (c, w) => { const m = w / 2; strokeGlow(c, 1.8, () => { c.beginPath(); for (let i = 0; i <= 80; i++) { const t = i / 80, a = t * Math.PI * 4.2, r = 3 + t * 24; const x = m + Math.cos(a) * r, y = m + Math.sin(a) * r; if (i) c.lineTo(x, y); else c.moveTo(x, y); } }); fillGlow(c, circ(c, m, m, 3)); },
+  light: (c, w) => { const m = w / 2; strokeGlow(c, 1.6, circ(c, m, m, 10)); for (let i = 0; i < 12; i++) { const a = (i * TAU) / 12, r0 = 14, r1 = i % 2 ? 22 : 29; strokeGlow(c, i % 2 ? 1.2 : 1.9, () => { c.beginPath(); c.moveTo(m + Math.cos(a) * r0, m + Math.sin(a) * r0); c.lineTo(m + Math.cos(a) * r1, m + Math.sin(a) * r1); }); } },
+  earth: (c, w) => { const m = w / 2; strokeGlow(c, 1.6, () => { c.beginPath(); c.rect(m - 22, m - 22, 44, 44); }); strokeGlow(c, 2, () => { c.beginPath(); c.moveTo(m - 16, m + 12); c.lineTo(m - 4, m - 10); c.lineTo(m + 3, m + 1); c.lineTo(m + 8, m - 5); c.lineTo(m + 17, m + 12); c.closePath(); }); },
+  wind: (c, w) => { const m = w / 2; for (let i = 0; i < 3; i++) strokeGlow(c, 1.8, () => { c.beginPath(); const y = m - 12 + i * 12, x0 = m - 22 + i * 4; c.moveTo(x0, y); c.lineTo(m + 10 - i * 4, y); c.arc(m + 10 - i * 4, y - 5, 5, Math.PI / 2, -Math.PI * 0.9, true); }); },
+  metal: (c, w) => { const m = w / 2; strokeGlow(c, 1.8, () => polyPath(c, m, m, 24, 8, 1, -Math.PI / 8)); strokeGlow(c, 1.6, circ(c, m, m, 11)); for (const a of [Math.PI / 4, -Math.PI / 4]) strokeGlow(c, 2, () => { c.beginPath(); c.moveTo(m - Math.cos(a) * 20, m - Math.sin(a) * 20); c.lineTo(m + Math.cos(a) * 20, m + Math.sin(a) * 20); }); },
+  spirit: (c, w) => { const m = w / 2; strokeGlow(c, 1.6, circ(c, m, m - 10, 9)); strokeGlow(c, 1.8, () => { c.beginPath(); c.moveTo(m, m - 1); c.lineTo(m, w - 8); c.moveTo(m - 15, m + 6); c.lineTo(m + 15, m + 6); }); strokeGlow(c, 1.1, () => { c.beginPath(); c.arc(m, m, 29, 0, TAU); }); },
+  none: (c, w) => { const m = w / 2; strokeGlow(c, 1.6, () => polyPath(c, m, m, 26, 5, 2)); strokeGlow(c, 1.2, circ(c, m, m, 28)); },
+};
+
+const SIGIL_FRAMES: FrameDef[] = [
+  { name: 'circle', w: 128, h: 128, paint: (c, w) => {
+    const m = w / 2;
+    strokeGlow(c, 1.8, circ(c, m, m, 60));
+    strokeGlow(c, 1, circ(c, m, m, 55));
+    strokeGlow(c, 1.4, circ(c, m, m, 42));
+    for (let i = 0; i < 48; i++) { const a = (i * TAU) / 48, r0 = 55, r1 = i % 4 ? 57.5 : 60; c.strokeStyle = '#fff'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(m + Math.cos(a) * r0, m + Math.sin(a) * r0); c.lineTo(m + Math.cos(a) * r1, m + Math.sin(a) * r1); c.stroke(); }
+    for (let i = 0; i < 16; i++) { const a = (i * TAU) / 16 + 0.1; runeMark(c, m + Math.cos(a) * 48.5, m + Math.sin(a) * 48.5, a, 2.6, i * 7 + 3); }
+    strokeGlow(c, 1.3, () => polyPath(c, m, m, 42, 6, 2));
+    strokeGlow(c, 1.3, () => polyPath(c, m, m, 42, 6, 2, Math.PI / 2));
+    strokeGlow(c, 1.2, circ(c, m, m, 20));
+    for (let i = 0; i < 6; i++) { const a = (i * TAU) / 6 - Math.PI / 2; fillGlow(c, circ(c, m + Math.cos(a) * 42, m + Math.sin(a) * 42, 2.4)); }
+  } },
+  { name: 'circleInner', w: 128, h: 128, paint: (c, w) => {
+    const m = w / 2;
+    for (let i = 0; i < 24; i++) { const a0 = (i * TAU) / 24, a1 = a0 + TAU / 48; strokeGlow(c, 1.6, () => { c.beginPath(); c.arc(m, m, 34, a0, a1); }); }
+    for (let i = 0; i < 8; i++) { const a = (i * TAU) / 8; strokeGlow(c, 1.1, () => { c.beginPath(); c.moveTo(m + Math.cos(a) * 14, m + Math.sin(a) * 14); c.lineTo(m + Math.cos(a) * 30, m + Math.sin(a) * 30); }); }
+    strokeGlow(c, 1.2, () => polyPath(c, m, m, 26, 4, 1));
+    strokeGlow(c, 1.2, () => polyPath(c, m, m, 26, 4, 1, -Math.PI / 4));
+  } },
+  { name: 'swirl', w: 128, h: 128, paint: (c, w) => {
+    const m = w / 2;
+    for (let k = 0; k < 3; k++) {
+      const off = (k * TAU) / 3;
+      for (let i = 0; i < 60; i++) {
+        const t = i / 60, a = off + t * 2.6, r = 10 + t * 50, al = Math.sin(t * Math.PI) * 0.95;
+        const g = c.createRadialGradient(m + Math.cos(a) * r, m + Math.sin(a) * r, 0, m + Math.cos(a) * r, m + Math.sin(a) * r, 2 + t * 5);
+        g.addColorStop(0, `rgba(255,255,255,${al})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = g; c.beginPath(); c.arc(m + Math.cos(a) * r, m + Math.sin(a) * r, 2 + t * 5, 0, TAU); c.fill();
+      }
+    }
+  } },
+  { name: 'rays', w: 128, h: 128, paint: (c, w) => {
+    const m = w / 2, r = seeded(5);
+    for (let i = 0; i < 22; i++) {
+      const a = (i * TAU) / 22 + (r() - 0.5) * 0.15, L = 40 + r() * 22, wd = 0.8 + r() * 1.8;
+      c.save(); c.translate(m, m); c.rotate(a);
+      const g = c.createLinearGradient(0, 0, L, 0); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.beginPath(); c.moveTo(0, -wd); c.lineTo(L, 0); c.lineTo(0, wd); c.closePath(); c.fill();
+      c.restore();
+    }
+  } },
+  { name: 'cross', w: 128, h: 128, paint: (c, w) => {
+    const m = w / 2;
+    for (const [a, L, wd] of [[Math.PI / 4, 62, 3.2], [-Math.PI / 4, 62, 3.2], [0, 40, 1.4], [Math.PI / 2, 40, 1.4]] as const) {
+      c.save(); c.translate(m, m); c.rotate(a);
+      const g = c.createLinearGradient(-L, 0, L, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.beginPath(); c.moveTo(-L, 0); c.quadraticCurveTo(0, -wd, L, 0); c.quadraticCurveTo(0, wd, -L, 0); c.fill();
+      c.restore();
+    }
+  } },
+  { name: 'crack', w: 128, h: 128, paint: (c, w) => {
+    const m = w / 2, r = seeded(17);
+    c.strokeStyle = '#fff'; c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let i = 0; i < 9; i++) {
+      let a = (i * TAU) / 9 + (r() - 0.5) * 0.5, x = m, y = m, wd = 3.2;
+      c.beginPath(); c.moveTo(x, y);
+      const L = 34 + r() * 26;
+      for (let d = 0; d < L; d += 6) {
+        a += (r() - 0.5) * 0.7; x += Math.cos(a) * 6; y += Math.sin(a) * 6;
+        c.lineWidth = wd; c.lineTo(x, y); c.stroke(); c.beginPath(); c.moveTo(x, y); wd = Math.max(0.6, wd * 0.82);
+        if (r() < 0.2) { c.save(); c.lineWidth = wd * 0.7; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a + 0.9) * 9, y + Math.sin(a + 0.9) * 9); c.stroke(); c.restore(); c.beginPath(); c.moveTo(x, y); }
+      }
+    }
+    const g = c.createRadialGradient(m, m, 0, m, m, 14); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, w, w);
+  } },
+  { name: 'seal', w: 128, h: 128, paint: (c, w) => {
+    const m = w / 2;
+    c.fillStyle = '#fff';
+    c.beginPath(); c.arc(m, m, 60, 0, TAU); c.arc(m, m, 50, 0, TAU, true); c.fill();
+    for (let i = 0; i < 12; i++) { const a = (i * TAU) / 12; c.save(); c.translate(m + Math.cos(a) * 55, m + Math.sin(a) * 55); c.rotate(a); c.clearRect(-1.5, -6, 3, 12); c.restore(); }
+    c.beginPath(); c.arc(m, m, 44, 0, TAU); c.arc(m, m, 41, 0, TAU, true); c.fill();
+    star(c, m, m, 34, 14, 6); c.fill();
+    c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(m, m, 9, 0, TAU); c.fill();
+  } },
+  { name: 'blot', w: 64, h: 64, paint: (c, w) => {
+    const m = w / 2, r = seeded(31);
+    c.fillStyle = '#fff'; c.beginPath();
+    for (let i = 0; i <= 24; i++) { const a = (i * TAU) / 24, rad = 16 + r() * 9; const x = m + Math.cos(a) * rad, y = m + Math.sin(a) * rad; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
+    c.closePath(); c.fill();
+    for (let i = 0; i < 7; i++) { const a = r() * TAU, d = 22 + r() * 8; c.beginPath(); c.arc(m + Math.cos(a) * d, m + Math.sin(a) * d, 1.5 + r() * 3, 0, TAU); c.fill(); }
+  } },
+  { name: 'bolt', w: 128, h: 32, paint: (c, w, h) => {
+    // a horizontal forked lightning strand, fades at both ends
+    const r = seeded(9);
+    const pts: [number, number][] = [];
+    for (let x = 2; x <= w - 2; x += 8) pts.push([x, h / 2 + (x < 6 || x > w - 8 ? 0 : (r() - 0.5) * 18)]);
+    strokeGlow(c, 1.6, () => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); });
+    for (let k = 0; k < 3; k++) { const i = 2 + Math.floor(r() * (pts.length - 5)); const [x, y] = pts[i]; strokeGlow(c, 0.8, () => { c.beginPath(); c.moveTo(x, y); c.lineTo(x + 8 + r() * 6, y + (r() - 0.5) * 16); c.lineTo(x + 14 + r() * 6, y + (r() - 0.5) * 22); }); }
+    c.globalCompositeOperation = 'destination-in';
+    const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.12, 'rgba(0,0,0,1)'); g.addColorStop(0.88, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+  } },
+  { name: 'pillar', w: 48, h: 128, paint: (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.3, 'rgba(255,255,255,0.45)'); g.addColorStop(0.5, 'rgba(255,255,255,1)'); g.addColorStop(0.7, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'destination-in';
+    const v = c.createLinearGradient(0, 0, 0, h); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.35, 'rgba(0,0,0,0.85)'); v.addColorStop(0.95, 'rgba(0,0,0,1)'); v.addColorStop(1, 'rgba(0,0,0,0.6)');
+    c.fillStyle = v; c.fillRect(0, 0, w, h);
+  } },
+  { name: 'wisp', w: 64, h: 24, paint: (c, w, h) => {
+    // a soft comet-tail ribbon (head on the right)
+    const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.85, 'rgba(255,255,255,0.8)'); g.addColorStop(1, 'rgba(255,255,255,1)');
+    c.fillStyle = g; c.beginPath(); c.moveTo(0, h / 2); c.quadraticCurveTo(w * 0.6, h * 0.15, w - h / 2, h * 0.2); c.arc(w - h / 2, h / 2, h * 0.3, -Math.PI / 2, Math.PI / 2); c.quadraticCurveTo(w * 0.6, h * 0.85, 0, h / 2); c.fill();
+  } },
+  ...Object.entries(GLYPHS).map(([el, paint]): FrameDef => ({ name: `g_${el}`, w: 64, h: 64, paint: (c, w) => paint(c, w) })),
+];
+
 /** Atlas resolution: soft light needs little, small sprites and glyphs need a lot. */
 const SOFT_RES = 3;
 const PX_RES = 6;
@@ -405,6 +573,7 @@ const NUM_RES = 6;
 export function ensureFxTextures(scene: Phaser.Scene): void {
   buildAtlas(scene, SOFT, 512, SOFT_FRAMES, SOFT_RES);
   buildAtlas(scene, PX, 160, PX_FRAMES, PX_RES);
+  buildAtlas(scene, SIGIL, 512, SIGIL_FRAMES, SOFT_RES);
   const glyphs: FrameDef[] = [];
   for (const set of ['s', 'n', 'c'] as const) for (const ch of NUMBER_CHARS) glyphs.push(...glyphFrames(set, ch));
   buildAtlas(scene, NUM, 600, glyphs, NUM_RES);

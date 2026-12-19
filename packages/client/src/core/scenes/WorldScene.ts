@@ -8,7 +8,7 @@
 // the animated title backdrop behind the DOM UI.
 // ============================================================================
 import Phaser from 'phaser';
-import type { AnimState, CharacterState, Facing, MapDef, MobDef, PlayerSnap, Portal, S2C } from '@fate/shared';
+import type { AnimState, CharacterState, Facing, MapDef, MobDef, PlayerSnap, Portal, S2C, SkillDef } from '@fate/shared';
 import { RANK_INDEX, VIEW_H, VIEW_W, physAnim, surfaceBelow } from '@fate/shared';
 import { paramsFor } from '../physics';
 import type { ClientState } from '../../contracts';
@@ -18,7 +18,8 @@ import { lastMapEnter, type MapEnter } from '../session';
 import { Backdrop } from '../world/backdrop';
 import { CameraDirector, pinToScreen } from '../world/camera';
 import { Dust } from '../world/dust';
-import { DropEntity, MobEntity, NpcEntity, PlayerEntity } from '../world/entities';
+import { DropEntity, MobEntity, NpcEntity, PlayerEntity, type BodyAnim } from '../world/entities';
+import { poseAnimFor } from '../../fx/style';
 import { Keyboard, type Action } from '../world/input';
 import { SnapshotClock } from '../world/interp';
 import { Predictor } from '../world/prediction';
@@ -64,7 +65,7 @@ export class WorldScene extends Phaser.Scene {
   // local action state
   private facing: Facing = 1;
   private nextAttackAt = 0;
-  private override: { anim: AnimState; until: number } | null = null;
+  private override: { anim: BodyAnim; until: number } | null = null;
   private dead = false;
   /** Last mouse position in canvas (screen) px. */
   private pointer = { x: 0, y: 0, at: -1e9 };
@@ -389,8 +390,9 @@ export class WorldScene extends Phaser.Scene {
     safe(() => mods.audio.sfx(m.skill.visual.sfx, { x: m.x }), undefined);
     const caster = this.players.get(m.casterId);
     if (caster && caster !== this.self) {
-      caster.overrideAnim = 'cast';
-      caster.overrideUntil = this.time.now + 320;
+      const pose = skillPose(caster, m.skill);
+      caster.overrideAnim = pose.anim;
+      caster.overrideUntil = this.time.now + pose.ms;
     }
     if (m.casterId === store.get().myId && m.skill.kind === 'ultimate') this.director.zoomPunch(0.05);
   }
@@ -527,7 +529,8 @@ export class WorldScene extends Phaser.Scene {
       const aim = this.aim();
       this.facing = aim.facing;
       store.send({ t: 'cast', skillId: skill.id, aimX: Math.round(aim.x), aimY: Math.round(aim.y), facing: aim.facing });
-      this.override = { anim: 'cast', until: now + Math.max(320, Math.min(900, skill.castMs || 0)) };
+      const pose = this.self ? skillPose(this.self, skill) : { anim: 'cast' as const, ms: 320 };
+      this.override = { anim: pose.anim, until: now + Math.max(pose.ms, Math.min(900, skill.castMs || 0)) };
       return;
     }
     const entry = me.inventory.find((i) => i.uid === ref) ?? me.inventory.find((i) => i.itemId === ref);
@@ -647,7 +650,7 @@ export class WorldScene extends Phaser.Scene {
     self.y = pos.y;
     self.facing = this.facing;
     const b = pred.body;
-    let anim: AnimState;
+    let anim: BodyAnim;
     if (this.dead) anim = 'dead';
     else if (this.override && now < this.override.until) anim = this.override.anim;
     else anim = physAnim(b);
@@ -858,4 +861,17 @@ function safe<T>(fn: () => T, fallback: T): T {
     if (!reported.has(key)) { reported.add(key); console.warn('[world] module call failed', err); }
     return fallback;
   }
+}
+
+/**
+ * Caster body animation for a skill: the sheet's `pose:<id>` anim (see resolveSkillStyle) when the
+ * character sheet has it, otherwise the classic attack (melee/dash) or cast anim.
+ */
+function skillPose(e: PlayerEntity, skill: Pick<SkillDef, 'id' | 'visual' | 'components' | 'element' | 'kind'>): { anim: BodyAnim; ms: number } {
+  const melee = skill.components.some((c) => c.type === 'melee' || c.type === 'dash');
+  try {
+    const pose = poseAnimFor(skill) as BodyAnim;
+    if (e.hasAnim(pose)) return { anim: pose, ms: Math.max(320, Math.min(900, e.animDuration(pose))) };
+  } catch { /* fall back */ }
+  return { anim: melee && e.hasAnim('attack') ? 'attack' : 'cast', ms: 320 };
 }

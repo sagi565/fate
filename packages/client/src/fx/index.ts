@@ -24,6 +24,7 @@ import { WeatherFx } from './weather';
 import { AuraFx } from './aura';
 import { damageEvent, death, levelUp } from './moments';
 import { setArtProvider } from './visuals';
+import { bolt, impactFx, type SkinnedStyle } from './signature';
 
 export { FX_DEPTH };
 export type { EntityRef, FxConfig };
@@ -40,6 +41,8 @@ class FxEngine implements FxApi {
   private lastHitStop = 0;
   private lastFlash = 0;
   private lastHurt = 0;
+  private lastSig = new Map<string, number>();
+  private chainTail = new Map<string, { x: number; y: number; at: number }>();
 
   attach(scene: Phaser.Scene, resolveEntity: (id: string) => { x: number; y: number; facing: Facing } | undefined): void {
     this.detach();
@@ -92,6 +95,10 @@ class FxEngine implements FxApi {
     const ctx = this.ctx, numbers = this.numbers;
     if (!ctx || !numbers) return;
     let stop = 0, shake = 0, flash = 0, hurt = false;
+    const now0 = performance.now();
+    if (this.lastSig.size > 400) this.lastSig.clear();
+    if (this.chainTail.size > 200) this.chainTail.clear();
+    const chains = new Map<string, { x: number; y: number }[]>();
     for (const e of events) {
       const ref = ctx.resolve(e.targetId);
       const boss = !!ref?.boss;
@@ -106,6 +113,14 @@ class FxEngine implements FxApi {
       numbers.spawn({ x, y: headY, targetId: e.targetId, text, kind, element: e.element, status: e.status, big: boss && e.crit });
       if (e.amount > 0) {
         damageEvent(ctx, e, boss);
+        // the skill's own signature hit spark (small), and chain-lightning links between its targets
+        const st = ctx.ownerStyles.get(e.sourceId) as SkinnedStyle | undefined;
+        if (!e.heal && st?.skin && now0 - (st.castAt ?? 0) < 4000) {
+          const hy = ref ? ctx.bodyY(ref.y, h) : e.y;
+          const last = this.lastSig.get(e.targetId) ?? -1e9;
+          if (now0 - last > 90) { this.lastSig.set(e.targetId, now0); impactFx(ctx, st.skin.impact, x, hy, st, st.skin, { owner: e.sourceId, power: e.crit ? 0.6 : 0.32 }); }
+          if (st.skin.motion === 'chain') { const l = chains.get(e.sourceId) ?? []; l.push({ x, y: hy }); chains.set(e.sourceId, l); }
+        }
         if (!e.heal) this.hitFlash(ref); // heals glow green (impact), they must not blank the sprite white
         if (!e.heal && (mine || onMe)) {
           stop = Math.max(stop, e.crit ? 95 : boss ? 60 : 45);
@@ -114,6 +129,16 @@ class FxEngine implements FxApi {
         }
         hurt ||= onMe && !e.heal;
       }
+    }
+    for (const [src, pts] of chains) {
+      const st = ctx.ownerStyles.get(src) as SkinnedStyle;
+      const prev = this.chainTail.get(src);
+      let from: { x: number; y: number } | undefined = prev && now0 - prev.at < 450 ? prev : undefined;
+      if (!from) { const c = ctx.resolve(src); if (c) from = { x: c.x + (c.facing >= 0 ? 10 : -10), y: ctx.bodyY(c.y) - 3 }; }
+      pts.sort((a, b) => (from ? Math.abs(a.x - from.x) - Math.abs(b.x - from.x) : 0));
+      for (const p of pts) { if (from && Math.hypot(p.x - from.x, p.y - from.y) < 360) bolt(ctx, from.x, from.y, p.x, p.y, st.glow, 220, 1.6, { owner: src }); from = p; }
+      const tail = pts[pts.length - 1];
+      this.chainTail.set(src, { x: tail.x, y: tail.y, at: now0 });
     }
     // throttle hit-stop so rapid multi-hits don't feel like lag
     const now = performance.now();
