@@ -649,10 +649,12 @@ function drawBackAccessory(c: Ctx) {
       const fluffy = hv === 'fox' || hv === 'wolf' || (!bolt && rng(c.o.seed + 12)() < 0.4);
       const bx = -3, by = hp - 1;
       if (bolt) {
-        // zigzag creature tail (lightning-shaped), widening toward the end
-        const pts: V2[] = [[bx, by], [bx - 3 - sw * 0.3, by - 2.5 - lf * 0.2], [bx - 1.5 - sw * 0.5, by - 4.5 - lf * 0.3], [bx - 6 - sw * 0.8, by - 8 - lf * 0.5], [bx - 4.5 - sw, by - 10 - lf * 0.6], [bx - 10 - sw * 1.2, by - 14 - lf * 0.7]];
-        for (let i = 0; i < pts.length - 1; i++) r.capsule(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 0.9 + i * 0.35, 1.2 + i * 0.35, furM, { g, line: 0 });
-        r.capsule(bx, by, pts[1][0], pts[1][1], 0.9, 1.0, id.leather, { g, line: 0 });
+        // lightning-bolt creature tail: a flat zigzag blade widening toward the end, brown at the root
+        const B: [number, number][] = [[0, 0.8], [-3.0, -1.6], [-1.6, -2.8], [-6.0, -6.4], [-4.2, -7.8], [-10.8, -13.4], [-12.4, -10.2], [-7.8, -5.6], [-9.4, -4.2], [-4.6, -0.6], [-5.8, 0.6], [-0.8, 1.8]];
+        const pts: number[] = [];
+        for (const [u, v] of B) { const k = Math.min(1, Math.hypot(u, v) / 14); pts.push(bx + u - sw * 1.1 * k, by + v - lf * 0.7 * k); }
+        r.poly(pts, furM, { g, line: 0 });
+        r.poly([bx, by + 0.8, bx - 3.0, by - 1.6, bx - 4.6 + 0.4, by - 0.6, bx - 0.8, by + 1.8], id.leather, { g: r.newGroup(), line: 0 });
         break;
       }
       const mx = bx - 5 - sw * 0.6, my = by + 1 - lf * 0.3;

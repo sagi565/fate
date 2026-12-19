@@ -130,8 +130,8 @@ export function drawFace(c: Ctx) {
   const ink = id.ink;
   switch (mark) {
     case 'scar': // a diagonal slash across the near eye and cheek
-      r.capsule(x - 1.4, y - 1.4, x + 1.8, y + 4.2, 0.3, 0.18, id.scar, { ...L, level: 3 });
-      r.capsule(x - 1.4, y - 1.4, x + 1.8, y + 4.2, 0.1, 0.06, id.skinDark, { ...L, level: 1 });
+      r.capsule(x - 1.4, y - 1.4, x + 1.8, y + 4.2, 0.36, 0.2, id.skinDark, { ...L, level: 2 });
+      r.capsule(x - 1.3, y - 1.2, x + 1.7, y + 4.0, 0.14, 0.08, id.scar, { ...L, level: 3.5 });
       for (const t of [0.3, 0.62]) { const px = x - 1.4 + 3.2 * t, py = y - 1.4 + 5.6 * t; r.capsule(px - 0.6, py + 0.3, px + 0.6, py - 0.3, 0.09, 0.09, id.skinDark, { ...L, level: 1 }); }
       break;
     case 'whiskers':
@@ -155,8 +155,8 @@ export function drawFace(c: Ctx) {
       }
       break;
     case 'gem': // forehead gem (hidden by fringe? sits low on the brow centre)
-      r.poly([x + 3.1, y - 2.9, x + 3.9, y - 1.9, x + 3.1, y - 0.7, x + 2.3, y - 1.9], id.gemE, { g, line: 0 });
-      r.px(x + 2.7, y - 2.4, id.white, 4, { g, r: 0.22 });
+      r.poly([x + 3.1, y - 1.6, x + 3.75, y - 0.75, x + 3.1, y + 0.2, x + 2.45, y - 0.75], id.gemE, { g, line: 0 });
+      r.px(x + 2.75, y - 1.15, id.white, 4, { g, r: 0.18 });
       break;
     case 'eyepatch': {
       // black patch over the far eye with a strap across the forehead
@@ -172,21 +172,27 @@ export function drawFace(c: Ctx) {
   const beard = id.beard;
   if (fh === 'stubble') {
     const hc = kit.mats[id.hair]!.ramp[1];
-    r.glazeEllipse(x + 3.0, y + 5.6, 4.6, 2.2, hc, 0.4, [g]);
+    r.glazeEllipse(x + 3.2, y + 6.6, 4.2, 1.6, hc, 0.22, [g]);
+    r.glazeEllipse(x - 1.4, y + 4.2, 1.6, 2.2, hc, 0.16, [g]);
   }
   if (fh === 'full') {
-    // jaw beard framing the chin, sideburns running into the hair
-    r.poly([x - 3.2, y + 0.5, x - 1.6, y + 3.8, x + 1.2, y + 6.2, x + 3.2, y + 6.4, x + 5.6, y + 5.8, x + 7.4, y + 4.2,
-      x + 7.2, y + 6.4, x + 4.4, y + 9.4, x + 2.2, y + 9.8, x - 1.2, y + 8.2, x - 3.6, y + 4.6], beard, { g: c.G.hair, line: 0 });
-    r.capsule(x + 1.8, y + 8.6, x + 4.4, y + 8.0, 0.18, 0.12, beard, { clip: beard, line: -1, level: 1 });
+    // jaw beard hugging the face (clipped to skin) + a short tuft below the chin
+    const keepJaw = (lx: number, ly: number) => {
+      const X = lx - x, Y = ly - y;
+      return Y > 3.4 + 2.7 * Math.exp(-(((X - 3.1) / 2.4) ** 2)) + Math.max(0, -X - 2.5) * 1.5;
+    };
+    r.ellipse(x + 2.2, y + 3.4, 6.2, 4.6, beard, { g: c.G.hair, clip: id.skin, line: -1, keep: keepJaw });
+    r.ellipse(x + 3.0, y + 7.4, 2.8, 1.9, beard, { g: c.G.hair, line: 0, keep: (_lx, ly) => ly > y + 6.4 });
+    r.capsule(x + 1.6, y + 7.6, x + 4.2, y + 7.2, 0.16, 0.1, beard, { clip: beard, line: -1, level: 1 });
+    r.capsule(x - 3.4, y - 0.4, x - 2.6, y + 4.4, 0.7, 0.7, beard, { g: c.G.hair, clip: id.skin, line: -1 }); // sideburn
   }
   if (fh === 'goatee') {
     r.poly([x + 2.2, y + 6.3, x + 4.2, y + 6.3, x + 3.8, y + 8.8, x + 3.0, y + 9.6, x + 2.4, y + 8.6], beard, { g: c.G.hair, line: 0 });
   }
   if (fh === 'mustache' || fh === 'full' || fh === 'goatee' && seed % 2 === 0) {
     const my = y + 4.45;
-    r.capsule(x + 3.1, my, x + 1.2, my + 0.8, 0.5, 0.18, beard, { g: c.G.hair, line: 0 });
-    r.capsule(x + 3.1, my, x + 5.0, my + 0.7, 0.45, 0.16, beard, { g: c.G.hair, line: 0 });
+    r.capsule(x + 3.0, my - 0.05, x + 1.5, my + 0.55, 0.36, 0.12, beard, { g: c.G.hair, line: -1 });
+    r.capsule(x + 3.2, my - 0.05, x + 4.7, my + 0.5, 0.33, 0.11, beard, { g: c.G.hair, line: -1 });
   }
 
   // ---- mouth (default expression varies per name)
