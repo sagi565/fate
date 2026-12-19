@@ -250,6 +250,21 @@ export interface SkillVisual {
 export const SKILL_POSES = ['punch', 'kick', 'slash', 'thrust', 'throw', 'cast', 'slam', 'shoot', 'summon', 'spin', 'roar', 'channel'] as const;
 export type SkillPose = typeof SKILL_POSES[number];
 
+/** Every value of the optional design-v2 style fields (closed vocabularies; the client renders them). */
+export const SKILL_MOTIONS = ['straight', 'arc', 'wave', 'spiral', 'boomerang', 'zigzag', 'rain', 'erupt', 'orbit', 'chain', 'beam', 'stream', 'blink', 'spin'] as const;
+export const SKILL_TRAILS = ['none', 'ribbon', 'afterimage', 'sparkle', 'smoke', 'fire', 'ink', 'pixels', 'petals', 'lightning', 'frost'] as const;
+export const SKILL_IMPACTS = ['burst', 'ring', 'shatter', 'splash', 'crater', 'cross', 'pillar', 'implode', 'sparkle', 'stamp'] as const;
+export const SKILL_CASTS = ['none', 'circle', 'glyph', 'charge', 'whirl', 'flare', 'stomp'] as const;
+export type SkillMotion = NonNullable<SkillVisual['motion']>;
+export type SkillTrail = NonNullable<SkillVisual['trail']>;
+export type SkillImpact = NonNullable<SkillVisual['impact']>;
+export type SkillCast = NonNullable<SkillVisual['cast']>;
+
+/** Optional style hint an idea (procedural or AI) may carry; the forge validates and completes it. */
+export interface SkillStyleHint {
+  motion?: SkillMotion; trail?: SkillTrail; impact?: SkillImpact; cast?: SkillCast; pose?: SkillPose;
+}
+
 export interface SkillDef {
   id: string;             // stable, e.g. `${canonical}:j2:s1`
   name: string;           // "Free Kick"

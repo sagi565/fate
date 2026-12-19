@@ -4,7 +4,7 @@ import { br, idn, motif, myth, pa, sig, ult, ut } from './types';
 export const MYTH = [
   motif({
     id: 'god', elements: ['light'], archetypes: ['celestial'],
-    keys: ['god', 'allah', 'jesus', 'christ', 'yahweh', 'jehovah', 'elohim', 'divine', 'holy', 'lord', 'creator', 'almighty', 'deity', 'buddha', 'vishnu', 'shiva', 'brahma', 'krishna', 'odin', 'ra', 'amaterasu', 'messiah', 'heaven', 'goddess', 'zeus', 'jupiter'],
+    keys: ['god', 'allah', 'jesus', 'christ', 'yahweh', 'jehovah', 'elohim', 'divine', 'holy', 'lord', 'creator', 'almighty', 'deity', 'buddha', 'vishnu', 'shiva', 'brahma', 'krishna', 'ra', 'amaterasu', 'messiah', 'heaven', 'goddess'],
     titles: ['Acolyte', 'Herald', 'Templar', 'Hierophant', 'Avatar', 'The Almighty'],
     altTitles: { deeds: ['bond', 'mentor'], titles: ['Acolyte', 'Shepherd', 'Saint', 'Prophet', 'Merciful One', 'The Almighty'] },
     basic: ['Holy Spark', 'creates: holy spark; motion: fired fast'],

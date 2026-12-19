@@ -7,13 +7,16 @@ import { EVERYDAY } from './everyday';
 import { HEROES } from './heroes';
 import { MYTH } from './myth';
 import { NATURE } from './nature';
+import { ICONS } from './icons';
+import { personaFor } from './personas';
 import { UNIVERSAL } from './universal';
 import { br, idn, motif, myth, pa, sig, ult, ut, type Motif } from './types';
 
 export * from './types';
+export { PERSONA_MOTIFS, personaFor, nameFeel } from './personas';
 
 /** The semantic library (the universal kit is not a meaning, so it is not listed here). */
-export const MOTIFS: Motif[] = [...EVERYDAY, ...NATURE, ...MYTH, ...ELEMENTAL, ...HEROES];
+export const MOTIFS: Motif[] = [...ICONS, ...EVERYDAY, ...NATURE, ...MYTH, ...ELEMENTAL, ...HEROES];
 const BY_ID = new Map(MOTIFS.map((m) => [m.id, m]));
 export function motifById(id: string): Motif | undefined { return BY_ID.get(id); }
 
@@ -81,15 +84,23 @@ export function motifsFor(g: NameGenome): MotifSet {
   const ranked = rankMotifs(g);
   const matched = ranked.filter((r) => r.score >= MATCH_THRESHOLD);
   const generic = matched.length === 0;
-  const primary = generic ? wordMotif(g) : matched[0].motif;
+  // an ordinary given name (Bob, Kevin, Sarah) means no power by itself: fate gives it an everyday calling
+  const person = g.archetype === 'ordinary' || (!generic && matched[0].motif.id === 'ordinary')
+    || (generic && (g.flags.includes('person') || g.tags.includes('given_name')));
+  const primary = person ? personaFor(g) : generic ? wordMotif(g) : matched[0].motif;
   const sources: MotifSet['sources'] = [{ motif: primary, weight: 1 }];
   const push = (m: Motif | undefined, weight: number) => { if (m && !sources.some((s) => s.motif.id === m.id)) sources.push({ motif: m, weight }); };
+  if (person) {
+    if (!generic && matched[0].motif.id !== 'ordinary') push(matched[0].motif, 0.5);
+    push(wordMotif(g), 0.4);
+    push(motifById('ordinary'), 0.35);
+  }
   if (matched[1] && matched[1].score >= Math.max(MATCH_THRESHOLD, matched[0].score * 0.4)) push(matched[1].motif, 0.5);
   push(motifById(ARCHETYPE_MOTIF[g.archetype]), generic ? 0.6 : 0.3);
   push(motifById(ELEMENT_MOTIF[g.elements[0] ?? 'none']), generic ? 0.5 : 0.3);
   if (g.elements[1]) push(motifById(ELEMENT_MOTIF[g.elements[1]]), 0.2);
   // last resorts: the name's own word-kit and the universal techniques — so no role ever runs dry
-  if (!generic) push(wordMotif(g), 0.12);
+  if (!generic && !person) push(wordMotif(g), 0.12);
   push(UNIVERSAL, 0.15);
   const set = { primary, sources, generic };
   if (cache.size > 2000) cache.clear();

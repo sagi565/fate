@@ -65,15 +65,33 @@ function isTaken(t: SkillTemplate, g: NameGenome, takenNames: string[]): boolean
   return takenNames.some((x) => x === n || x.endsWith(' ' + n));
 }
 
+/** Does a template fit this particular name (only/except lists)? */
+export function templateFits(t: SkillTemplate, g: NameGenome): boolean {
+  if (!t.only && !t.except) return true;
+  const ids = new Set([g.canonical.toLowerCase(), ...g.tags.map((x) => x.toLowerCase())]);
+  if (t.only && !t.only.some((k) => ids.has(k))) return false;
+  if (t.except && t.except.some((k) => ids.has(k))) return false;
+  return true;
+}
+
+/** Words the name's meaning refuses to borrow from other motifs (see Motif.avoid). */
+function avoidRegex(sources: { motif: Motif }[]): RegExp | undefined {
+  const words = [...new Set(sources.slice(0, 1).flatMap((s) => s.motif.avoid ?? []))];
+  return words.length ? new RegExp(`\\b(?:${words.map((w) => w.replace(/[^a-z0-9 -]/gi, '')).join('|')})\\b`, 'i') : undefined;
+}
+
 function candidatesFor(role: TemplateRole, jobIndex: number, sources: { motif: Motif; weight: number }[], deeds: DeedVector, g: NameGenome, takenNames: string[], takenGroups: Set<string>): Candidate[] {
   const out: Candidate[] = [];
   const beta = DEED_BETA[jobIndex] ?? 2;
+  const avoid = avoidRegex(sources);
   sources.forEach((src, si) => {
     const seenGroups = new Set<string>();
     for (const t of src.motif.skills) {
       const firstInGroup = !!t.group && !seenGroups.has(t.group);
       if (t.group) seenGroups.add(t.group);
       if (t.role !== role) continue;
+      if (!templateFits(t, g)) continue;
+      if (avoid && si > 0 && avoid.test(`${t.name} ${t.mech}`)) continue;
       if ((t.minJob ?? DEFAULT_MIN_JOB[t.role]) > jobIndex) continue;
       if (t.group && takenGroups.has(`${src.motif.id}:${t.group}`)) continue;
       if (isTaken(t, g, takenNames)) continue;
@@ -143,7 +161,7 @@ function pickTemplates(plan: TemplateRole[], jobIndex: number, g: NameGenome, de
 // Compilation helpers
 // ---------------------------------------------------------------------------
 export function templateIdea(t: SkillTemplate, g: NameGenome): SkillIdea {
-  return { name: fillName(t.name, g), fantasy: t.fantasy ?? '', description: '', kind: t.kind ?? ROLE_KIND[t.role], mechanics: parseMechanicString(t.mech) };
+  return { name: fillName(t.name, g), fantasy: t.fantasy ?? '', description: '', kind: t.kind ?? ROLE_KIND[t.role], mechanics: parseMechanicString(t.mech), ...(t.style ? { style: t.style } : {}) };
 }
 
 function tierFor(role: TemplateRole): SkillTier { return role === 'signature' ? 'signature' : role === 'mythic' ? 'awakened' : 'branch'; }
@@ -203,7 +221,7 @@ export function basicAttackFor(genome: NameGenome, level = 1, rank: Rank = genom
   const idea: SkillIdea = { name: fillName(name, genome), fantasy: 'Your first and most honest move.', description: '', kind: 'active', mechanics: parseMechanicString(mech) };
   const skill = compileIdea(idea, {
     genome, rank, rankPower, level, jobIndex: 0, id: `${genome.canonical}:basic`, tier: 'branch', rarity: 'common',
-    element: elementFor(primary, genome), budgetMult: BASIC_BUDGET, key: 'Z', seed: hash64(`${genome.seed}:basic`), visual: visualOverride(primary),
+    element: elementFor(primary, genome), budgetMult: BASIC_BUDGET, key: 'Z', seed: hash64(`${genome.seed}:basic`), visual: visualOverride(primary), basic: true,
   });
   // the basic attack is spammable: rebalance at a short cooldown
   const quick = balanceSkill({ ...skill, cooldownMs: 450, castMs: 120 }, skill.budget);
@@ -218,11 +236,13 @@ export function basicAttackFor(genome: NameGenome, level = 1, rank: Rank = genom
 const ROMAN = ['', '', 'II', 'III', 'IV', 'V', 'VI'];
 
 function evolvedName(skill: SkillDef, g: NameGenome, jobIndex: number): string {
-  const { primary } = motifsFor(g);
-  const sig = primary.skills.find((t) => t.role === 'signature');
-  if (sig?.evolve?.length) {
-    const chain = [fillName(sig.name, g), ...sig.evolve.map((n) => fillName(n, g))];
-    if (chain.includes(skill.name)) return chain[Math.min(jobIndex, chain.length - 1)];
+  const { sources } = motifsFor(g);
+  for (const { motif } of sources) {
+    for (const sig of motif.skills) {
+      if (sig.role !== 'signature' || !sig.evolve?.length) continue;
+      const chain = [fillName(sig.name, g), ...sig.evolve.map((n) => fillName(n, g))];
+      if (chain.includes(skill.name)) return chain[Math.min(jobIndex, chain.length - 1)];
+    }
   }
   const base = skill.name.replace(/\s+(II|III|IV|V|VI)$/, '');
   return jobIndex >= 2 ? `${base} ${ROMAN[jobIndex]}` : base;
