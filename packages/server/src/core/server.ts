@@ -21,6 +21,8 @@ export interface ServerOptions {
   log?: Log;
   staticDir?: string | null;
   staffTokens?: string[];
+  /** new characters per account per UTC day; 0 = unlimited (default, or env FATE_CREATIONS_PER_DAY) */
+  creationsPerDay?: number;
 }
 
 export interface RunningServer {
@@ -75,7 +77,7 @@ export async function startFateServer(opts: ServerOptions = {}): Promise<Running
   const dataDir = resolve(opts.dataDir ?? process.env.FATE_DATA_DIR ?? './data');
   const store = new JsonStore({ dir: dataDir, persist: opts.persist ?? true, log: (...a) => log('store', ...a) });
   const adapters = await loadAdapters(log);
-  const game = new Game({ store, adapters, log, dev: opts.dev ?? false, staffTokens: opts.staffTokens });
+  const game = new Game({ store, adapters, log, dev: opts.dev ?? false, staffTokens: opts.staffTokens, creationsPerDay: opts.creationsPerDay ?? (Number(process.env.FATE_CREATIONS_PER_DAY) || 0) });
   await game.init();
   game.start();
 

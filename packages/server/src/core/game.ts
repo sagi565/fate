@@ -43,6 +43,8 @@ export interface GameOptions {
   /** dev cheats (/level, /tp, …) and relaxed creation limits */
   dev?: boolean;
   staffTokens?: string[];
+  /** new characters per account per UTC day; 0/undefined = unlimited */
+  creationsPerDay?: number;
   now?: () => number;
 }
 
@@ -97,7 +99,7 @@ export class Game {
     this.logFn = opts.log;
     this.dev = opts.dev ?? false;
     this.clock = opts.now ?? Date.now;
-    this.accounts = new Accounts(this.store, opts.staffTokens ?? []);
+    this.accounts = new Accounts(this.store, opts.staffTokens ?? [], opts.creationsPerDay ?? 0);
     this.ai = this.adapters.createAi(this.store);
     this.itemIndex = new Map(this.adapters.items.map((i) => [i.id, i]));
     this.progression = new Progression(this);
@@ -508,7 +510,6 @@ export class Game {
 
   private async onCreate(s: Session, raw: unknown): Promise<void> {
     if (s.creating) return;
-    if (s.player) { this.err(s, 'in_world', 'You are already in the world.'); return; }
     s.creating = true;
     try {
       const now = this.now();
@@ -517,8 +518,10 @@ export class Game {
       if (!v.ok) { this.err(s, `name_${v.error ?? 'invalid'}`, v.message ?? 'That name cannot be written.'); return; }
       const account = s.account ?? this.accounts.create(now);
       s.account = account;
-      if (!this.dev && !account.staff && this.accounts.creationsLeft(account, now) <= 0) {
-        this.err(s, 'create_limit', 'Fate allows two new names per day. Return tomorrow.');
+      const left = this.accounts.creationsLeft(account, now);
+      if (!this.dev && !account.staff && left !== null && left <= 0) {
+        const n = this.accounts.creationsPerDay;
+        this.err(s, 'create_limit', `Fate allows ${n} new name${n === 1 ? '' : 's'} per day. Return tomorrow.`);
         return;
       }
       if (!this.accounts.nameAvailability(v.canonical, now).available) { this.err(s, 'name_taken', 'That name is already written in the Book of Fate.'); return; }
@@ -559,6 +562,8 @@ export class Game {
         t: 'characterCreated', token: account.token, character: char,
         reveal: { rank: genome.birthRank, rankPower: genome.rankPower, concept: genome.concept, omen: names.omenFor(genome) },
       });
+      // creating while already playing switches to the new character (the old one is saved)
+      if (s.player) this.leaveWorld(s.player);
       this.enterWorld(s, char, account);
     } finally {
       s.creating = false;

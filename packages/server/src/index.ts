@@ -1,6 +1,7 @@
 // Fate server entry point.  `npm run dev:server`
 //   PORT (2567)  FATE_DATA_DIR (./data)  FATE_DEV=1 (dev commands)  GEMINI_API_KEY / GROQ_API_KEY / ANTHROPIC_API_KEY … (live AI, see ai/providers.ts)
 //   FATE_STAFF_TOKENS=tok1,tok2 (verified staff accounts)
+//   FATE_CREATIONS_PER_DAY=N (new characters per account per day; unset/0 = unlimited)
 import { DEFAULT_PORT } from '@fate/shared';
 import { startFateServer, defaultLog } from './core/server';
 

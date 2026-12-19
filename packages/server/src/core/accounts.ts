@@ -2,13 +2,16 @@
 // Accounts, opaque tokens, and the global name registry.
 //   - a token is the account credential (32 random bytes, hex)
 //   - names are unique case-insensitively, first come first served
-//   - anti-reroll: 2 new characters per account per UTC day,
+//   - one account owns any number of characters
+//   - optional anti-reroll: N new characters per account per UTC day
+//     (0 = unlimited, the default for now; env FATE_CREATIONS_PER_DAY),
 //     released names are quarantined for 30 days
 // ============================================================================
 import { randomBytes } from 'node:crypto';
 import type { KeyValueStore } from './system';
 
-export const CREATIONS_PER_DAY = 2;
+/** Default daily creation limit per account. 0 = unlimited. */
+export const CREATIONS_PER_DAY = 0;
 export const QUARANTINE_MS = 30 * 24 * 3600_000;
 const WEEK_MS = 7 * 24 * 3600_000;
 
@@ -38,7 +41,7 @@ export function utcDay(ts: number): string { return new Date(ts).toISOString().s
 export class Accounts {
   private readonly byToken = new Map<string, Account>();
 
-  constructor(private readonly store: KeyValueStore, staffTokens: string[] = []) {
+  constructor(private readonly store: KeyValueStore, staffTokens: string[] = [], readonly creationsPerDay: number = CREATIONS_PER_DAY) {
     for (const a of store.all<Account>('accounts')) this.byToken.set(a.token, a);
     for (const t of staffTokens) {
       const a = this.byToken.get(t);
@@ -65,17 +68,19 @@ export class Accounts {
 
   touch(a: Account, now: number): void { a.lastSeen = now; this.save(a); }
 
-  creationsLeft(a: Account, now: number): number {
+  /** New characters this account may still create today; null = unlimited. */
+  creationsLeft(a: Account, now: number): number | null {
+    if (!(this.creationsPerDay > 0)) return null;
     const day = utcDay(now);
-    if (a.creations.day !== day) return CREATIONS_PER_DAY;
-    return Math.max(0, CREATIONS_PER_DAY - a.creations.count);
+    if (a.creations.day !== day) return this.creationsPerDay;
+    return Math.max(0, this.creationsPerDay - a.creations.count);
   }
 
   noteCreation(a: Account, charId: string, now: number): void {
     const day = utcDay(now);
     if (a.creations.day !== day) a.creations = { day, count: 0 };
     a.creations.count += 1;
-    a.characterIds.push(charId);
+    if (!a.characterIds.includes(charId)) a.characterIds.push(charId);
     a.lastCharId = charId;
     a.lastSeen = now;
     this.save(a);

@@ -75,7 +75,7 @@ describe('server', () => {
     expect((await c.waitFor('nameCheck', (m) => m.name.toLowerCase() === 'pornking')).available).toBe(false);
   });
 
-  it('limits new characters to two per account per day and logs in by token', async () => {
+  it('lets one account own many characters and logs in by token', async () => {
     const a = client('first');
     const first = await a.create('Alderamin');
     const b = client('second');
@@ -88,18 +88,36 @@ describe('server', () => {
     const logged = await b.waitFor('loggedIn');
     expect(logged.character.genome.display).toBe('Alderamin');
     await replaced;
-    const c = client('third');
-    await c.opened;
-    c.send({ t: 'hello', token: first.token, client: 'test' });
-    await c.waitFor('welcome');
-    c.send({ t: 'createCharacter', name: 'Betelgeuse' });
-    await c.waitFor('characterCreated');
-    const d = client('fourth');
-    await d.opened;
-    d.send({ t: 'hello', token: first.token, client: 'test' });
-    await d.waitFor('welcome');
-    d.send({ t: 'createCharacter', name: 'Canopus' });
-    expect((await d.waitFor('error')).code).toBe('create_limit');
+    // no daily limit by default: several more names on the same account
+    const names = ['Betelgeuse', 'Canopus', 'Deneb', 'Electra'];
+    for (const name of names) {
+      const c = client(name);
+      await c.opened;
+      c.send({ t: 'hello', token: first.token, client: 'test' });
+      await c.waitFor('welcome');
+      c.send({ t: 'createCharacter', name });
+      const made = await c.waitFor('characterCreated');
+      expect(made.token).toBe(first.token);
+      c.close();
+    }
+    const acc = server.game.accounts.byTokenValue(first.token)!;
+    expect(acc.characterIds).toHaveLength(1 + names.length);
+    expect(server.game.accounts.creationsLeft(acc, Date.now())).toBeNull();
+  });
+
+  it('creating a character while playing switches to it and saves the old one', async () => {
+    const c = client('switcher');
+    const first = await c.create('Fomalhaut');
+    const oldId = c.youId!;
+    c.send({ t: 'createCharacter', name: 'Gacrux' });
+    const made = await c.waitFor('characterCreated', (m) => m.character.genome.display === 'Gacrux');
+    expect(made.token).toBe(first.token);
+    const game = server.game;
+    expect(game.online.has(oldId)).toBe(false);
+    expect(game.online.has(made.character.id)).toBe(true);
+    const acc = game.accounts.byTokenValue(first.token)!;
+    expect(acc.characterIds).toEqual([oldId, made.character.id]);
+    expect(acc.lastCharId).toBe(made.character.id);
   });
 
   it('gates the Upper Spire by rank and routes portals', async () => {
@@ -163,5 +181,22 @@ describe('server', () => {
     const res = await fetch(`http://127.0.0.1:${server.port}/health`);
     const body = await res.json() as { ok: boolean; adapters: { items: string } };
     expect(body.ok).toBe(true);
+  });
+});
+
+describe('server with a daily creation limit', () => {
+  it('still enforces FATE_CREATIONS_PER_DAY when configured', async () => {
+    const server = await startFateServer({ port: 0, persist: false, dev: false, staticDir: null, log: () => {}, creationsPerDay: 2 });
+    const url = `ws://127.0.0.1:${server.port}/ws`;
+    const cs: TestClient[] = [];
+    try {
+      const a = new TestClient(url, 'lim'); cs.push(a);
+      const first = await a.create('Hadar');
+      a.send({ t: 'createCharacter', name: 'Izar' });
+      await a.waitFor('characterCreated', (m) => m.character.genome.display === 'Izar');
+      a.send({ t: 'createCharacter', name: 'Jabbah' });
+      expect((await a.waitFor('error', (e) => e.code === 'create_limit')).message).toMatch(/2 new names/);
+      expect(server.game.accounts.creationsLeft(server.game.accounts.byTokenValue(first.token)!, Date.now())).toBe(0);
+    } finally { for (const c of cs) c.close(); await server.close(); }
   });
 });
