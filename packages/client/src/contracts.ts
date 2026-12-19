@@ -30,6 +30,8 @@ export interface ArtApi {
   itemIcon(item: ItemDef): string;              // 32x32 png data url
   portrait(look: CharacterLook, size?: number): string;  // head+shoulders png data url
   rankBadge(rank: Rank, size?: number): string;
+  /** Optional: full-body idle animation strip for the DOM (frames side by side, 48x64 each). */
+  idleStrip?(look: CharacterLook, res?: number): { url: string; frames: number; fps: number; frameW: number; frameH: number };
 }
 
 // ---------------- FX (src/fx/index.ts) ----------------------------------------
@@ -65,7 +67,9 @@ export interface Toast { id: number; kind: 'info' | 'success' | 'warning' | 'loo
 
 export interface ClientState {
   connected: boolean;
-  screen: 'title' | 'create' | 'reveal' | 'game';
+  screen: 'title' | 'home' | 'create' | 'reveal' | 'game';
+  /** The account's characters (home screen). null until the server sent it. */
+  roster: Extract<S2C, { t: 'roster' }> | null;
   me: CharacterState | null;
   myId: string | null;
   map: MapDef | null;

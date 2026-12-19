@@ -80,6 +80,7 @@ export const GLYPHS: Record<string, Glyph> = {
   question: { a: all((g) => { g.lineWidth = 2.4; g.beginPath(); g.arc(8, 5.5, 3.5, Math.PI * 1.05, Math.PI * 0.45); g.lineTo(8, 10); g.stroke(); }, rect(6.8, 12, 2.4, 2.4)) },
   bang: { a: all(rect(6.6, 1.5, 2.8, 9), rect(6.6, 12, 2.8, 2.6)) },
   hourglass: { a: all(poly(3, 1.5, 13, 1.5, 8.6, 8, 13, 14.5, 3, 14.5, 7.4, 8)), b: all(poly(5, 13.5, 11, 13.5, 8, 10.5), rect(2.5, 1, 11, 1.5), rect(2.5, 14, 11, 1.5)) },
+  home: { a: poly(8, 1.2, 15.2, 7.6, 13, 7.6, 13, 14.6, 3, 14.6, 3, 7.6, 0.8, 7.6), cut: rect(6.6, 9.6, 2.8, 5), b: rect(10.8, 2.2, 1.8, 3.6) },
   eye: { a: (g) => { g.beginPath(); g.moveTo(1, 8); g.quadraticCurveTo(8, 1, 15, 8); g.quadraticCurveTo(8, 15, 1, 8); g.fill(); }, b: circle(8, 8, 2.6), cut: circle(8, 8, 1) },
 };
 

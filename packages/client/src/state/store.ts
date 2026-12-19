@@ -17,6 +17,7 @@ export function initialState(): ClientState {
   return {
     connected: false,
     screen: 'title',
+    roster: null,
     me: null,
     myId: null,
     map: null,

@@ -80,9 +80,13 @@ export function createNet(store: ClientStore): NetClient {
     switch (msg.t) {
       case 'welcome':
         if (clockOffset === null) clockOffset = msg.serverTime - performance.now();
-        // hello only identifies the account; login puts the character back in the world
-        // (fresh load or after a reconnect).
-        if (token) sendRaw({ t: 'login', token });
+        // hello only identifies the account. In the world (a reconnect), login puts the same
+        // character back; anywhere else, fetch the roster for the home screen.
+        if (token) {
+          const st = store.get();
+          if ((st.screen === 'game' || st.screen === 'reveal') && st.me) sendRaw({ t: 'login', token, charId: st.me.id });
+          else sendRaw({ t: 'listCharacters' });
+        }
         break;
       case 'pong': {
         const now = performance.now();
@@ -104,7 +108,8 @@ export function createNet(store: ClientStore): NetClient {
         if (AUTH_ERROR.test(msg.code) && token) {
           token = null;
           saveToken(null);
-          if (store.get().screen === 'game') store.set({ screen: 'title', me: null, myId: null, map: null });
+          const sc = store.get().screen;
+          store.set({ roster: null, ...(sc === 'game' || sc === 'home' ? { screen: 'title' as const, me: null, myId: null, map: null } : {}) });
         }
         break;
     }

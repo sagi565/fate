@@ -20,6 +20,7 @@ import { RANK_COLORS } from './core/format';
 import { titleScreen, type ScreenComp } from './screens/title';
 import { createScreen } from './screens/create';
 import { revealScreen } from './screens/reveal';
+import { homeScreen, goHome } from './screens/home';
 import { createHud } from './hud/hud';
 import { createWindowManager, type WinId } from './windows/manager';
 import { inventoryWindow } from './windows/inventory';
@@ -169,6 +170,7 @@ export function createUi(): UiApi & { unmount(): void } {
       if (wasGame) unmountGame();
       el.dataset.screen = s.screen;
       if (s.screen === 'title') screen = titleScreen(ctx);
+      else if (s.screen === 'home') screen = homeScreen(ctx);
       else if (s.screen === 'create') screen = createScreen(ctx);
       else if (s.screen === 'reveal') screen = revealScreen(ctx);
       else mountGame();
@@ -191,6 +193,7 @@ export function createUi(): UiApi & { unmount(): void } {
       if (s.screen !== 'game' || isTyping() || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') { if (ctx.closeTop()) e.preventDefault(); return; }
       if (e.repeat || s.advancement) return;
+      if (e.key.toLowerCase() === 'h') { e.preventDefault(); goHome(ctx); return; }
       const id = WINDOW_KEYS[e.key.toLowerCase()];
       if (id) {
         e.preventDefault();

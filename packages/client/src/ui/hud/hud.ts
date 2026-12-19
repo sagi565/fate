@@ -10,6 +10,7 @@ import type { Ctx } from '../core/ctx';
 import { safe } from '../core/ctx';
 import { bar, skillTip, itemTip } from '../core/widgets';
 import { RANK_COLORS, RANK_CLASS_NAME, STATUS_META, fmtNum, fmtSecs, pct } from '../core/format';
+import { goHome } from '../screens/home';
 import { glyphImg, glyphUrl, skillIcon } from '../core/icons';
 import { beginDrag, type DropEventDetail } from '../core/drag';
 import type { WinId } from '../windows/manager';
@@ -121,6 +122,13 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
     dockBtns.set(d.id, b);
     return b;
   }));
+
+  const homeBtn = h('button', {
+    class: 'f-dock-btn f-dock-home', type: 'button', 'aria-label': 'Home',
+    tip: () => h('div', { class: 'f-tipc f-tip-mini' }, 'Home · all your names', h('span', { class: 'f-key' }, 'H')),
+    onclick: () => goHome(ctx),
+  }, glyphImg('home', '#f1d79a', 'f-dock-glyph'));
+  dock.prepend(homeBtn);
 
   const el = h('div', { class: 'f-hud' },
     h('div', { class: 'f-hud-tl' }, pf, buffs),

@@ -143,6 +143,13 @@ export class WorldScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
   private onState(s: ClientState, prev: ClientState): void {
     if (s.screen !== prev.screen || s.map !== prev.map) this.syncMusic(s);
+    if (s.screen !== prev.screen && prev.screen === 'game' && (s.screen === 'home' || s.screen === 'title')) {
+      // Back to the home screen: drop the world; the next character builds a fresh one.
+      this.clearWorld();
+      this.predictor = null;
+      this.queuedEnter = null;
+      this.transition = 'none';
+    }
     if (s.screen !== prev.screen) {
       const inGame = s.screen === 'game';
       this.backdrop.show(!inGame || !this.map);

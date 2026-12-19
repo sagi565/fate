@@ -7,7 +7,7 @@ import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
 import {
   RANK_INDEX, RANKS, SERVER_TICK_HZ, SNAPSHOT_HZ, encode,
-  type AiDirector, type C2S, type CharacterState, type ItemDef, type MapDef, type MobDef, type Rank, type S2C, type Stats,
+  type AiDirector, type C2S, type CharacterState, type CharacterSummary, type ItemDef, type MapDef, type MobDef, type Rank, type S2C, type Stats,
 } from '@fate/shared';
 import type { GameSystem, KeyValueStore, OnlinePlayer, SystemContext } from './system';
 import type { Adapters } from './adapters';
@@ -473,7 +473,9 @@ export class Game {
         case 'ping': s.send({ t: 'pong', ts: Number(msg.ts) || 0, serverTime: this.now() }); return;
         case 'checkName': return this.onCheckName(s, msg.name);
         case 'createCharacter': return await this.onCreate(s, msg.name);
-        case 'login': return this.onLogin(s, msg.token);
+        case 'login': return this.onLogin(s, msg.token, msg.charId);
+        case 'listCharacters': return this.sendRoster(s);
+        case 'goHome': return this.onGoHome(s);
         default: break;
       }
       const p = s.player;
@@ -570,18 +572,59 @@ export class Game {
     }
   }
 
-  private onLogin(s: Session, token: unknown): void {
+  private onLogin(s: Session, token: unknown, wanted?: unknown): void {
     const account = this.accounts.byTokenValue(typeof token === 'string' ? token : undefined);
     if (!account) { this.err(s, 'bad_token', 'That token is not known to Fate.'); return; }
     s.account = account;
-    const charId = account.lastCharId ?? account.characterIds[account.characterIds.length - 1];
+    // A roster pick must be one of this account's own characters.
+    const picked = typeof wanted === 'string' && account.characterIds.includes(wanted) ? wanted : undefined;
+    if (typeof wanted === 'string' && !picked) { this.err(s, 'not_your_character', 'That name is not yours to wear.'); return; }
+    const charId = picked ?? account.lastCharId ?? account.characterIds[account.characterIds.length - 1];
     const char = charId ? this.store.get<CharacterState>('characters', charId) : undefined;
     if (!char) { this.err(s, 'no_character', 'This account has no character yet.'); return; }
     if (s.player && s.player.id === char.id) { s.send({ t: 'loggedIn', character: char }); return; }
-    if (s.player) this.leaveWorld(s.player);
-    this.accounts.touch(account, this.now());
+    if (s.player) { this.leaveWorld(s.player); s.player = undefined; }
+    this.accounts.notePlayed(account, char.id, this.now());
     s.send({ t: 'loggedIn', character: char });
     this.enterWorld(s, char, account);
+  }
+
+  /** Leave the world (the character is saved) and show the home screen. */
+  private onGoHome(s: Session): void {
+    const p = s.player;
+    if (p && this.sessionOf.get(p.id) === s) {
+      this.leaveWorld(p);
+      if (s.account) this.accounts.notePlayed(s.account, p.id, this.now());
+    }
+    s.player = undefined;
+    this.sendRoster(s);
+  }
+
+  /** Every character on the session's account, for the home screen. */
+  private sendRoster(s: Session): void {
+    const account = s.account;
+    const now = this.now();
+    const characters: CharacterSummary[] = [];
+    if (account) {
+      for (const id of account.characterIds) {
+        const c = this.store.get<CharacterState>('characters', id);
+        if (!c) continue;
+        const g = c.genome;
+        characters.push({
+          id: c.id, name: g.display, rank: c.rank, rankPower: g.rankPower, birthRank: g.birthRank,
+          level: c.level, jobTitle: c.job.title, mapId: c.mapId, mapName: MAP_INDEX.get(c.mapId)?.name ?? 'Hearthmere',
+          archetype: g.archetype, concept: g.concept, elements: [...g.elements], appearance: g.appearance, palette: g.palette,
+          flags: [...g.flags], titles: [...c.titles], fatePoints: c.fatePoints, glyph: c.glyph, createdAt: c.createdAt,
+          lastPlayed: account.lastPlayed?.[c.id] ?? c.createdAt, online: this.online.has(c.id),
+        });
+      }
+    }
+    const unlimited = this.dev || !!account?.staff;
+    s.send({
+      t: 'roster', characters, lastCharId: account?.lastCharId ?? null,
+      creationsLeft: unlimited ? null : account ? this.accounts.creationsLeft(account, now) : (this.accounts.creationsPerDay > 0 ? this.accounts.creationsPerDay : null),
+      creationsPerDay: unlimited ? 0 : this.accounts.creationsPerDay,
+    });
   }
 
   private enterWorld(s: Session, char: CharacterState, account: Account): void {

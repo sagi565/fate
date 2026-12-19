@@ -18,7 +18,9 @@ export type C2S =
   | { t: 'hello'; token?: string; client: string }
   | { t: 'checkName'; name: string }                           // availability only, never rank
   | { t: 'createCharacter'; name: string }
-  | { t: 'login'; token: string }
+  | { t: 'login'; token: string; charId?: string }              // charId: pick a character from the roster (default: last played)
+  | { t: 'listCharacters' }                                    // home screen roster
+  | { t: 'goHome' }                                            // leave the world, back to the home screen
   | { t: 'input'; input: InputState }
   | { t: 'cast'; skillId: string; aimX: number; aimY: number; facing: -1 | 1 }
   | { t: 'basicAttack'; facing: -1 | 1 }
@@ -49,11 +51,37 @@ export interface DamageEvent { targetId: string; sourceId: string; amount: numbe
 
 export interface QuestState { id: string; title: string; description: string; kind: 'name' | 'destiny' | 'hidden' | 'hunt' | 'bounty' | 'daily' | 'party'; objectives: { label: string; have: number; need: number }[]; rewards: { xp: number; glyph: number; fp: number; itemIds?: string[] }; status: 'available' | 'active' | 'complete' | 'turnedIn'; giverNpcId?: string }
 
+/** One entry of the home-screen roster: enough to paint the character and its card. */
+export interface CharacterSummary {
+  id: string;
+  name: string;
+  rank: Rank;
+  rankPower: number;
+  birthRank: Rank;
+  level: number;
+  jobTitle: string;
+  mapId: string;
+  mapName: string;
+  archetype: string;
+  concept: string;
+  elements: string[];
+  appearance: NameGenome['appearance'];
+  palette: NameGenome['palette'];
+  flags: string[];
+  titles: string[];
+  fatePoints: number;
+  glyph: number;
+  createdAt: number;
+  lastPlayed: number;
+  online: boolean;
+}
+
 export type S2C =
   | { t: 'welcome'; serverTime: number; version: string }
   | { t: 'nameCheck'; name: string; available: boolean; reason?: string; omen?: string }
   | { t: 'characterCreated'; token: string; character: CharacterState; reveal: { rank: Rank; rankPower: number; concept: string; omen: string } }
   | { t: 'loggedIn'; character: CharacterState }
+  | { t: 'roster'; characters: CharacterSummary[]; lastCharId: string | null; /** null = unlimited */ creationsLeft: number | null; /** 0 = unlimited */ creationsPerDay: number }
   | { t: 'error'; code: string; message: string }
   | { t: 'mapEnter'; map: MapDef; mobDefs: MobDef[]; itemDefs: ItemDef[]; youId: string; spawnX: number; spawnY: number }
   | { t: 'snapshot'; tick: number; time: number; players: PlayerSnap[]; mobs: MobSnap[]; projectiles: ProjectileSnap[]; summons: SummonSnap[]; zones: ZoneSnap[]; drops: DropSnap[] }

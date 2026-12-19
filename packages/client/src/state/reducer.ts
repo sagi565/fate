@@ -55,6 +55,9 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
         screen: s.screen === 'reveal' ? 'reveal' : 'game',
       });
 
+    case 'roster':
+      return out({ ...s, roster: msg });
+
     case 'error':
       toasts.push({ kind: 'warning', text: msg.message || msg.code });
       return out(s);

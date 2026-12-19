@@ -16,7 +16,8 @@ export function titleScreen(ctx: Ctx): ScreenComp {
   const go = () => {
     if (!ctx.s().connected) { ctx.sfx('error'); return; }
     ctx.sfx('ui_open');
-    ctx.store.set({ screen: 'create' });
+    const roster = ctx.s().roster;
+    ctx.store.set({ screen: roster && roster.characters.length > 0 ? 'home' : 'create' });
   };
   const start = button(ctx, 'Begin', go, { kind: 'gold', key: 'Enter', sfx: null, cls: 'f-title-start' });
   const el = h('div', { class: 'f-screen f-title' },

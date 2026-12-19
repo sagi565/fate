@@ -194,6 +194,8 @@ export async function loadModules(): Promise<Modules> {
     artExtras: artExtrasOf(artNs),
     real: { art: !!art, ui: !!ui, fx: !!fx, audio: !!audio, nameEngine: !!analyzeName },
   };
+  // Optional art extras pass straight through (callers already guard with safe()).
+  if (art && typeof art.idleStrip === 'function') modules.art.idleStrip = art.idleStrip.bind(art);
   modules.fxExtras.useAudio?.(modules.audio);
   modules.fxExtras.useArt?.(modules.art);
   const missing = Object.entries(modules.real).filter(([, v]) => !v).map(([k]) => k);

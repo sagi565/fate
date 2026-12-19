@@ -120,6 +120,36 @@ describe('server', () => {
     expect(acc.lastCharId).toBe(made.character.id);
   });
 
+  it('home screen: lists every character, goes home, and enters the one picked', async () => {
+    const c = client('home');
+    const first = await c.create('Hadar');
+    const hadarId = c.youId!;
+    c.send({ t: 'createCharacter', name: 'Izar' });
+    const izar = await c.waitFor('characterCreated', (m) => m.character.genome.display === 'Izar');
+    const game = server.game;
+    // back home: the character leaves the world and the roster lists both
+    c.send({ t: 'goHome' });
+    const roster = await c.waitFor('roster');
+    expect(game.online.has(izar.character.id)).toBe(false);
+    expect(roster.characters.map((x) => x.name)).toEqual(['Hadar', 'Izar']);
+    expect(roster.lastCharId).toBe(izar.character.id);
+    expect(roster.creationsLeft).toBeNull();
+    const h = roster.characters[0]!;
+    expect(h).toMatchObject({ id: hadarId, level: 1, online: false });
+    expect(h.appearance).toBeTruthy();
+    expect(h.mapName.length).toBeGreaterThan(0);
+    // pick the older one from the roster
+    c.send({ t: 'login', token: first.token, charId: hadarId });
+    const logged = await c.waitFor('loggedIn', (m) => m.character.id === hadarId);
+    expect(logged.character.genome.display).toBe('Hadar');
+    expect(game.online.has(hadarId)).toBe(true);
+    expect(game.accounts.byTokenValue(first.token)!.lastCharId).toBe(hadarId);
+    // someone else's character cannot be picked
+    c.send({ t: 'login', token: first.token, charId: 'c_not_mine' });
+    expect((await c.waitFor('error', (e) => e.code === 'not_your_character')).code).toBe('not_your_character');
+    expect(game.online.has(hadarId)).toBe(true);
+  });
+
   it('gates the Upper Spire by rank and routes portals', async () => {
     const c = client('Gatekeeper');
     await c.create('Gatekeeper');

@@ -29,7 +29,8 @@ export function createScreen(ctx: Ctx): ScreenComp {
   const statusText = h('span', { class: 'f-name-status-text' });
   const omen = h('div', { class: 'f-omen' });
   const confirm = button(ctx, 'Claim this name', () => openConfirm(), { kind: 'gold', key: 'Enter', disabled: true, cls: 'f-claim' });
-  const back = button(ctx, 'Back', () => ctx.store.set({ screen: 'title' }), { kind: 'ghost', small: true, key: 'Esc' });
+  const backTo = () => ctx.store.set({ screen: (ctx.s().roster?.characters.length ?? 0) > 0 ? 'home' : 'title' });
+  const back = button(ctx, 'Back', backTo, { kind: 'ghost', small: true, key: 'Esc' });
 
   const rules = h('ul', { class: 'f-name-rules' },
     h('li', null, glyphImg('scroll', '#a69fb5', 'f-glyph-sm'), 'Letters A–Z only, 3 to 16'),
@@ -124,7 +125,7 @@ export function createScreen(ctx: Ctx): ScreenComp {
   scope.add(() => modal?.remove());
 
   scope.listen(window, 'keydown', (e) => {
-    if (!modal) { if (e.key === 'Escape' && document.activeElement !== input) ctx.store.set({ screen: 'title' }); return; }
+    if (!modal) { if (e.key === 'Escape' && document.activeElement !== input) backTo(); return; }
     if (phase === 'sealing') return;
     if (e.key === 'Escape') { e.preventDefault(); ctx.sfx('ui_close'); closeConfirm(); }
     else if (e.key === 'Enter') { e.preventDefault(); seal(); }

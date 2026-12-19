@@ -22,6 +22,8 @@ export interface Account {
   lastSeen: number;
   characterIds: string[];
   lastCharId?: string;
+  /** charId -> last time that character entered or left the world (home screen ordering). */
+  lastPlayed?: Record<string, number>;
   creations: { day: string; count: number };
   staff?: boolean;
 }
@@ -68,6 +70,14 @@ export class Accounts {
 
   touch(a: Account, now: number): void { a.lastSeen = now; this.save(a); }
 
+  /** Remember which character was played last (login picks it, the home screen highlights it). */
+  notePlayed(a: Account, charId: string, now: number): void {
+    a.lastCharId = charId;
+    a.lastSeen = now;
+    (a.lastPlayed ??= {})[charId] = now;
+    this.save(a);
+  }
+
   /** New characters this account may still create today; null = unlimited. */
   creationsLeft(a: Account, now: number): number | null {
     if (!(this.creationsPerDay > 0)) return null;
@@ -83,6 +93,7 @@ export class Accounts {
     if (!a.characterIds.includes(charId)) a.characterIds.push(charId);
     a.lastCharId = charId;
     a.lastSeen = now;
+    (a.lastPlayed ??= {})[charId] = now;
     this.save(a);
   }
 

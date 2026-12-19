@@ -120,7 +120,28 @@ function domScale(): number {
 const portraitCache = new Map<string, string>();
 const badgeCache = new Map<string, string>();
 
+const stripCache = new Map<string, IdleStrip>();
+export interface IdleStrip { url: string; frames: number; fps: number; frameW: number; frameH: number }
+/** Full-body idle animation for the DOM (home screen): one horizontal strip of frames, painted at `res` texels per unit. */
+function idleStrip(look: CharacterLook, res = 6): IdleStrip {
+  const L = toLook(look);
+  const k = `${lookSeed(L)}|${res}`;
+  let v = stripCache.get(k);
+  if (v) return v;
+  const P = planCharacterSheet(L);
+  const a = P.anims.idle;
+  const poses = P.poses.filter((p) => p.anim === 'idle');
+  const c = document.createElement('canvas');
+  c.width = FRAME_W * res * poses.length; c.height = FRAME_H * res;
+  const g = c.getContext('2d')!;
+  poses.forEach((p, i) => g.drawImage(renderPose(P.kit, L, p.pose, P.seed, res), i * FRAME_W * res, 0));
+  v = { url: c.toDataURL(), frames: poses.length, fps: a.fps, frameW: FRAME_W, frameH: FRAME_H };
+  stripCache.set(k, v);
+  return v;
+}
+
 export const art: ArtApi = {
+  idleStrip,
   ensureCharacter,
   ensureMob,
   ensureNpc,

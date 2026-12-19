@@ -9,7 +9,7 @@ import { hexToRgb } from '../core/icons';
 const W = 320, H = 180;
 
 export interface Backdrop { el: HTMLCanvasElement; setMood(m: Partial<Mood>): void; burst(color: string, n: number, x?: number, y?: number, speed?: number): void; destroy(): void }
-export interface Mood { sky: [string, string, string]; mote: string; motes: number; mountains: boolean; stars: number; drift: number; dark: number }
+export interface Mood { sky: [string, string, string]; mote: string; motes: number; mountains: boolean; stars: number; drift: number; dark: number; moon?: boolean }
 
 const DEFAULT: Mood = { sky: ['#0a0818', '#1c1538', '#3a2850'], mote: '#f1d79a', motes: 26, mountains: true, stars: 1, drift: 1, dark: 0 };
 
@@ -74,7 +74,7 @@ export function createBackdrop(initial: Partial<Mood> = {}): Backdrop {
       }
     }
     // moon
-    if (mood.mountains) {
+    if (mood.mountains && mood.moon !== false) {
       const halo = g.createRadialGradient(250, 46, 10, 250, 46, 34);
       halo.addColorStop(0, 'rgba(255,240,210,0.16)'); halo.addColorStop(1, 'rgba(255,240,210,0)');
       g.fillStyle = halo; g.beginPath(); g.arc(250, 46, 34, 0, 7); g.fill();
