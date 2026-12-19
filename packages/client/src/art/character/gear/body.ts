@@ -380,9 +380,9 @@ export function drawGearShoulder(c: GCtx, side: Side) {
     return out;
   };
   if (gear.shoulders === 'cloth') {
-    const m = gear.tier <= 1 ? c.kit.id.sec : gk.m.tail;
+    const m = gk.m.tail;
     const d = D * 0.9;
-    r.poly(AP(cap(W * 0.95, Hs * 0.9, d - 0.4, 0)), m, { g: r.newGroup(), bias });
+    r.poly(AP(cap(W * 1.02, Hs * 0.6, d - 0.4, 0)), m, { g: r.newGroup(), bias });
     // flap with a patterned hem (u grows down the arm)
     const hem = hemPts(-W, d, W, d, gear.edge === 'straight' ? 'scallop' : gear.edge, 0.9, 2, 7); // (v, u) pairs
     const flap: number[] = [d - 1.2, -W];

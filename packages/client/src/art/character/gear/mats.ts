@@ -83,7 +83,9 @@ export function gearKitOf(kit: Kit, app: Appearance, rank: string, elements: str
     return mix(c, [70, 30, 90], 0.6);
   };
   const tailBase = t <= 1 ? mix(prim, [170, 150, 120], 0.3) : apart(prim, trim);
-  const plateBase = apart(plateColor(gear.theme, prim, sec, t), trim);
+  // plates keep their metal family: tint toward the outfit colour / deepen instead of swapping hue
+  const pc = plateColor(gear.theme, prim, sec, t);
+  const plateBase = dist(pc, trim) >= 80 ? pc : [mix(pc, prim, 0.45), adjust(mix(pc, [70, 80, 120], 0.45), -0.12)].find((x) => dist(x, trim) >= 80) ?? adjust(pc, -0.25);
   const m = {
     trim: add(trim, { spec: gear.trimMetal !== 'none', contrast: gear.trimMetal === 'none' ? 0.9 : 1.25 }),
     trimDk: add(adjust(trim, -0.18), { spec: true, contrast: 1.1 }),
