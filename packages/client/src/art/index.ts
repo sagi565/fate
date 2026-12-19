@@ -41,6 +41,8 @@ function toLook(look: CharacterLook): LookInput {
 
 /** Paint priority: what a player sees first. */
 const CHAR_PRIORITY: AnimName[] = ['idle', 'walk', 'jump', 'fall', 'attack', 'cast', 'hit', 'dash', 'climb', 'dead'];
+/** Everything else on the sheet (the skill-pose anims `pose:<id>`) paints after the core set. */
+const CHAR_ORDER: AnimName[] = [...CHAR_PRIORITY, ...ANIM_ORDER.filter((a) => !CHAR_PRIORITY.includes(a))];
 
 function ensureCharacter(scene: Phaser.Scene, look: CharacterLook): string {
   const L = toLook(look);
@@ -53,7 +55,7 @@ function ensureCharacter(scene: Phaser.Scene, look: CharacterLook): string {
       fw: FRAME_W, fh: FRAME_H, K, cols: SHEET_COLS, total: P.total,
       paint: (i) => renderPose(P.kit, L, P.poses[i].pose, P.seed, K),
       groupStart: (i) => starts[i],
-      order: CHAR_PRIORITY.flatMap((a) => Array.from({ length: P.anims[a].count }, (_, k) => P.anims[a].start + k)),
+      order: CHAR_ORDER.flatMap((a) => Array.from({ length: P.anims[a].count }, (_, k) => P.anims[a].start + k)),
     }, [P.anims.idle.start]);
     for (const a of ANIM_ORDER) {
       const s = P.anims[a];

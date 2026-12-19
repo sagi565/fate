@@ -1,0 +1,521 @@
+// ---------------------------------------------------------------------------
+// Hair: 24 named silhouettes (HAIR_STYLES). Each style is built from a skull
+// cap with a sculpted fringe window, tapered locks (each its own contour group
+// so strands read), back masses that sit behind the body, and flourishes
+// (spikes, buns, braids, tails). A post pass adds tinted tips (style.hairTint),
+// strand grooves, the glossy ring and hair FX (float / glow / flicker).
+// ---------------------------------------------------------------------------
+import { HAIR_STYLES } from '@fate/shared';
+import { Ctx, hairLock, lockPts, ribbon } from './ctx';
+import { rng } from '../core/rng';
+
+export type HairName = typeof HAIR_STYLES[number];
+export const hairName = (i: number): HairName => HAIR_STYLES[((i % HAIR_STYLES.length) + HAIR_STYLES.length) % HAIR_STYLES.length];
+
+type Lock = [number, number, number, number]; // tip x, tip y (head-local), root half-width, bend
+const LOCK_BASE = -3.4;
+
+/** Styles whose top is tall (pressed flat under a hat). */
+const TALL = new Set<HairName>(['spiky', 'flare', 'mohawk', 'mane', 'afro', 'topknot', 'messy', 'curly', 'bun']);
+/** Styles with spiky tips (tint + flicker go on the tips). */
+const SPIKY = new Set<HairName>(['spiky', 'flare', 'mohawk', 'mane', 'messy', 'shaggy']);
+
+interface Rec { x0: number; y0: number; cx: number; cy: number; x1: number; y1: number; w: number; tip: boolean }
+
+/** Per-frame hair painter: remembers every lock so tint / glow / flicker passes can follow the silhouette. */
+class HairPainter {
+  recs: Rec[] = [];
+  constructor(public c: Ctx) {}
+  /** tapered lock with its own contour group (strand separation) */
+  lock(x0: number, y0: number, x1: number, y1: number, w: number, bend: number, o: { g?: number; m?: number; tip?: boolean; keep?: (lx: number, ly: number) => boolean; own?: boolean; bias?: number } = {}) {
+    const { r, kit } = this.c;
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
+    const cx = (x0 + x1) / 2 + (-dy / len) * bend, cy = (y0 + y1) / 2 + (dx / len) * bend;
+    const g = o.g ?? (o.own === false ? this.c.G.hair : r.newGroup());
+    r.poly(lockPts(x0, y0, x1, y1, w, bend), o.m ?? kit.id.hair, { g, line: 0, keep: o.keep, bias: o.bias });
+    this.recs.push({ x0, y0, cx, cy, x1, y1, w, tip: o.tip !== false });
+  }
+  /** tint the outer part of each recorded lock (clipped to hair) */
+  tint(from = 0.55, m?: number) {
+    const { r, kit } = this.c;
+    const hair = kit.id.hair, M = m ?? kit.id.hairTip;
+    for (const L of this.recs) {
+      if (!L.tip) continue;
+      const a = from;
+      // de Casteljau sub-curve t in [a, 1]
+      const qx = (1 - a) * (1 - a) * L.x0 + 2 * (1 - a) * a * L.cx + a * a * L.x1;
+      const qy = (1 - a) * (1 - a) * L.y0 + 2 * (1 - a) * a * L.cy + a * a * L.y1;
+      const cx = (1 - a) * L.cx + a * L.x1, cy = (1 - a) * L.cy + a * L.y1;
+      const w = L.w * Math.pow(1 - a, 0.85) + 0.5;
+      // straight-ish sub lock: express as bend from chord midpoint
+      const mx = (qx + L.x1) / 2, my = (qy + L.y1) / 2;
+      const dx = L.x1 - qx, dy = L.y1 - qy, len = Math.hypot(dx, dy) || 1;
+      const bend = ((cx - mx) * -dy + (cy - my) * dx) / len;
+      r.poly(lockPts(qx, qy, L.x1, L.y1, w, bend), M, { clip: hair, line: -1 });
+    }
+  }
+  /** soft emissive halo behind the hair silhouette */
+  glow() {
+    const { r, kit } = this.c;
+    for (const L of this.recs) r.poly(lockPts(L.x0, L.y0, L.x1, L.y1, L.w + 1.1, 0, 0.6), kit.id.hairGlow, { under: true, line: -1, g: this.c.G.fx });
+  }
+  /** little flames / sparks licking off the tips */
+  flicker(phase: number) {
+    const { r, kit } = this.c;
+    const R = rng(this.c.o.seed + Math.round(phase * 7));
+    let n = 0;
+    for (const L of this.recs) {
+      if (!L.tip || L.y1 > L.y0 + 2) continue; // only upward/sideways tips
+      if (R() < 0.45) continue;
+      const dx = L.x1 - L.cx, dy = L.y1 - L.cy, len = Math.hypot(dx, dy) || 1;
+      const k = 1.6 + R() * 1.8;
+      const wob = (R() - 0.5) * 1.6;
+      r.poly(lockPts(L.x1 - (dx / len) * 1.2, L.y1 - (dy / len) * 1.2, L.x1 + (dx / len) * k + wob, L.y1 + (dy / len) * k - 0.6, 0.75, wob * 0.4), kit.id.hairFlick, { g: this.c.G.fx, line: -1 });
+      if (n++ % 2 === 0) r.px(L.x1 + (R() - 0.5) * 3, L.y1 - 1.5 - R() * 2, kit.id.hairFlick, 4, { g: this.c.G.fx, r: 0.35 });
+    }
+  }
+}
+
+function fx(c: Ctx) {
+  const f = c.st.hairFx ?? 'none';
+  return { float: f === 'float', glow: f === 'glow', flicker: f === 'flicker' };
+}
+
+// ============================================================ back layer
+export function drawHairBack(c: Ctx) {
+  const { r, S, kit, pose } = c;
+  const id = kit.id, g = c.G.hairBack;
+  const name = hairName(c.hs);
+  const F = fx(c);
+  const hx = S.hx, hy = S.hy;
+  const sw = pose.sway, lf = pose.lift + (F.float ? 3 : 0);
+  const H = new HairPainter(c);
+  const hair = id.hair;
+  const groove = (x0: number, y0: number, x1: number, y1: number, w = 0.22) =>
+    r.capsule(x0, y0, x1, y1, w, w * 0.5, hair, { clip: hair, line: -1, level: 1.1 });
+  switch (name) {
+    case 'long': case 'hime': {
+      const len = name === 'hime' ? 18.5 : 17;
+      r.poly([hx - 7.8, hy - 2, hx + 1, hy - 3, hx + 0.6, hy + 8, hx - 1.2 - sw * 0.6, hy + len - lf, hx - 4 - sw * 0.8, hy + len + 0.6 - lf, hx - 7 - sw, hy + len - 0.6 - lf * 1.1, hx - 9 - sw * 0.4, hy + 6],
+        hair, { g, bias: -0.08 });
+      if (name === 'hime') r.rect(hx - 7.6 - sw, hy + len - 1.6 - lf, 8.6, 0.25, hair, { clip: hair, line: -1, level: 1 });
+      groove(hx - 4, hy + 2, hx - 4.6 - sw * 0.7, hy + len - 2 - lf);
+      groove(hx - 1.6, hy + 3, hx - 2.2 - sw * 0.6, hy + len - 3 - lf);
+      break;
+    }
+    case 'waves': {
+      const len = 19;
+      const pts: number[] = [hx - 8, hy - 2, hx + 1, hy - 3, hx + 1.2, hy + 6];
+      // wavy right edge going down, then the scalloped hem, then the wavy left edge going up
+      for (let i = 1; i <= 4; i++) pts.push(hx + 0.6 + Math.sin(i * 1.7) * 1.4 - sw * 0.2 * i, hy + 6 + i * ((len - 6) / 4) - lf * (i / 4));
+      for (let i = 0; i <= 4; i++) pts.push(hx - 1.5 - i * 1.9 - sw, hy + len + (i % 2 ? -1.6 : 0.6) - lf);
+      for (let i = 4; i >= 1; i--) pts.push(hx - 10 - Math.sin(i * 1.7 + 1) * 1.5 - sw * 0.2 * i, hy + 3 + i * ((len - 6) / 4) - lf * (i / 4));
+      r.poly(pts, hair, { g, bias: -0.08 });
+      for (let k = 0; k < 3; k++) {
+        const x = hx - 2.5 - k * 2.6;
+        for (let i = 0; i < 3; i++) groove(x + Math.sin(i * 2 + k) * 1 - sw * 0.3 * i, hy + 3 + i * 5 - lf * 0.3 * i, x + Math.sin(i * 2 + k + 1) * 1 - sw * 0.3 * (i + 1), hy + 7.5 + i * 5 - lf * 0.3 * (i + 1));
+      }
+      break;
+    }
+    case 'bob': case 'shaggy': {
+      r.ellipse(hx - 1.5, hy + 1.5, 8.8, 7.8, hair, { g, bias: -0.1 });
+      if (name === 'shaggy') for (let i = 0; i < 5; i++) {
+        const x = hx - 8 + i * 2.2;
+        H.lock(x + 1.5, hy + 2, x - sw * 0.5, hy + 9.5 + (i % 2) * 1.4 - lf * 0.5, 1.6, -0.4, { g, own: false });
+      }
+      break;
+    }
+    case 'curly': case 'afro': {
+      const big = name === 'afro';
+      r.ellipse(hx - 2, hy + (big ? 1 : 2), big ? 9 : 7.5, big ? 8 : 7, hair, { g, bias: -0.1 });
+      break;
+    }
+    case 'ponytail': {
+      // high tail tied at the back of the crown, two segments with overlap + a fluffed end
+      const tx = hx - 7.5, ty = hy - 5.5;
+      const mx = tx - 4 - sw * 0.7, my = ty + 3.5 - lf * 0.6;
+      const ex = mx - 2 - sw * 1.1, ey = my + 8.5 - lf * 1.1;
+      H.lock(tx + 1, ty - 1, mx, my, 3.0, 0.8, { g, own: false, tip: false });
+      H.lock(mx + 1, my - 1.2, ex, ey, 2.8, 1.2, { g, own: false });
+      H.lock(mx + 0.4, my, ex + 2, ey - 1, 1.8, -0.6, { g, own: false });
+      groove(tx - 1, ty + 1, ex + 0.6, ey - 3);
+      break;
+    }
+    case 'twintails': {
+      for (const k of [0, 1]) {
+        const tx = hx - 7.2 + k * 2.6, ty = hy - 5.2 - k * 2.4;
+        const ex = tx - 4 - sw * 1.2 - k * 1.5, ey = ty + 16 + k - lf;
+        H.lock(tx, ty, (tx + ex) / 2 - 1.5, (ty + ey) / 2, 2.7, -0.6, { g, own: false, tip: false });
+        H.lock((tx + ex) / 2 - 1, (ty + ey) / 2 - 1.5, ex, ey, 2.5, 1.0, { g, own: false });
+      }
+      break;
+    }
+    case 'pigtails': {
+      for (const k of [0]) {
+        const tx = hx - 6.5, ty = hy + 2.5;
+        const ex = tx - 2 - sw * 0.8 - k, ey = ty + 7.5 - lf * 0.6;
+        H.lock(tx, ty, ex, ey, 2.6, 1.0 - k * 1.6, { g, own: false });
+        r.ellipse(tx + 0.2, ty + 0.2, 1.3, 1.2, id.acc, { g });
+      }
+      break;
+    }
+    case 'sideswept': if (!c.back) r.poly([hx - 8, hy - 1, hx - 3, hy - 1, hx - 4, hy + 7, hx - 8 - sw * 0.4, hy + 6], hair, { g, bias: -0.1 }); break;
+    case 'bun': r.ellipse(hx - 4.8, hy - 7.6, 3.8, 3.4, hair, { g }); break;
+    case 'mane': {
+      // wild mane: a fan of thick locks past the shoulders
+      const R = rng(c.o.seed + 13);
+      for (let i = 0; i < 9; i++) {
+        const a = Math.PI * (0.55 + i * 0.11);
+        const rx0 = hx - 2 + Math.cos(a) * 4, ry0 = hy - 1 + Math.sin(a) * 3;
+        const L = 11 + R() * 3;
+        H.lock(rx0, ry0 - 3, hx - 2 + Math.cos(a) * L - sw * 0.8, hy + 1 + Math.sin(a) * L * 0.9 - lf * 0.6, 3.2, (R() - 0.5) * 2, { g });
+      }
+      break;
+    }
+    case 'flare': {
+      // two back spikes behind the head give the silhouette depth
+      const up = F.float ? 2.5 : 0;
+      H.lock(hx - 6, hy - 3, hx - 15.5 - sw * 0.5, hy + 1 - lf * 0.4 - up * 0.5, 3.2, -0.8, { g });
+      H.lock(hx - 5, hy, hx - 12.5 - sw * 0.5, hy + 6 - lf * 0.3, 2.6, -0.6, { g });
+      break;
+    }
+    case 'braid': case 'topknot': case 'slick': case 'undercut': case 'mohawk': case 'buzz': case 'bald': case 'short': case 'spiky': case 'messy':
+      break;
+  }
+  if (c.st.hairTint && H.recs.length) H.tint(0.6);
+  if (F.glow || F.float) H.glow();
+}
+
+// ============================================================ front layer
+interface Cfg {
+  lowBack: number;   // how far down the hair reaches behind the ear / at the nape (head-local y)
+  backEdge: number;  // x where the side hair hands over to the fringe
+  locks: Lock[] | null;
+  sweep?: number;    // fringe lock roots lean back by this much
+  edge?: (X: number, seed: number) => number; // sculpted fringe edge (when no locks)
+  side?: 'none' | 'short' | 'long' | 'chin';
+  cap?: { dx?: number; dy?: number; sx?: number; sy?: number };
+}
+
+const saw = (X: number, seed: number, period = 3) => { const t = X + (seed % 3); return Math.abs(((t % period) + period) % period - period / 2) / (period / 2); };
+
+function cfgOf(name: HairName): Cfg {
+  switch (name) {
+    case 'short': return { lowBack: 3.2, backEdge: -3, side: 'short', locks: [[-1.8, -1.3, 1.6, 0.6], [0.5, -0.8, 1.7, 0.7], [2.8, -1.6, 1.6, 0.6], [4.9, -0.8, 1.7, 0.7], [6.9, -1.7, 1.6, 0.5], [8.5, -3.1, 1.2, 0.4]] };
+    case 'spiky': return { lowBack: 3.2, backEdge: -3, side: 'short', locks: [[-1.9, -0.9, 1.7, 0.9], [0.5, 0.3, 1.8, 0.8], [2.9, -1.2, 1.7, 0.7], [5.0, 0.1, 1.8, 0.8], [7.1, -1.4, 1.6, 0.6], [8.6, -3.3, 1.3, 0.4]] };
+    case 'long': return { lowBack: 6, backEdge: -3, side: 'long', locks: [[-1.9, -0.4, 1.5, -0.5], [0.2, -1.0, 1.6, -0.6], [2.2, -2.2, 1.4, -0.4], [4.2, -2.0, 1.4, 0.5], [6.1, -1.0, 1.6, 0.7], [7.9, -0.3, 1.5, 0.6], [8.9, -2.0, 1.1, 0.4]], sweep: 0 };
+    case 'ponytail': return { lowBack: 2.2, backEdge: -3, side: 'short', locks: [[-1.4, -1.8, 1.6, -0.6], [1.0, -1.2, 1.7, -0.6], [3.4, -1.9, 1.6, 0.5], [5.6, -1.0, 1.6, 0.6], [7.6, -1.6, 1.4, 0.5], [8.8, -3.3, 1.1, 0.4]], sweep: 0.6 };
+    case 'bob': return { lowBack: 6, backEdge: -3, side: 'chin', locks: [[-1.9, -1.2, 1.4, 0.2], [0.1, -1.0, 1.5, 0.2], [2.1, -1.2, 1.5, 0.2], [4.1, -1.0, 1.5, 0.2], [6.1, -1.1, 1.5, 0.2], [7.9, -1.5, 1.4, 0.2], [9.0, -2.6, 1.0, 0.2]] };
+    case 'messy': return { lowBack: 3.6, backEdge: -3, side: 'short', locks: [[-2.0, -0.8, 1.7, 1.1], [0.4, -0.2, 1.7, -0.6], [2.7, -1.4, 1.8, 1.0], [4.8, -0.4, 1.7, -0.8], [7.0, -1.2, 1.6, 0.9], [8.6, -3.0, 1.3, 0.6]] };
+    case 'mohawk': return { lowBack: 0.5, backEdge: -3.5, side: 'none', locks: null, edge: () => -6 };
+    case 'twintails': return { lowBack: 3.2, backEdge: -3, side: 'long', locks: [[-1.8, -1.0, 1.5, 0.3], [0.4, -0.6, 1.6, 0.3], [2.6, -1.1, 1.6, 0.3], [4.8, -0.6, 1.6, 0.3], [6.9, -1.2, 1.5, 0.3], [8.6, -2.6, 1.1, 0.3]] };
+    case 'buzz': return { lowBack: 0.5, backEdge: -4, side: 'none', locks: null, edge: () => -4.8, cap: { dy: -0.8, sx: 0.97, sy: 0.94 } };
+    case 'curly': return { lowBack: 3.2, backEdge: -3, side: 'none', locks: null, edge: (X, s) => -2.4 + saw(X, s) * 1.2 };
+    case 'sideswept': return { lowBack: 6, backEdge: -3, side: 'long', locks: [[-1.7, -2.6, 1.5, 0.9], [0.7, -1.6, 1.8, 1.0], [3.1, -0.4, 1.9, 1.1], [5.5, 0.7, 1.9, 1.0], [7.6, 0.9, 1.6, 0.8], [8.9, -1.0, 1.2, 0.5]], sweep: 3.2 };
+    case 'bun': return { lowBack: 2.4, backEdge: -3, side: 'long', locks: [[-1.2, -2.4, 1.6, -0.4], [1.2, -1.6, 1.6, -0.5], [3.6, -2.4, 1.5, 0.4], [5.8, -1.6, 1.5, 0.5], [7.8, -2.2, 1.3, 0.4], [8.9, -3.5, 1.0, 0.3]], sweep: 0.4 };
+    case 'flare': return { lowBack: 3.6, backEdge: -3, side: 'short', locks: [[-1.6, -1.6, 1.7, 1.0], [1.4, 0.6, 1.9, 1.1], [4.4, -1.0, 1.8, 1.0], [6.8, 0.2, 1.6, 0.8], [8.6, -2.8, 1.3, 0.5]], sweep: 0.8 };
+    case 'mane': return { lowBack: 6, backEdge: -3, side: 'long', locks: [[-1.8, -0.4, 1.8, 1.1], [0.8, 0.4, 1.9, -0.7], [3.4, -0.8, 1.9, 1.0], [5.8, 0.2, 1.8, -0.6], [7.9, -1.0, 1.6, 0.8], [9.0, -2.6, 1.2, 0.5]] };
+    case 'slick': return { lowBack: 2.4, backEdge: -3, side: 'none', locks: null, edge: (X) => -4.6 - Math.max(0, X - 2) * 0.12 };
+    case 'undercut': return { lowBack: 0.2, backEdge: -3, side: 'none', locks: [[4.2, -1.6, 1.6, 1.0], [6.6, 0.4, 1.8, 1.0], [8.6, 1.0, 1.4, 0.7]], sweep: 3.6 };
+    case 'braid': return { lowBack: 2.6, backEdge: -3, side: 'short', locks: [[-1.6, -2.0, 1.5, -0.8], [0.6, -1.0, 1.6, -0.8], [2.8, -2.2, 1.3, -0.5], [4.6, -2.2, 1.3, 0.5], [6.5, -1.2, 1.5, 0.8], [8.4, -1.4, 1.4, 0.6], [9.0, -3.0, 1.0, 0.4]], sweep: 0 };
+    case 'afro': return { lowBack: 3.2, backEdge: -3, side: 'none', locks: null, edge: (X, s) => -3.2 + saw(X, s, 2.4) * 0.8 };
+    case 'hime': return { lowBack: 6, backEdge: -3, side: 'chin', locks: [[-1.8, -0.8, 1.3, 0], [0.2, -0.6, 1.4, 0], [2.2, -0.7, 1.4, 0], [4.2, -0.6, 1.4, 0], [6.2, -0.7, 1.4, 0], [8.0, -0.9, 1.3, 0], [9.1, -1.6, 1.0, 0]], sweep: 0 };
+    case 'topknot': return { lowBack: 1.2, backEdge: -3.5, side: 'short', locks: null, edge: (X) => -4.4 + Math.max(0, X - 4) * 0.3 };
+    case 'shaggy': return { lowBack: 5.4, backEdge: -3, side: 'long', locks: [[-1.9, 0.2, 1.7, 0.8], [0.4, 0.8, 1.8, -0.7], [2.8, -0.6, 1.8, 0.8], [5.0, 0.6, 1.8, -0.6], [7.2, -0.4, 1.6, 0.7], [8.9, -1.8, 1.3, 0.4]] };
+    case 'pigtails': return { lowBack: 3.6, backEdge: -3, side: 'short', locks: [[-1.8, -1.2, 1.5, 0.4], [0.4, -0.6, 1.6, 0.4], [2.6, -1.3, 1.6, 0.4], [4.8, -0.6, 1.6, 0.4], [6.9, -1.3, 1.5, 0.3], [8.6, -2.8, 1.1, 0.3]] };
+    case 'waves': return { lowBack: 6, backEdge: -3, side: 'long', locks: [[-1.6, -1.6, 1.5, -1.0], [0.6, -0.4, 1.7, -1.0], [2.8, -1.8, 1.4, -0.7], [4.8, -1.6, 1.4, 0.8], [6.8, -0.6, 1.6, 1.0], [8.6, -0.4, 1.4, 0.8], [9.2, -2.2, 1.0, 0.4]], sweep: 0 };
+    case 'bald': return { lowBack: 0, backEdge: 0, side: 'none', locks: null };
+  }
+}
+
+export function drawHair(c: Ctx) {
+  const { r, S, kit, pose } = c;
+  const id = kit.id, g = c.G.hair;
+  const hx = S.hx, hy = S.hy;
+  const name = hairName(c.hs);
+  const seed = c.o.seed;
+  const back = c.back;
+  const F = fx(c);
+  const hw = c.app.headwear;
+  if (hw === 'hood' || (hw === 'helmet' && c.st.headVariant !== 'open')) return; // fully covered (hood paints its own fringe)
+  const H = new HairPainter(c);
+  const hair = id.hair;
+  const sw = pose.sway, lf = pose.lift + (F.float ? 3 : 0);
+  const up = F.float ? 2.6 : 0; // extra rise of spike tips
+  const tall = !c.capped || !TALL.has(name);
+
+  if (name === 'bald') {
+    // polished scalp: a soft specular streak on the skin
+    r.ellipse(hx - 2.4, hy - 5.2, 2.6, 1.1, id.skin, { g: c.G.head, clip: id.skin, line: -1, level: 3.6 });
+    r.ellipse(hx - 3.2, hy - 5.5, 0.9, 0.5, id.skin, { g: c.G.head, clip: id.skin, line: -1, level: 4 });
+    return;
+  }
+  const C = cfgOf(name);
+  const locks = !back && C.locks ? C.locks.map(([x, y, w, b], i) => { const R = rng(seed + 31 + i); return [x + (R() - 0.5) * 0.3, y + (R() - 0.5) * 0.5, w, b] as Lock; }) : null;
+  const rx = (kit.body.headRx + 0.8) * (C.cap?.sx ?? 1), ry = (kit.body.headRy + 0.4) * (C.cap?.sy ?? 1);
+  const shaved = name === 'mohawk' || name === 'undercut';
+
+  // ---- volume behind the cap but in front of the back layer
+  if ((name === 'curly' || name === 'afro') && tall) {
+    // one soft cloud: a big mass + bumps on the silhouette (same group, no inner lines) + curl texture
+    const big = name === 'afro';
+    const R = rng(seed + 9);
+    const cx = hx - (big ? 1.4 : 1), cy = hy - (big ? 3.4 : 2);
+    const RX = big ? 11.6 : 9.4, RY = big ? 10.2 : 8.4;
+    const face = (lx: number, ly: number) => back || ((lx - hx - 3.8) / 6.9) ** 2 + ((ly - hy - 2.8) / (big ? 6.5 : 6.0)) ** 2 > 1;
+    const n = big ? 11 : 9;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.3;
+      r.ellipse(cx + Math.cos(a) * RX * 0.82, cy + Math.sin(a) * RY * 0.82, 3.3 + R() * 0.6, 3.0 + R() * 0.5, hair, { g, keep: face });
+    }
+    r.ellipse(cx, cy, RX * 0.92, RY * 0.92, hair, { g, keep: face });
+    for (let i = 0; i < (big ? 14 : 9); i++) {
+      const a = R() * Math.PI * 2, d = 0.3 + R() * 0.6;
+      const px = cx + Math.cos(a) * RX * d, py = cy + Math.sin(a) * RY * d;
+      r.capsule(px - 0.8, py + 0.3, px + 0.5, py - 0.5, 0.16, 0.12, hair, { clip: hair, line: -1, level: 1.1, keep: face });
+    }
+  }
+
+  // ---- skull cap (keeps the face window open)
+  if (shaved) {
+    // shaved sides: a stubble-toned scalp (only where the cap would be)
+    r.ellipse(hx - 0.6, hy - 1.2, rx - 0.7, ry - 0.5, id.stubble, {
+      g: c.G.head, clip: id.skin, line: -1,
+      keep: (lx, ly) => { const X = lx - hx, Y = ly - hy; const t = Math.max(0, Math.min(1, (X + 4.5) / 4)); return back ? Y < 2 : Y < 0.5 - t * t * (3 - 2 * t) * 5.4; },
+    });
+  } else if (!((name === 'curly' || name === 'afro') && tall)) {
+    r.ellipse(hx - 0.6 + (C.cap?.dx ?? 0), hy - 1.2 + (C.cap?.dy ?? 0), rx, ry, hair, {
+      g,
+      keep: (lx, ly) => {
+        const X = lx - hx, Y = ly - hy;
+        if (back) return Y < Math.max(4.5, C.lowBack + 1.5);
+        const t = Math.max(0, Math.min(1, (X - C.backEdge + 2.4) / 4.6));
+        const e = t * t * (3 - 2 * t);
+        const edge = locks ? LOCK_BASE : (C.edge ? C.edge(X, seed) : -2.6);
+        const nape = C.lowBack - Math.max(0, -X - 5) ** 2 * 0.18;
+        return Y < nape + (edge - nape) * e;
+      },
+    });
+  }
+  if (name === 'buzz') {
+    // short-cropped texture
+    for (let i = 0; i < 18; i++) { const R = rng(seed + 50 + i); r.px(hx - 8 + R() * 13, hy - 9 + R() * 7, hair, 1, { g, r: 0.18 }); }
+  }
+
+  // ---- crown silhouettes (spikes, crests, knots); pressed flat under hats
+  const crown = (deg: number, k = 0.78): [number, number] => [hx - 0.6 + Math.cos((deg * Math.PI) / 180) * rx * k, hy - 1.2 + Math.sin((deg * Math.PI) / 180) * ry * k];
+  const sp = (deg: number, tx: number, ty: number, w: number, bend: number, k = 0.7) => {
+    const [x0, y0] = crown(deg, k);
+    const dsw = sw * (ty < -10 ? 0.45 : 0.25), dl = lf * 0.5;
+    H.lock(x0, y0, hx + tx - dsw, hy + ty - dl - up * Math.max(0, -ty / 18), w, bend);
+  };
+  if (tall) switch (name) {
+    case 'spiky':
+      sp(-170, -12, -3, 2.6, 0.6); sp(-145, -10.5, -10.5, 2.8, 0.8); sp(-115, -5, -13.5, 2.8, 0.8); sp(-85, 1, -13, 2.6, 0.7); sp(-55, 7.5, -10, 2.2, 0.5);
+      H.lock(hx + 1, hy - 5.5, hx + 3.2 - sw * 0.1, hy + 0.4, 1.7, 0.4); // spike between the eyes
+      break;
+    case 'flare': {
+      // tall upswept fighter mane: a fan of big blade-like spikes, tallest at the crown, all sweeping back
+      const g2 = F.float ? 1.15 : 1;
+      sp(-178, -14.5, -10 * g2, 3.4, 1.4);
+      sp(-152, -11.5, -18 * g2, 3.7, 1.6);
+      sp(-126, -6.5, -22.5 * g2, 3.8, 1.5);
+      sp(-100, 0, -24 * g2, 3.6, 1.2);
+      sp(-74, 5.5, -20.5 * g2, 3.2, 0.9);
+      sp(-50, 9.5, -15.5 * g2, 2.8, 0.6);
+      sp(-28, 11.5, -9.5 * g2, 2.0, 0.4, 0.75);
+      // a short counter-spike on the brow line for a sharper read
+      H.lock(hx + 2.2, hy - 6.5, hx + 6.2 - sw * 0.1, hy - 9.5 - up * 0.3, 1.5, -0.5);
+      break;
+    }
+    case 'mane': {
+      const R = rng(seed + 77);
+      for (let i = 0; i < 7; i++) {
+        const deg = -170 + i * 24;
+        const a = (deg * Math.PI) / 180;
+        const L = 13 + R() * 2.5 + (i === 3 ? 1.5 : 0);
+        sp(deg, -0.6 + Math.cos(a) * L - 1.5, -1.2 + Math.sin(a) * L * 0.85, 3.0, (R() - 0.5) * 2.2);
+      }
+      break;
+    }
+    case 'mohawk': {
+      for (let i = 0; i < 6; i++) {
+        const x = hx + 5 - i * 2.6, y = hy - 7.2 + Math.abs(i - 2) * 0.5;
+        const h = 6.5 + (i === 1 || i === 2 ? 2.2 : i === 3 ? 1.2 : 0);
+        H.lock(x + 0.8, y + 2.4, x - 1.6 - sw * 0.35, y - h - lf * 0.4 - up, 1.9, 0.8);
+      }
+      break;
+    }
+    case 'messy': {
+      const R = rng(seed + 5);
+      for (let i = 0; i < 7; i++) {
+        const deg = -175 + i * 25 + (R() - 0.5) * 12;
+        const a = (deg * Math.PI) / 180;
+        const L = 10 + R() * 3;
+        sp(deg, -0.6 + Math.cos(a) * L, -1.2 + Math.sin(a) * L * 0.9, 2.0, (R() - 0.5) * 3);
+      }
+      break;
+    }
+    case 'topknot': {
+      // knot on the crown + a short brush tail
+      const kx = hx - 2.2, ky = hy - 9.8 - lf * 0.2;
+      H.lock(kx + 0.5, ky + 1, kx - 4.5 - sw * 0.6, ky - 2.4 - lf * 0.3, 1.7, -0.6, { tip: true });
+      r.ellipse(kx, ky, 2.4, 2.1, hair, { g: r.newGroup() });
+      r.ellipse(kx + 0.3, ky + 1.5, 1.6, 0.7, id.acc, { g, line: 0 });
+      break;
+    }
+    case 'bun': {
+      const bx = hx - 4.8, by = hy - 8.4;
+      r.ellipse(bx, by, 3.6, 3.2, hair, { g: r.newGroup() });
+      r.capsule(bx - 2.2, by + 0.4, bx + 1.4, by - 2.2, 0.25, 0.25, hair, { clip: hair, line: -1, level: 1.1 });
+      r.capsule(bx - 1.6, by + 1.8, bx + 2.2, by - 0.6, 0.25, 0.25, hair, { clip: hair, line: -1, level: 1.1 });
+      r.ellipse(bx + 1.6, by + 2.2, 1.4, 1.0, id.acc, { g });
+      break;
+    }
+    case 'afro': case 'curly': break;
+  }
+  if (back) {
+    if (name === 'flare' && !tall) { sp(-170, -13, -6, 3, 1); }
+    shine(c, hx - 1, hy - 3.5);
+    finish(c, H, F, name);
+    return;
+  }
+
+  // ---- nape spikes (spiky silhouettes) behind the ear
+  if (SPIKY.has(name) && name !== 'mohawk') {
+    for (let i = 0; i < 3; i++) {
+      const x0 = hx - 8.6 + i * 1.9, y0 = hy - 1 + i * 0.4;
+      H.lock(x0 + 1.2, y0 - 2, x0 - 1.4 - sw * 0.4, y0 + 4.4 - i * 0.6 - lf * 0.3, 1.6, -0.5);
+    }
+  }
+  // ---- side locks in front of the ear
+  const side = C.side ?? 'short';
+  if (side !== 'none') {
+    const yEnd = side === 'long' ? 6.8 : side === 'chin' ? 5.2 : 2.4;
+    H.lock(hx - 3.4, hy - 5.2, hx - 2.0 - sw * 0.1, hy + yEnd - lf * 0.1, side === 'chin' ? 2.1 : 1.6, -0.5, { tip: side !== 'chin' });
+    if (side === 'chin') r.rect(hx - 4.4, hy + 4.8, 3.6, 0.22, hair, { clip: hair, line: -1, level: 1 });
+  }
+  if (name === 'hime' || name === 'long' || name === 'waves' || name === 'mane') {
+    // long locks over the front shoulder
+    H.lock(hx - 2.8, hy + 1, hx - 3.2 - sw * 0.4, hy + 11.5 - lf * 0.5, 1.7, name === 'waves' ? 1.2 : -0.3);
+  }
+
+  // ---- fringe locks (only below the cap edge so the crown keeps one smooth shading)
+  if (locks) {
+    const lsw = sw * 0.12, llf = lf * 0.25;
+    const sweep = C.sweep ?? 0.4;
+    for (const [tx, ty, w, bend] of locks) {
+      H.lock(hx + tx - 1.8 - sweep, hy - 7.2, hx + tx - lsw, hy + ty - llf - (SPIKY.has(name) ? up * 0.3 : 0), w, bend, { keep: (_lx, ly) => ly > hy + LOCK_BASE - 0.7, tip: !SPIKY.has(name) });
+    }
+  }
+
+  // ---- style details over the cap
+  switch (name) {
+    case 'short':
+      if (tall) H.lock(hx - 2, hy - 8, hx - 4.6 - sw * 0.3, hy - 10.8 - lf * 0.3, 1.2, 0.3);
+      break;
+    case 'slick': {
+      // comb lines running back + two loose strands on the forehead
+      for (let i = 0; i < 3; i++) {
+        const y0 = hy - 7.8 + i * 1.7;
+        r.capsule(hx + 5 - i * 0.8, y0 + 1.6, hx - 5, y0 - 0.2 + i * 0.5, 0.14, 0.08, hair, { clip: hair, line: -1, level: 1.3 });
+      }
+      r.capsule(hx + 4.5, hy - 6, hx - 6, hy - 6.6, 0.3, 0.2, hair, { clip: hair, line: -1, level: 3.2 });
+      H.lock(hx + 3.2, hy - 5.2, hx + 4.4 - sw * 0.1, hy - 0.6 - lf * 0.1, 0.9, 1.2);
+      H.lock(hx + 4.4, hy - 5.2, hx + 6.2 - sw * 0.1, hy - 1.6 - lf * 0.1, 0.7, 0.9);
+      // nape flick
+      H.lock(hx - 7, hy - 1, hx - 10 - sw * 0.4, hy + 1.8 - lf * 0.3, 1.4, -0.6);
+      break;
+    }
+    case 'undercut': {
+      // long top: one heavy wedge from the back of the crown, falling over the brow on the face side
+      if (tall) r.poly([hx - 7.6, hy - 3.6, hx - 6.4, hy - 7.6, hx - 3, hy - 9.9, hx + 1.5, hy - 10.4, hx + 6, hy - 8.6, hx + 8.8, hy - 5.2, hx + 9.2 - sw * 0.1, hy - 1.2 - lf * 0.1,
+        hx + 7, hy - 3.6, hx + 4.5, hy - 5.2, hx + 1, hy - 5.8, hx - 3.5, hy - 5.4], hair, { g: r.newGroup() });
+      for (let i = 0; i < 3; i++) r.capsule(hx - 5 + i * 1.2, hy - 7.5 + i * 0.4, hx + 6.5 - i * 0.4, hy - 6.8 + i * 1.6, 0.14, 0.08, hair, { clip: hair, line: -1, level: 1.2 });
+      break;
+    }
+    case 'braid': {
+      // centre part + a single braid over the front shoulder
+      r.capsule(hx + 2.4, hy - 8.6, hx + 2.8, hy - 4.6, 0.22, 0.12, hair, { clip: hair, line: -1, level: 0.9 });
+      const bx = hx - 3.2, by = hy + 2.5;
+      const ex = bx - 0.6 - sw * 0.4, ey = by + 12 - lf * 0.6;
+      const n = 5;
+      for (let i = 0; i < n; i++) {
+        const t0 = i / n, t1 = (i + 1) / n;
+        const x0 = bx + (ex - bx) * t0, y0 = by + (ey - by) * t0, x1 = bx + (ex - bx) * t1, y1 = by + (ey - by) * t1;
+        const w = 1.8 - t0 * 0.5, d = i % 2 ? 1 : -1;
+        r.capsule(x0 - d * w * 0.55, y0 + 0.2, x1 + d * w * 0.35, y1 + 0.3, w * 0.72, w * 0.5, hair, { g: r.newGroup() });
+      }
+      r.rect(ex - 1, ey - 0.4, 2, 1, id.acc, { g });
+      H.lock(ex, ey + 0.4, ex - 0.4 - sw * 0.3, ey + 3.2 - lf * 0.3, 1.2, 0.3);
+      break;
+    }
+    case 'pigtails': {
+      const tx = hx - 3.6, ty = hy + 3.6;
+      H.lock(tx, ty - 0.5, tx - 0.8 - sw * 0.6, ty + 8.5 - lf * 0.5, 2.5, -0.9);
+      r.ellipse(tx, ty, 1.3, 1.2, id.acc, { g });
+      break;
+    }
+    case 'twintails':
+      r.ellipse(hx - 7.2, hy - 5.2, 1.4, 1.3, id.acc, { g }); r.ellipse(hx - 4.6, hy - 7.6, 1.4, 1.3, id.acc, { g });
+      break;
+    case 'ponytail':
+      r.ellipse(hx - 7.4, hy - 5.4, 1.5, 1.5, id.acc, { g });
+      break;
+    case 'topknot': if (!tall) break;
+      break;
+    case 'shaggy': {
+      // choppy layers over the ears
+      for (let i = 0; i < 3; i++) H.lock(hx - 8 + i * 1.6, hy - 3 + i, hx - 8.6 + i * 1.8 - sw * 0.3, hy + 5 + i * 0.8 - lf * 0.3, 1.5, i % 2 ? 0.6 : -0.6);
+      break;
+    }
+    case 'waves': case 'long':
+      break;
+  }
+
+  shine(c, hx - 1.2, hy - 4.6);
+  finish(c, H, F, name);
+  // elemental touch: fire hair embers for high ranks (kept from v1)
+  if ((c.o.rank === 'S' || c.o.rank === 'A') && c.o.flags.includes('elem:fire') && !F.flicker) {
+    r.px(hx - 5, hy - 7, id.elemE, 4); r.px(hx - 2, hy - 9, id.elemE, 3);
+  }
+}
+
+function finish(c: Ctx, H: HairPainter, F: ReturnType<typeof fx>, name: HairName) {
+  if (c.st.hairTint) {
+    if (SPIKY.has(name) || name === 'undercut' || name === 'topknot') H.tint(0.5);
+    else {
+      // streak: one fringe lock + the very ends
+      const keep = H.recs;
+      const pick = keep.filter((l) => l.tip);
+      const streak = pick[Math.floor(pick.length / 2)];
+      if (streak) { H.recs = [streak]; H.tint(0.0); }
+      H.recs = keep;
+      H.tint(0.72);
+    }
+  }
+  if (F.glow || F.float) H.glow();
+  if (F.flicker) H.flicker(c.pose.sway + c.pose.y * 2 + c.pose.lift);
+  if (F.float && !c.back) {
+    // rising energy wisps off the top of the head
+    const { r, S, kit } = c;
+    r.px(S.hx - 3, S.hy - 14 - c.pose.sway, kit.id.hairGlow, 4, { g: c.G.fx, r: 0.4 });
+    r.px(S.hx + 4, S.hy - 12 - c.pose.sway * 0.6, kit.id.hairGlow, 4, { g: c.G.fx, r: 0.3 });
+  }
+}
+
+/** Anime-style glossy "angel ring" on hair (only over hair texels). */
+export function shine(c: Ctx, cx: number, cy: number) {
+  const { r, kit } = c;
+  const hair = kit.id.hair;
+  const pts: [number, number][] = [];
+  for (let i = -3.4; i <= 3.41; i += 0.85) pts.push([cx + i, cy + i * i * 0.13 - 0.5]);
+  for (let k = 0; k < pts.length - 1; k++) {
+    const [x0, y0] = pts[k], [x1, y1] = pts[k + 1];
+    const mid = 1 - Math.abs((k + 0.5) / (pts.length - 1) - 0.42) * 2;
+    r.capsule(x0, y0, x1, y1, 0.32 + mid * 0.38, 0.32 + mid * 0.38, hair, { clip: hair, line: -1, level: 3 });
+  }
+  r.capsule(cx - 1.2, cy - 0.45, cx + 0.6, cy - 0.35, 0.3, 0.3, hair, { clip: hair, line: -1, level: 4 });
+}
+
+export { hairLock, ribbon };

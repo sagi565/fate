@@ -5,10 +5,11 @@ import { artRes, tagRes } from '../core/res';
 import { rgba, mix } from '../core/color';
 import { hashStr } from '../core/rng';
 import { makeKit, Kit } from './kit';
-import { buildAnims, AnimName, Pose } from './pose';
+import { buildAnims, AnimName, Pose, BASE_ANIMS, POSE_ANIMS } from './pose';
 import { drawCharacter, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y } from './draw';
 
-export const ANIM_ORDER: AnimName[] = ['idle', 'walk', 'jump', 'fall', 'climb', 'cast', 'attack', 'hit', 'dead', 'dash'];
+/** Sheet order: the ten base animations, then one caster animation per skill pose (`pose:<SkillPose>`). */
+export const ANIM_ORDER: AnimName[] = [...BASE_ANIMS, ...POSE_ANIMS];
 
 export interface LookInput { appearance: Appearance; palette: Palette; elements: string[]; rank: string; rankPower: number; flags?: string[] }
 
@@ -23,7 +24,12 @@ export function lookSeed(l: LookInput): string {
   const a = l.appearance;
   return [a.bodyType, a.hairStyle, a.eyeStyle, a.outfit, a.headwear, a.accessory, a.weapon, a.auraStyle,
     l.palette.primary, l.palette.secondary, l.palette.accent, l.palette.skin, l.palette.hair, l.palette.glow,
-    l.elements.join('+'), l.rank, (l.flags ?? []).join('+')].join('|');
+    l.elements.join('+'), l.rank, (l.flags ?? []).join('+'), ...(a.style ? [styleKey(a.style)] : [])].join('|');
+}
+
+/** Stable key of the design-v2 detail layer (sorted keys, so field order never changes the texture key). */
+function styleKey(s: NonNullable<Appearance['style']>): string {
+  return Object.keys(s).sort().map((k) => `${k}=${(s as unknown as Record<string, unknown>)[k] ?? ''}`).join(',');
 }
 
 /** Renders one pose: a FRAME_W×FRAME_H (world units) canvas painted at `res`. */
