@@ -5,6 +5,7 @@
 //   store + websocket                               ← src/state, src/net
 // ============================================================================
 import './core/fonts';
+import './core/fullscreen'; // F11 / Alt+Enter + Settings toggle (desktop bridge or Fullscreen API)
 
 import Phaser from 'phaser';
 import { createStore } from './state/store';

@@ -38,13 +38,17 @@ export function computeDisplay(): DisplayInfo {
   const dpr = Math.max(1, Math.min(4, window.devicePixelRatio || 1));
   const vw = Math.max(1, window.innerWidth);
   const vh = Math.max(1, window.innerHeight);
-  // Largest 16:9 rect that fits the window (CSS px).
+  // Largest 16:9 rect that fits the window (CSS px): letterboxed, never stretched.
   const f = Math.min(vw / VIEW_W, vh / VIEW_H);
-  const width = VIEW_W * f, height = VIEW_H * f;
-  // Backbuffer: full device resolution of that rect.
-  const bufferW = Math.max(VIEW_W / 2, Math.min(MAX_BUFFER_W, Math.round(width * dpr)));
+  // Backbuffer: full device resolution of that rect, in whole device px.
+  const fitW = Math.min(Math.floor(VIEW_W * f * dpr), Math.floor((vh * dpr * VIEW_W) / VIEW_H));
+  const bufferW = Math.max(VIEW_W / 2, Math.min(MAX_BUFFER_W, fitW));
   const zoom = bufferW / VIEW_W;
   const bufferH = Math.round(VIEW_H * zoom);
+  // CSS size = backbuffer / dpr, so each canvas pixel lands on exactly one screen pixel
+  // (no browser resampling blur). Only above MAX_BUFFER_W (5K+) does CSS scale it up.
+  const up = fitW > MAX_BUFFER_W ? fitW / MAX_BUFFER_W : 1;
+  const width = (bufferW * up) / dpr, height = (bufferH * up) / dpr;
   // Snap the offset to whole device pixels so the canvas maps 1:1 onto the screen.
   const left = Math.round(((vw - width) / 2) * dpr) / dpr;
   const top = Math.round(((vh - height) / 2) * dpr) / dpr;

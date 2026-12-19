@@ -1,5 +1,6 @@
 // Compiles the desktop app with esbuild:
 //   dist/main.cjs               Electron main process
+//   dist/preload.cjs            renderer bridge (fullscreen)
 //   dist/server/fate-server.mjs  the whole game server as ONE self-contained ESM file
 // Usage: node scripts/build.mjs [--minify]
 import { build } from 'esbuild';
@@ -30,6 +31,18 @@ await Promise.all([
     target: 'node22',
     external: ['electron'],
     sourcemap: 'linked',
+    minify,
+    logLevel: 'warning',
+  }),
+  // Sandboxed preload: one CommonJS file, only `electron` may be required.
+  build({
+    entryPoints: [join(root, 'src/preload.ts')],
+    outfile: join(root, 'dist/preload.cjs'),
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node22',
+    external: ['electron'],
     minify,
     logLevel: 'warning',
   }),

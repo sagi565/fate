@@ -4,6 +4,7 @@ import { h, replace, cx } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { sectionTitle, button } from '../core/widgets';
 import { settings, type UiSettings } from '../core/settings';
+import { fullscreen } from '../../core/fullscreen';
 import { RANK_COLORS } from '../core/format';
 import { glyphImg } from '../core/icons';
 import type { WinDef } from './manager';
@@ -21,7 +22,7 @@ function slider(ctx: Ctx, label: string, key: 'master' | 'music' | 'sfx'): HTMLE
 
 const KEYS: [string, string][] = [
   ['← →', 'Move'], ['↑ ↓', 'Climb · ↑ enter portal'], ['Space', 'Jump'], ['Z', 'Basic attack'], ['X', 'Pick up'], ['1 – 0', 'Hotbar'],
-  ['I', 'Inventory'], ['K', 'Skills'], ['J', 'Character'], ['L', 'Quests'], ['P', 'Party'], ['G', 'Clan'], ['M', 'World map'], ['O', 'Settings'], ['Enter', 'Chat'], ['Esc', 'Close'],
+  ['I', 'Inventory'], ['K', 'Skills'], ['J', 'Character'], ['L', 'Quests'], ['P', 'Party'], ['G', 'Clan'], ['M', 'World map'], ['O', 'Settings'], ['Enter', 'Chat'], ['Esc', 'Close'], ['F11', 'Fullscreen'],
 ];
 
 export const settingsWindow: WinDef = {
@@ -34,12 +35,17 @@ export const settingsWindow: WinDef = {
     renderScale();
     const fade = h('button', { class: 'f-check', type: 'button', onclick: () => { settings.set({ chatFade: !settings.get().chatFade }); ctx.sfx('ui_click'); fade.classList.toggle('on', settings.get().chatFade); } }, h('i'), 'Fade idle chat');
     fade.classList.toggle('on', settings.get().chatFade);
+    const fs = h('button', { class: 'f-check', type: 'button', onclick: () => { ctx.sfx('ui_click'); void fullscreen.toggle(); } }, h('i'), 'Fullscreen (F11)');
+    const syncFs = (on: boolean) => fs.classList.toggle('on', on);
+    syncFs(fullscreen.get());
+    const offFs = fullscreen.subscribe(syncFs);
     body.append(
       sectionTitle('Audio'), slider(ctx, 'Master', 'master'), slider(ctx, 'Music', 'music'), slider(ctx, 'Effects', 'sfx'),
+      ...(fullscreen.supported() ? [sectionTitle('Display'), h('div', { class: 'f-set-row' }, fs)] : []),
       sectionTitle('Interface'), h('div', { class: 'f-set-row' }, h('span', null, 'UI scale'), scaleRow), h('div', { class: 'f-set-row' }, fade),
       sectionTitle('Controls'), h('div', { class: 'f-keys' }, KEYS.map(([k, v]) => h('div', { class: 'f-keys-row' }, h('span', { class: 'f-key' }, k), h('span', null, v)))),
       h('div', { class: 'f-row-end' }, button(ctx, 'Reset window positions', () => { Object.keys(localStorage).filter((k) => k.startsWith('fate.ui.win.')).forEach((k) => localStorage.removeItem(k)); ctx.store.toast('info', 'Window positions reset. Reopen windows to apply.'); }, { small: true, kind: 'ghost' })));
-    return { update() { /* static */ } };
+    return { update() { /* static */ }, destroy() { offFs(); } };
   },
 };
 

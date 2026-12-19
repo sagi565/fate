@@ -12,7 +12,7 @@
 //     the client's `?server=` hook (packages/client/src/net/client.ts).
 //  4. On quit, asks the server to save and exit before the app goes away.
 // ============================================================================
-import { app, BrowserWindow, dialog, Menu, net, protocol, screen, session, shell, type Session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, screen, session, shell, type Session } from 'electron';
 import { fork, type ChildProcess } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync, type WriteStream } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
@@ -40,6 +40,7 @@ protocol.registerSchemesAsPrivileged([{
 const resourcesRoot = app.isPackaged ? process.resourcesPath : join(__dirname, '..');
 const clientDir = app.isPackaged ? join(resourcesRoot, 'client') : join(__dirname, '../../client/dist');
 const serverScript = join(resourcesRoot, app.isPackaged ? 'server' : 'dist/server', 'fate-server.mjs');
+const preloadPath = join(__dirname, 'preload.cjs');
 const iconPath = join(resourcesRoot, app.isPackaged ? 'icon.png' : 'build/icon.png');
 const userDir = app.getPath('userData');
 const settingsPath = join(userDir, 'settings.json');
@@ -171,6 +172,7 @@ function createWindow(cfg: LaunchConfig, settings: DesktopSettings, wsUrl: strin
     icon: existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       session: ses,
+      preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -184,6 +186,17 @@ function createWindow(cfg: LaunchConfig, settings: DesktopSettings, wsUrl: strin
   if (saved?.maximized) win.maximize();
   win.setMenu(null);
 
+  // Fullscreen: F11 / Alt+Enter (below) or the in-game Settings toggle (preload bridge).
+  // Borderless fullscreen on the current monitor; the client rescales to any resolution.
+  const syncFullscreen = () => {
+    if (!win) return;
+    const on = win.isFullScreen();
+    saveSettings({ fullscreen: on });
+    win.webContents.send('fate:fullscreen', on);
+  };
+  win.on('enter-full-screen', syncFullscreen);
+  win.on('leave-full-screen', syncFullscreen);
+
   win.on('page-title-updated', (e) => e.preventDefault());
   win.once('ready-to-show', () => { win?.show(); win?.focus(); });
 
@@ -192,8 +205,7 @@ function createWindow(cfg: LaunchConfig, settings: DesktopSettings, wsUrl: strin
     const toggleFs = input.key === 'F11' || (input.alt && input.key === 'Enter');
     if (toggleFs) {
       event.preventDefault();
-      win.setFullScreen(!win.isFullScreen());
-      saveSettings({ fullscreen: win.isFullScreen() });
+      if (!input.isAutoRepeat) win.setFullScreen(!win.isFullScreen());
     } else if (input.key === 'F12' && (cfg.devtools || !app.isPackaged)) {
       event.preventDefault();
       win.webContents.toggleDevTools();
@@ -240,6 +252,14 @@ function smokeCapture(w: BrowserWindow, file: string): void {
     }, Number(process.env.FATE_SMOKE_DELAY_MS ?? 6000));
   });
 }
+
+// Fullscreen bridge for the client (packages/desktop/src/preload.ts).
+ipcMain.handle('fate:fullscreen:get', () => win?.isFullScreen() ?? false);
+ipcMain.handle('fate:fullscreen:set', (_e, on: unknown) => {
+  if (!win) return false;
+  if (win.isFullScreen() !== !!on) win.setFullScreen(!!on);
+  return !!on;
+});
 
 // ---- lifecycle ------------------------------------------------------------------------------
 async function boot(): Promise<void> {

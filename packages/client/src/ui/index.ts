@@ -62,7 +62,10 @@ export function createUi(): UiApi & { unmount(): void } {
     let unit = 2;
     const applyScale = () => {
       const pref = settings.get().scale;
-      unit = pref || Math.max(1, Math.floor(Math.min(innerWidth / 640, innerHeight / 360)));
+      // Auto: biggest scale that fits, in whole *device* px per UI unit (crisp at 100/125/150% Windows scaling).
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const fit = Math.min(innerWidth / 640, innerHeight / 360);
+      unit = pref || Math.max(1, Math.floor(fit), Math.floor(fit * dpr + 1e-6) / dpr);
       document.documentElement.style.fontSize = `${unit}px`;
       el.style.setProperty('--u', String(unit));
     };

@@ -12,6 +12,7 @@ directories:
 files:
   - package.json
   - dist/main.cjs
+  - dist/preload.cjs
 extraResources:
   - from: dist/server
     to: server
