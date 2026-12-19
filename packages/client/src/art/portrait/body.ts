@@ -8,14 +8,14 @@ const NECK_Y = 77;
 
 function torsoPts(M: Model, inset = 0): V[] {
   const W = M.shoulder - inset, Wf = M.shoulder * 0.9 - inset;
-  return [[CX - 8, NECK_Y - 1], [CX - W + 9, 82.6 + inset * 0.3], [CX - W + 1.5, 87.4], [CX - W - 1.5, 95.5], [CX - W - 2.5, 106, 0], [CX + Wf + 2.5, 106, 0],
+  return [[CX - 8, NECK_Y - 1], [CX - W + 9, 82.6 + inset * 0.3], [CX - W + 1.5, 87.4], [CX - W - 1.5, 95.5], [CX - W - 2.5, 124, 0], [CX + Wf + 2.5, 124, 0],
     [CX + Wf + 1, 95], [CX + Wf - 1.8, 86.8], [CX + Wf - 8.5, 81.6 + inset * 0.3], [CX + 9, NECK_Y - 1.5]];
 }
 export const torsoPath = (M: Model, inset = 0) => spline(torsoPts(M, inset));
 
 function fabricShade(s: Ctx2, M: Model, T: Tone) {
   const W = M.shoulder;
-  s.fillStyle = linGrad(s, CX - W, 78, CX + W, 104, [[0, T.hi, 0.45], [0.45, T.base, 0], [1, T.deep, 0.55]]); s.fillRect(0, 60, 100, 50);
+  s.fillStyle = linGrad(s, CX - W, 78, CX + W, 104, [[0, T.hi, 0.45], [0.45, T.base, 0], [1, T.deep, 0.55]]); s.fillRect(0, 60, 100, 70);
   // shoulder tops catch the light
   s.fillStyle = radGrad(s, CX - W + 8, 84, 0, 10, [[0, T.hi, 0.5], [1, T.hi, 0]]); s.fillRect(CX - W - 4, 74, 24, 22);
   s.fillStyle = radGrad(s, CX + W * 0.9 - 8, 83, 0, 8, [[0, T.hi, 0.25], [1, T.hi, 0]]); s.fillRect(CX + W - 20, 74, 22, 22);
@@ -77,8 +77,8 @@ export function paintBodyBack(P: Painter, M: Model) {
   if (a.accessory === 'cape') {
     const C = M.sec;
     const W = M.shoulder;
-    P.part([spline([[CX - 9, 66], [CX - W - 4, 80], [CX - W - 9, 106, 0], [CX + W + 7, 106, 0], [CX + W * 0.9 + 2, 80], [CX + 10, 64]])], css(C.base), C.ink, (s) => {
-      s.fillStyle = css(C.deep, 0.5); s.fillRect(0, 60, 100, 50);
+    P.part([spline([[CX - 9, 66], [CX - W - 4, 80], [CX - W - 9, 124, 0], [CX + W + 7, 124, 0], [CX + W * 0.9 + 2, 80], [CX + 10, 64]])], css(C.base), C.ink, (s) => {
+      s.fillStyle = css(C.deep, 0.5); s.fillRect(0, 60, 100, 70);
       s.fillStyle = linGrad(s, 0, 60, 0, 80, [[0, C.hi, 0.4], [1, C.hi, 0]]); s.fillRect(0, 60, 100, 30);
     });
   }
@@ -116,8 +116,8 @@ function paintTail(P: Painter, M: Model) {
   const T = M.creature ? M.skin : M.hairT;
   const zig = M.look.elements.includes('lightning');
   const p = zig
-    ? spline([[16, 106, 0], [10, 88, 0], [18, 84, 0], [8, 66, 0], [20, 62, 0], [12, 44, 0], [30, 52, 0], [24, 60, 0], [32, 70, 0], [22, 74, 0], [26, 88, 0], [24, 106, 0]])
-    : spline([[18, 106], [9, 88], [7, 70], [12, 56, 0], [20, 64], [22, 80], [28, 106]]);
+    ? spline([[16, 124, 0], [10, 88, 0], [18, 84, 0], [8, 66, 0], [20, 62, 0], [12, 44, 0], [30, 52, 0], [24, 60, 0], [32, 70, 0], [22, 74, 0], [26, 88, 0], [24, 124, 0]])
+    : spline([[18, 124], [9, 88], [7, 70], [12, 56, 0], [20, 64], [22, 80], [28, 124]]);
   P.part([p], css(T.base), T.ink, (s) => {
     s.fillStyle = linGrad(s, 6, 50, 28, 100, [[0, T.hi, 0.5], [1, T.deep, 0.6]]); s.fillRect(0, 40, 40, 70);
     if (!zig) { s.fillStyle = css([250, 248, 240], 0.95); s.fill(ellipse(12, 58, 6, 7)); }
@@ -130,7 +130,7 @@ function paintWeaponBack(P: Painter, M: Model) {
   const wood = tone([140, 94, 58]);
   const metal = M.metal;
   if (w === 'staff') {
-    P.part([spline([[83.6, 108, 0], [82.2, 44, 0], [84.6, 44, 0], [86.2, 108, 0]])], css(wood.base), wood.ink, (s) => { s.fillStyle = css(wood.hi, 0.6); s.fillRect(82, 40, 1, 70); });
+    P.part([spline([[83.6, 126, 0], [82.2, 44, 0], [84.6, 44, 0], [86.2, 126, 0]])], css(wood.base), wood.ink, (s) => { s.fillStyle = css(wood.hi, 0.6); s.fillRect(82, 40, 1, 70); });
     P.part([spline([[79, 46], [80, 36], [83.4, 32, 0], [87, 36], [88, 46], [83.4, 42]])], css(M.gold.base), M.gold.ink);
     glowDot(P.x, 83.4, 38, 9, M.glow, 0.7);
     P.part([ellipse(83.4, 38.5, 3.4, 3.4)], css(mix(M.glow, [255, 255, 255], 0.3)), M.acc.ink, (s) => { s.fillStyle = css(M.acc.base, 0.5); s.fill(ellipse(84.4, 39.6, 3, 3)); s.fillStyle = '#fff'; s.fill(ellipse(82.4, 37.4, 1, 1)); });
@@ -139,17 +139,17 @@ function paintWeaponBack(P: Painter, M: Model) {
     P.part([spline([[23.4, 80.6, 0], [35.4, 72, 0], [36.6, 74, 0], [24.6, 82.6, 0]])], css(M.gold.base), M.gold.ink);
     P.part([ellipse(18.6, 61.6, 2.4, 2.4)], css(M.gold.base), M.gold.ink);
   } else if (w === 'scythe') {
-    P.part([spline([[88, 108, 0], [78.8, 36, 0], [81.2, 35.6, 0], [90.6, 108, 0]])], css(mix(wood.base, [50, 40, 60], 0.5)), wood.ink);
+    P.part([spline([[88, 126, 0], [78.8, 36, 0], [81.2, 35.6, 0], [90.6, 126, 0]])], css(mix(wood.base, [50, 40, 60], 0.5)), wood.ink);
     P.part([spline([[78, 38, 0], [92, 30], [100, 38, 0], [90, 34], [80, 42, 0]])], css(metal.base), metal.ink, (s) => { s.fillStyle = css(metal.hi, 0.7); s.fill(spline([[80, 38], [92, 31.6], [99, 37.4, 0], [90, 33]])); });
   } else if (w === 'bow') {
-    const b = spline([[24, 52, 0], [10, 72], [12, 100], [20, 108, 0], [15, 100], [13, 74]]);
+    const b = spline([[24, 52, 0], [10, 72], [12, 100], [20, 126, 0], [15, 100], [13, 74]]);
     P.part([b], css(wood.base), wood.ink, (s) => { s.fillStyle = css(wood.hi, 0.5); s.fillRect(8, 50, 6, 60); });
-    P.line(spline([[24, 52], [21, 108]], false), [230, 226, 210], 0.4);
+    P.line(spline([[24, 52], [21, 126]], false), [230, 226, 210], 0.4);
   } else if (w === 'hammer') {
-    P.part([spline([[84, 108, 0], [80.4, 54, 0], [83, 53.6, 0], [86.6, 108, 0]])], css(wood.base), wood.ink);
+    P.part([spline([[84, 126, 0], [80.4, 54, 0], [83, 53.6, 0], [86.6, 126, 0]])], css(wood.base), wood.ink);
     P.part([spline([[71, 46, 0], [92, 42, 0], [94, 58, 0], [73, 62, 0]])], css(metal.base), metal.ink, (s) => { s.fillStyle = linGrad(s, 70, 44, 94, 60, [[0, metal.hi, 0.8], [1, metal.deep, 0.6]]); s.fillRect(68, 40, 30, 24); s.fillStyle = css(M.trim.base); s.fillRect(81, 40, 3, 24); });
   } else if (w === 'pan') {
-    P.part([spline([[86, 106, 0], [84.6, 70, 0], [87.6, 70, 0], [89, 106, 0]])], css([60, 40, 34]), [24, 14, 20]);
+    P.part([spline([[86, 124, 0], [84.6, 70, 0], [87.6, 70, 0], [89, 124, 0]])], css([60, 40, 34]), [24, 14, 20]);
     P.part([ellipse(86, 58, 12, 11)], css([60, 60, 70]), [20, 16, 26], (s) => { s.fillStyle = radGrad(s, 84, 56, 0, 11, [[0, [120, 120, 132]], [0.8, [40, 40, 50]], [1, [80, 80, 90]]]); s.fill(ellipse(86, 58, 12, 11)); });
   }
 }
@@ -168,25 +168,25 @@ export function paintTorso(P: Painter, M: Model) {
     P.part([torsoPath(M)], css(S.base), S.ink, (s) => {
       fabricShade(s, M, S);
       s.strokeStyle = css(S.lo, 0.7); s.lineWidth = 0.6;
-      s.beginPath(); s.moveTo(CX - W + 6, 92); s.quadraticCurveTo(CX - W + 9, 98, CX - W + 8, 106); s.stroke();
+      s.beginPath(); s.moveTo(CX - W + 6, 92); s.quadraticCurveTo(CX - W + 9, 98, CX - W + 8, 124); s.stroke();
     });
   }
   // garment
   const garment = bare ? spline(st.sleeves === 'torn'
-    ? [[CX - 8, NECK_Y - 1], [CX - W + 11, 82], [CX - W + 7, 86, 0], [CX - W + 9.5, 88.5, 0], [CX - W + 6.5, 92, 0], [CX - W + 10.5, 96, 0], [CX - W + 9, 106, 0],
-      [CX + W * 0.9 - 7, 106, 0], [CX + W * 0.9 - 8.5, 96, 0], [CX + W * 0.9 - 5, 92, 0], [CX + W * 0.9 - 8, 87, 0], [CX + W * 0.9 - 8.5, 81.5], [CX + 9, NECK_Y - 1.5]]
-    : [[CX - 8, NECK_Y - 1], [CX - W + 12, 81.6], [CX - W + 11, 90], [CX - W + 12.5, 98], [CX - W + 12, 106, 0], [CX + W * 0.9 - 10, 106, 0], [CX + W * 0.9 - 10.5, 97], [CX + W * 0.9 - 9.5, 88], [CX + W * 0.9 - 10, 81], [CX + 9, NECK_Y - 1.5]])
+    ? [[CX - 8, NECK_Y - 1], [CX - W + 11, 82], [CX - W + 7, 86, 0], [CX - W + 9.5, 88.5, 0], [CX - W + 6.5, 92, 0], [CX - W + 10.5, 96, 0], [CX - W + 9, 124, 0],
+      [CX + W * 0.9 - 7, 124, 0], [CX + W * 0.9 - 8.5, 96, 0], [CX + W * 0.9 - 5, 92, 0], [CX + W * 0.9 - 8, 87, 0], [CX + W * 0.9 - 8.5, 81.5], [CX + 9, NECK_Y - 1.5]]
+    : [[CX - 8, NECK_Y - 1], [CX - W + 12, 81.6], [CX - W + 11, 90], [CX - W + 12.5, 98], [CX - W + 12, 124, 0], [CX + W * 0.9 - 10, 124, 0], [CX + W * 0.9 - 10.5, 97], [CX + W * 0.9 - 9.5, 88], [CX + W * 0.9 - 10, 81], [CX + 9, NECK_Y - 1.5]])
     : torsoPath(M);
   P.part([garment], css(main.base), main.ink, (s) => {
     fabricShade(s, M, main);
     if (o === 'jersey') {
       s.fillStyle = css(M.trim.base); // shoulder stripes
-      s.fill(spline([[CX - W + 5, 84], [CX - W + 9, 82, 0], [CX - W + 5, 106, 0], [CX - W + 1, 106, 0]]));
-      s.fill(spline([[CX + W * 0.9 - 6, 82], [CX + W * 0.9 - 3, 84, 0], [CX + W * 0.9 + 2, 106, 0], [CX + W * 0.9 - 2, 106, 0]]));
+      s.fill(spline([[CX - W + 5, 84], [CX - W + 9, 82, 0], [CX - W + 5, 124, 0], [CX - W + 1, 124, 0]]));
+      s.fill(spline([[CX + W * 0.9 - 6, 82], [CX + W * 0.9 - 3, 84, 0], [CX + W * 0.9 + 2, 124, 0], [CX + W * 0.9 - 2, 124, 0]]));
     }
     if (o === 'armor') {
       s.strokeStyle = css(main.hi, 0.8); s.lineWidth = 0.7;
-      s.beginPath(); s.moveTo(CX + 1, 84); s.lineTo(CX + 1.5, 106); s.stroke();
+      s.beginPath(); s.moveTo(CX + 1, 84); s.lineTo(CX + 1.5, 124); s.stroke();
       s.fillStyle = linGrad(s, CX - 10, 0, CX + 12, 0, [[0, main.hi, 0.35], [0.5, main.hi, 0], [1, main.deep, 0.3]]); s.fillRect(CX - 20, 80, 40, 30);
     }
     if (o === 'fur') {
@@ -202,13 +202,13 @@ export function paintTorso(P: Painter, M: Model) {
       P.part([spline([[CX - 6, NECK_Y - 1], [CX + 8, NECK_Y - 1.5], [CX + 2, 96, 0]])], css(inner.base), inner.ink, (s) => { s.fillStyle = css(inner.deep, 0.4); s.fillRect(CX - 10, 70, 20, 10); }, { lw: 0.6 });
       // lapels (left over right)
       const lapR = spline([[CX + 7, NECK_Y - 2], [CX + 11, NECK_Y - 1], [CX + 4, 96, 0], [CX + 1.2, 95]]);
-      const lapL = spline([[CX - 7.5, NECK_Y - 1.5], [CX - 3.5, NECK_Y - 1], [CX + 6, 92], [CX + 14, 106, 0], [CX + 8.5, 106, 0], [CX + 1, 94]]);
+      const lapL = spline([[CX - 7.5, NECK_Y - 1.5], [CX - 3.5, NECK_Y - 1], [CX + 6, 92], [CX + 14, 124, 0], [CX + 8.5, 124, 0], [CX + 1, 94]]);
       const lt = o === 'gi' ? main : M.trim;
-      P.part([lapR], css(lt.base), lt.ink, (s) => { s.fillStyle = css(lt.lo, 0.5); s.fillRect(0, 60, 100, 50); }, { lw: 0.7 });
+      P.part([lapR], css(lt.base), lt.ink, (s) => { s.fillStyle = css(lt.lo, 0.5); s.fillRect(0, 60, 100, 70); }, { lw: 0.7 });
       P.part([lapL], css(lt.base), lt.ink, (s) => { fabricShade(s, M, lt); s.fillStyle = css(lt.hi, 0.3); s.fillRect(CX - 10, 70, 8, 30); }, { lw: 0.7 });
       if (o === 'robe' && M.app.accessory !== 'cape' && M.app.accessory !== 'scarf') {
         const stole = M.acc;
-        P.part([spline([[CX - 12, 79], [CX - 6, 79], [CX - 3, 106, 0], [CX - 10, 106, 0]]), spline([[CX + 11, 78], [CX + 16, 78.5], [CX + 19, 106, 0], [CX + 13, 106, 0]])], css(stole.base), stole.ink, (s) => { s.fillStyle = css(stole.deep, 0.3); s.fillRect(CX + 10, 70, 12, 40); });
+        P.part([spline([[CX - 12, 79], [CX - 6, 79], [CX - 3, 124, 0], [CX - 10, 124, 0]]), spline([[CX + 11, 78], [CX + 16, 78.5], [CX + 19, 124, 0], [CX + 13, 124, 0]])], css(stole.base), stole.ink, (s) => { s.fillStyle = css(stole.deep, 0.3); s.fillRect(CX + 10, 70, 12, 40); });
         trimLine(P, M, spline([[CX - 11, 85], [CX - 4.5, 85]], false), 0.9);
         trimLine(P, M, spline([[CX + 12, 85], [CX + 17.5, 85]], false), 0.9);
       }
@@ -216,22 +216,22 @@ export function paintTorso(P: Painter, M: Model) {
     }
     case 'jacket': {
       const shirt = tone(mix(M.sec.base, [236, 232, 224], 0.55));
-      P.part([spline([[CX - 7, NECK_Y - 1], [CX + 8, NECK_Y - 1.5], [CX + 6, 106, 0], [CX - 4, 106, 0]])], css(shirt.base), shirt.ink, (s) => { s.fillStyle = css(shirt.lo, 0.5); s.fillRect(CX - 10, 70, 20, 12); }, { lw: 0.6 });
-      P.part([spline([[CX - 9, NECK_Y - 3], [CX - 4, 78], [CX - 4.6, 106, 0], [CX - 9, 106, 0], [CX - 14, 88, 0]]), spline([[CX + 9.5, NECK_Y - 3.5], [CX + 5, 78], [CX + 6.2, 106, 0], [CX + 11, 106, 0], [CX + 16, 88, 0]])], css(main.base), main.ink, (s) => { fabricShade(s, M, main); }, { lw: 0.8 });
-      trimLine(P, M, spline([[CX - 4.4, 80], [CX - 4.6, 106]], false), 0.7);
+      P.part([spline([[CX - 7, NECK_Y - 1], [CX + 8, NECK_Y - 1.5], [CX + 6, 124, 0], [CX - 4, 124, 0]])], css(shirt.base), shirt.ink, (s) => { s.fillStyle = css(shirt.lo, 0.5); s.fillRect(CX - 10, 70, 20, 12); }, { lw: 0.6 });
+      P.part([spline([[CX - 9, NECK_Y - 3], [CX - 4, 78], [CX - 4.6, 124, 0], [CX - 9, 124, 0], [CX - 14, 88, 0]]), spline([[CX + 9.5, NECK_Y - 3.5], [CX + 5, 78], [CX + 6.2, 124, 0], [CX + 11, 124, 0], [CX + 16, 88, 0]])], css(main.base), main.ink, (s) => { fabricShade(s, M, main); }, { lw: 0.8 });
+      trimLine(P, M, spline([[CX - 4.4, 80], [CX - 4.6, 124]], false), 0.7);
       break;
     }
     case 'vest': {
       const shirt = M.sec;
-      if (!bare) P.part([spline([[CX - 7, NECK_Y - 1], [CX + 8, NECK_Y - 1.5], [CX + 5, 106, 0], [CX - 3, 106, 0]])], css(shirt.base), shirt.ink, undefined, { lw: 0.6 });
+      if (!bare) P.part([spline([[CX - 7, NECK_Y - 1], [CX + 8, NECK_Y - 1.5], [CX + 5, 124, 0], [CX - 3, 124, 0]])], css(shirt.base), shirt.ink, undefined, { lw: 0.6 });
       else P.part([spline([[CX - 7, NECK_Y - 1], [CX + 8, NECK_Y - 1.5], [CX + 2, 98, 0]])], css(S.base), S.ink, (s) => { s.fillStyle = css(S.lo, 0.5); s.fillRect(CX - 10, 70, 20, 8); }, { lw: 0.6 });
-      trimLine(P, M, spline([[CX - 7.5, NECK_Y - 0.5], [CX + 1, 98], [CX + 2, 106]], false), 0.9);
+      trimLine(P, M, spline([[CX - 7.5, NECK_Y - 0.5], [CX + 1, 98], [CX + 2, 124]], false), 0.9);
       trimLine(P, M, spline([[CX + 8.5, NECK_Y - 1], [CX + 3, 98]], false), 0.9);
       break;
     }
     case 'cloak': {
-      trimLine(P, M, spline([[CX - 8, NECK_Y], [CX - 2, 106]], false), 0.9);
-      trimLine(P, M, spline([[CX + 9, NECK_Y - 0.5], [CX + 6, 106]], false), 0.9);
+      trimLine(P, M, spline([[CX - 8, NECK_Y], [CX - 2, 124]], false), 0.9);
+      trimLine(P, M, spline([[CX + 9, NECK_Y - 0.5], [CX + 6, 124]], false), 0.9);
       break;
     }
     case 'dress': {
@@ -245,7 +245,7 @@ export function paintTorso(P: Painter, M: Model) {
     }
     case 'apron': {
       const ap = tone([244, 240, 232], 0.8);
-      P.part([spline([[CX - 9, 86], [CX + 11, 85.5], [CX + 12, 106, 0], [CX - 10, 106, 0]])], css(ap.base), ap.ink, (s) => { s.fillStyle = css(ap.lo, 0.5); s.fillRect(CX + 4, 84, 10, 24); });
+      P.part([spline([[CX - 9, 86], [CX + 11, 85.5], [CX + 12, 124, 0], [CX - 10, 124, 0]])], css(ap.base), ap.ink, (s) => { s.fillStyle = css(ap.lo, 0.5); s.fillRect(CX + 4, 84, 10, 24); });
       trimLine(P, M, spline([[CX - 8.5, 86], [CX - 12, NECK_Y + 3]], false), 0.9);
       trimLine(P, M, spline([[CX + 10.5, 85.5], [CX + 12, NECK_Y + 2]], false), 0.9);
       break;
@@ -276,7 +276,7 @@ export function paintTorso(P: Painter, M: Model) {
 function paintSleeveHems(P: Painter, M: Model, bare: boolean) {
   if (bare || M.st.sleeves !== 'short') return;
   const W = M.shoulder;
-  trimLine(P, M, spline([[CX - W - 1.6, 98], [CX - W + 2.5, 101], [CX - W + 4, 106]], false), 0.9);
+  trimLine(P, M, spline([[CX - W - 1.6, 98], [CX - W + 2.5, 101], [CX - W + 4, 124]], false), 0.9);
 }
 
 // ------------------------------------------------------------- collar + front accessories
@@ -357,7 +357,7 @@ export function paintCollar(P: Painter, M: Model) {
   }
   if (acc === 'belt' && M.app.outfit !== 'gi') {
     const L = tone([110, 72, 48]);
-    P.part([spline([[CX - W + 7, 81, 0], [CX - W + 12, 80, 0], [CX + W * 0.9 + 1, 104, 0], [CX + W * 0.9 - 5, 106, 0]])], css(L.base), L.ink, (s) => { s.fillStyle = css(L.hi, 0.5); s.fillRect(0, 70, 100, 2); });
+    P.part([spline([[CX - W + 7, 81, 0], [CX - W + 12, 80, 0], [CX + W * 0.9 + 1, 104, 0], [CX + W * 0.9 - 5, 124, 0]])], css(L.base), L.ink, (s) => { s.fillStyle = css(L.hi, 0.5); s.fillRect(0, 70, 100, 2); });
     P.part([spline([[CX + 2, 88, 0], [CX + 7, 90.5, 0], [CX + 5, 95, 0], [CX, 92.5, 0]])], css(M.gold.base), M.gold.ink, undefined, { lw: 0.6 });
   }
   if (acc === 'scarf') {
@@ -367,7 +367,7 @@ export function paintCollar(P: Painter, M: Model) {
       s.strokeStyle = css(C3.lo, 0.8); s.lineWidth = 0.6;
       s.beginPath(); s.moveTo(CX - 11, 76); s.quadraticCurveTo(CX + 1, 79, CX + 13, 74.6); s.stroke();
     });
-    P.part([spline([[CX - 8, 79], [CX - 3, 80], [CX - 1.6, 100], [CX - 4.6, 106, 0], [CX - 6, 98], [CX - 10, 106, 0], [CX - 10, 92]])], css(C3.base), C3.ink, (s) => {
+    P.part([spline([[CX - 8, 79], [CX - 3, 80], [CX - 1.6, 100], [CX - 4.6, 124, 0], [CX - 6, 98], [CX - 10, 124, 0], [CX - 10, 92]])], css(C3.base), C3.ink, (s) => {
       s.fillStyle = css(C3.lo, 0.5); s.fillRect(CX - 7, 80, 8, 30);
       s.fillStyle = css(M.trim.base); s.fillRect(CX - 12, 97, 14, 1.4);
     });
@@ -386,7 +386,7 @@ export function paintForeground(P: Painter, M: Model) {
     const bx = 81, by = 92;
     const wrapC: RGB = wr === 'bands' ? M.trim.base : [240, 236, 226];
     // forearm
-    P.part([spline([[bx - 7.5, 108, 0], [bx - 6.6, 97], [bx + 5.6, 96.4], [bx + 7.4, 108, 0]])], css(T.base), T.ink, (s) => {
+    P.part([spline([[bx - 7.5, 126, 0], [bx - 6.6, 97], [bx + 5.6, 96.4], [bx + 7.4, 126, 0]])], css(T.base), T.ink, (s) => {
       s.fillStyle = linGrad(s, bx - 7, 0, bx + 7, 0, [[0, T.hi, 0.4], [1, T.deep, 0.6]]); s.fillRect(bx - 10, 94, 20, 16);
       if (wr === 'wraps' || wr === 'bands') { s.fillStyle = css(wrapC); s.fillRect(bx - 10, 99.4, 20, 2.6); s.fillRect(bx - 10, 103.2, 20, 2.6); s.fillStyle = css([0, 0, 0], 0.15); s.fillRect(bx - 10, 101.6, 20, 0.5); }
       if (wr === 'bracers') { s.fillStyle = linGrad(s, bx - 8, 0, bx + 8, 0, [[0, M.metal.hi], [1, M.metal.deep]]); s.fillRect(bx - 10, 99, 20, 10); }

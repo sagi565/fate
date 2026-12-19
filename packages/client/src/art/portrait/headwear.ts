@@ -447,20 +447,20 @@ export function paintMask(P: Painter, M: Model) {
   const T = tone(mix(M.prim.deep, [26, 22, 34], 0.4), 1);
   if (M.st.stance === 'sneaky' || M.app.outfit === 'cloak' || M.look.elements.includes('dark') && M.head !== 'ears') {
     // cloth face mask over nose and mouth
-    const p = spline([[-19.8, 9.6], [-8, 13.6], [9.8, 11.2], [19.6, 12.2], [18.2, 20.4], [12.4, 27], [4.6, 31.4], [-5, 28.4], [-13.6, 23.6], [-18.8, 16]]);
+    const p = spline([[-20.8, 17.4], [-8, 20], [9.8, 17.4], [20.2, 17.8], [19, 22.6], [12.4, 27.6], [4.6, 30.8], [-5, 28.8], [-13.6, 25], [-19.8, 21]]);
     P.part([p], css(T.base), T.ink, (s) => {
-      shadeGrad(s, T, -18, 10, 20, 30);
+      shadeGrad(s, T, -18, 17, 20, 30);
       s.strokeStyle = css(T.lo, 0.8); s.lineWidth = 0.5;
-      s.stroke(spline([[9.6, 12], [9, 18], [6.2, 26]], false));
-      s.stroke(spline([[-12, 20], [-4, 24], [4, 26]], false));
+      s.stroke(spline([[9.8, 18], [9.2, 22], [6.6, 27]], false));
+      s.stroke(spline([[-12, 23.4], [-4, 26], [4, 27.6]], false));
     });
     return;
   }
   // domino / cowl mask over the eyes
-  const p = spline([[-21, 2.5], [-12, 2.2], [-6, 3.2], [3, 6], [8, 4.4], [17.6, 2.4], [21, 4.6], [19.6, 13.2], [14, 15.8], [8.6, 12.6], [6, 13.4], [3.4, 12.8], [-6, 16.4], [-14.6, 15.4], [-20.6, 11]]);
+  const p = spline([[-22, 2.6], [-12, 1.2], [-4, 2.4], [3, 5.6], [8, 2.6], [18, 1.2], [21.8, 3.8], [20.8, 15.6], [15.4, 21], [8.6, 18.6], [3.4, 17.6], [-4, 21.4], [-14, 21.4], [-21.6, 15]]);
   const holes = new Path2D();
-  spline([[-1.6, 9], [-6.4, 5.6], [-11.6, 9.4], [-6.6, 12.6]], true, 1, holes);
-  spline([[9.6, 9.4], [12.8, 6.8], [17, 9.4], [13, 11.6]], true, 1, holes);
+  spline([[-1, 11.4], [-6.8, 6.4], [-12.8, 11.6], [-6.8, 16]], true, 1, holes);
+  spline([[8.4, 11.6], [12.9, 7.2], [17.6, 11.4], [12.9, 15.2]], true, 1, holes);
   const x = P.x;
   x.save();
   const c = P.canvas;
