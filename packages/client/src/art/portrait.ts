@@ -29,6 +29,7 @@ export function renderPortrait(look: LookInput, size = 64): HTMLCanvasElement {
   const k = size / 100;
   ox.setTransform(k, 0, 0, k, 0, 0);
   paintBackdrop(ox, M);
+  paintAura(ox, M);
 
   const char = makeCanvas(size, size);
   const P = new Painter(char, size);
@@ -41,6 +42,8 @@ export function renderPortrait(look: LookInput, size = 64): HTMLCanvasElement {
   const over = 4 - (HEAD_Y + top * hk);
   const shift = clamp(over, 0, 7);
   const g = clamp(95 / (100 - (HEAD_Y + shift + top * hk)), 0.76, 1);
+  // small HUD sizes: frame the face a little tighter
+  if (size <= 72) { const z = 1.12; x.translate(50, 44); x.scale(z, z); x.translate(-50, -44); }
   x.translate(0, shift);
   x.translate(50, 100); x.scale(g, g); x.translate(-50, -100);
   const inHead = (fn: () => void) => { x.save(); x.translate(HEAD_X, HEAD_Y); x.scale(hk, hk); fn(); x.restore(); };
@@ -85,7 +88,6 @@ export function renderPortrait(look: LookInput, size = 64): HTMLCanvasElement {
   ox.shadowBlur = size * (0.03 + M.rankTier * 0.008);
   ox.drawImage(char, 0, 0);
   ox.restore();
-  paintAura(ox, M);
   paintVignette(ox, M);
   return out;
 }

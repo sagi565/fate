@@ -32,7 +32,7 @@ export function paintNeck(P: Painter, M: Model) {
     s.save(); s.translate(0.6, 3.6); s.fillStyle = css(S.deep, 0.55); s.fill(face); s.restore();
     s.save(); s.translate(0.3, 2); s.fillStyle = css(S.lo, 0.6); s.fill(face); s.restore();
     // sternocleidomastoid hint
-    s.strokeStyle = css(S.lo, 0.6); s.lineWidth = 0.5; s.lineCap = 'round';
+    s.strokeStyle = css(S.lo, 0.35); s.lineWidth = 0.5; s.lineCap = 'round';
     s.beginPath(); s.moveTo(w - 0.5, 27); s.quadraticCurveTo(w - 2.5, 35, 1.5, 41); s.stroke();
   });
 }
