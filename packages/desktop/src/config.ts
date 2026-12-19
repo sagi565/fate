@@ -17,6 +17,8 @@
 //                    ANTHROPIC_API_KEY   paid (Claude); legacy key "anthropicApiKey" works too
 //   --dev            FATE_DEV=1        "devCommands"      dev chat commands (/level …)
 //   --fullscreen                       "fullscreen"       start fullscreen
+//   --no-lan         FATE_LAN=0        "lan": false       embedded server only on this PC
+//                                                         (default: open to the home network)
 //   --devtools       FATE_DEVTOOLS=1                      allow F12 developer tools
 // ============================================================================
 
@@ -31,6 +33,8 @@ export interface DesktopSettings {
   dataDir?: string;
   /** Start in fullscreen. */
   fullscreen?: boolean;
+  /** Open the embedded server to the home network (default true). */
+  lan?: boolean;
   /** Enable dev chat commands on the embedded server. */
   devCommands?: boolean;
   /** Last window bounds (written by the app). */
@@ -55,6 +59,8 @@ export interface LaunchConfig {
   devCommands: boolean;
   fullscreen: boolean;
   devtools: boolean;
+  /** Embedded server listens on the LAN (0.0.0.0, fixed port) and announces itself. */
+  lan: boolean;
 }
 
 /** Written on first launch. AI keys are top-level, named like the environment variables. */
@@ -81,6 +87,7 @@ export function parseSettings(text: string | null | undefined): DesktopSettings 
     if (typeof o.dataDir === 'string') out.dataDir = o.dataDir;
     if (typeof o.fullscreen === 'boolean') out.fullscreen = o.fullscreen;
     if (typeof o.devCommands === 'boolean') out.devCommands = o.devCommands;
+    if (typeof o.lan === 'boolean') out.lan = o.lan;
     const w = o.window as Record<string, unknown> | undefined;
     if (w && typeof w === 'object' && typeof w.width === 'number' && typeof w.height === 'number') {
       out.window = {
@@ -158,6 +165,7 @@ export function resolveLaunchConfig(
     devCommands: flag(argv, 'dev') !== undefined || truthy(env.FATE_DEV) || settings.devCommands === true,
     fullscreen: flag(argv, 'fullscreen') !== undefined || settings.fullscreen === true,
     devtools: flag(argv, 'devtools') !== undefined || truthy(env.FATE_DEVTOOLS),
+    lan: !(flag(argv, 'no-lan') !== undefined || env.FATE_LAN === '0' || env.FATE_LAN === 'false' || settings.lan === false),
   };
 }
 

@@ -6,7 +6,8 @@
 // ELECTRON_RUN_AS_NODE=1; it also runs under plain `node` (smoke tests, headless
 // hosting).
 //
-// Env: FATE_PORT (0 = any free port)  FATE_HOST (127.0.0.1)  FATE_DATA_DIR
+// Env: FATE_PORT (0 = any free port)  FATE_PORT_FALLBACK=1 (busy port → any free one)
+//      FATE_HOST (127.0.0.1; the desktop app passes 0.0.0.0 for LAN play)  FATE_DATA_DIR
 //      FATE_STATIC_DIR (optional client build to serve over HTTP)  FATE_DEV=1
 //      FATE_STAFF_TOKENS  GEMINI_API_KEY / GROQ_API_KEY / … (see server/src/ai/providers.ts)
 //
@@ -23,6 +24,7 @@ import * as ai from '../../server/src/ai/index';
 import * as social from '../../server/src/systems/social/index';
 import * as events from '../../server/src/systems/events/index';
 import * as quests from '../../server/src/systems/quests/index';
+import { createServer as createNetServer } from 'node:net';
 import { registerBundledModules } from '../../server/src/core/adapters/load';
 import { startFateServer, defaultLog, type RunningServer } from '../../server/src/core/server';
 
@@ -60,16 +62,34 @@ async function shutdown(reason: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  let port = Number(process.env.FATE_PORT ?? 0);
+  // FATE_PORT_FALLBACK=1: if the fixed LAN port is taken (another app), take any free one.
+  if (port !== 0 && process.env.FATE_PORT_FALLBACK === '1' && !(await portFree(port, process.env.FATE_HOST || '127.0.0.1'))) {
+    defaultLog('desktop', `port ${port} is busy, using a free port`);
+    port = 0;
+  }
+  server = await start(port);
+  tell({ type: 'ready', port: server.port });
+}
+
+function portFree(port: number, host: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const probe = createNetServer();
+    probe.once('error', () => resolve(false));
+    probe.listen(port, host, () => probe.close(() => resolve(true)));
+  });
+}
+
+function start(port: number): Promise<RunningServer> {
   const staticDir = process.env.FATE_STATIC_DIR;
-  server = await startFateServer({
-    port: Number(process.env.FATE_PORT ?? 0),
+  return startFateServer({
+    port,
     host: process.env.FATE_HOST || '127.0.0.1',
     dataDir: process.env.FATE_DATA_DIR,
     staticDir: staticDir ? staticDir : null,
     dev: process.env.FATE_DEV === '1',
     staffTokens: (process.env.FATE_STAFF_TOKENS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
   });
-  tell({ type: 'ready', port: server.port });
 }
 
 process.on('message', (msg: ParentMessage) => {

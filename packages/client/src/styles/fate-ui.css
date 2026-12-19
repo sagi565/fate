@@ -326,6 +326,17 @@
 .f-title-hint { margin-top: 10rem; font-size: 7rem; color: var(--text-faint); animation: f-rise .8s var(--ease-out) 1.9s both, f-pulse-op 2.4s ease-in-out 2.7s infinite; }
 @keyframes f-pulse-op { 50% { opacity: .45; } }
 @keyframes f-rise { from { opacity: 0; transform: translateY(6rem); } }
+.f-lan { position: absolute; left: 12rem; bottom: 26rem; width: 205rem; padding: 6rem 7rem; border-radius: 4rem; font-size: 6.5rem; line-height: 1.5; color: var(--text);
+  background: linear-gradient(180deg, rgba(14,11,24,.82), rgba(7,6,12,.82)); box-shadow: inset 0 0 0 .5rem rgba(216,178,106,.22), 0 3rem 10rem rgba(0,0,0,.5); animation: f-rise .8s var(--ease-out) 2s both; }
+.f-lan-head { font-family: var(--f-title); font-weight: 700; font-size: 7.5rem; color: var(--gold); letter-spacing: .8rem; margin-bottom: 2.5rem; }
+.f-lan b { color: #fff3d6; }
+.f-lan-addr { font-family: var(--f-label); letter-spacing: .3rem; user-select: text; }
+.f-lan-row { display: flex; flex-wrap: wrap; gap: 3rem; margin-top: 4rem; align-items: center; }
+.f-lan-input { flex: 1; height: 13rem; font-size: 7rem; }
+.f-lan-games { display: flex; flex-direction: column; gap: 2.5rem; }
+.f-lan-game { justify-content: flex-start; }
+.f-lan-hint, .f-lan-msg { color: var(--text-faint); margin-top: 2.5rem; }
+.f-lan-msg:empty { display: none; }
 .f-title-foot { position: absolute; left: 12rem; right: 12rem; bottom: 10rem; display: flex; justify-content: space-between; align-items: center; font-family: var(--f-label); font-size: 6rem; color: var(--text-faint); }
 .f-conn { display: flex; align-items: center; gap: 4rem; }
 .f-conn-dot { width: 4.5rem; height: 4.5rem; border-radius: 50%; background: var(--warn); box-shadow: 0 0 4rem var(--warn); animation: f-blink 1.2s ease-in-out infinite; }
