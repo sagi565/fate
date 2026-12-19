@@ -1,196 +1,121 @@
-// Procedural, generative background music. Each theme is a small "band": pad, bass, arpeggio,
-// a lead that improvises phrases from the chord (seeded, so phrases recur and become memorable),
-// and soft drums. Songs move through sections (intro / groove / melody / breakdown) so they
-// breathe instead of looping. Themes crossfade when the map changes.
+// Background music player. Plays the composed songs in ./songs.ts: a written melody over chord
+// changes with a rhythmic accompaniment (bass + chord stabs) and drums, in A/B song form. Songs
+// loop seamlessly and crossfade when the map changes. Everything is synthesized with WebAudio.
 import { Synth, midiToHz } from './synth';
-import { hash32, Rng } from '@fate/shared';
+import { hash32 } from '@fate/shared';
+import { SONGS, type BassType, type Comp, type DrumKit, type Song } from './songs';
 
-type Inst = 'pluck' | 'bell' | 'marimba' | 'ep' | 'pulse' | 'flute' | 'saw' | 'kalimba';
-type Pad = 'warm' | 'glass' | 'organ' | 'choir' | 'none';
+export type Inst =
+  | 'pluck' | 'bell' | 'marimba' | 'ep' | 'pulse' | 'flute' | 'saw' | 'kalimba'
+  | 'piano' | 'glock' | 'musicbox' | 'harp' | 'pizz' | 'strings' | 'brass' | 'oboe';
+export type Pad = 'warm' | 'glass' | 'organ' | 'choir' | 'none';
+export type DrumHit = 'kick' | 'snare' | 'hat' | 'open' | 'perc' | 'tom' | 'timp' | 'shaker' | 'clap' | 'frame';
 
-export interface Theme {
-  name: string;
-  bpm: number;
-  root: number;             // MIDI note of the tonic (around C3..A3)
-  mode: number[];           // 7 scale intervals
-  prog: number[];           // scale degrees per bar (0-based)
-  sevenths: boolean;
-  swing: number;            // 0..0.3
-  pad: { type: Pad; cutoff: number; gain: number };
-  bass: { pattern: string; type: 'tri' | 'pulse' | 'sub' | 'saw'; gain: number } | null;
-  arp: { pattern: number[]; rate: 8 | 16; inst: Inst; octave: number; gain: number } | null;
-  lead: { inst: Inst; octave: number; density: number; gain: number } | null;
-  drums: { kick: string; snare: string; hat: string; perc?: string; gain: number } | null;
-  crackle?: boolean;
-  reverb: number;           // send 0..1
-  form?: Section[];
-}
-type Section = 'intro' | 'groove' | 'melody' | 'break' | 'full';
+export type Theme = Song;
+export const THEMES: Record<string, Song> = SONGS;
 
-const MODES = {
-  ionian: [0, 2, 4, 5, 7, 9, 11], dorian: [0, 2, 3, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10], lydian: [0, 2, 4, 6, 7, 9, 11],
-  mixolydian: [0, 2, 4, 5, 7, 9, 10], aeolian: [0, 2, 3, 5, 7, 8, 10], locrian: [0, 1, 3, 5, 6, 8, 10], harmonic: [0, 2, 3, 5, 7, 8, 11],
-  phrygianDom: [0, 1, 4, 5, 7, 8, 10],
-};
-
-const DEFAULT_FORM: Section[] = ['intro', 'groove', 'melody', 'melody', 'break', 'groove', 'full', 'melody'];
-
-export const THEMES: Record<string, Theme> = {
-  town: {
-    name: 'Hearth', bpm: 84, root: 53, mode: MODES.ionian, prog: [0, 5, 3, 4, 0, 5, 1, 4], sevenths: true, swing: 0.16,
-    pad: { type: 'warm', cutoff: 1100, gain: 0.05 },
-    bass: { pattern: 'R..R..5.R...O.5.', type: 'tri', gain: 0.16 },
-    arp: { pattern: [0, -1, 2, -1, 1, -1, 3, 2], rate: 8, inst: 'ep', octave: 1, gain: 0.07 },
-    lead: { inst: 'kalimba', octave: 2, density: 0.45, gain: 0.08 },
-    drums: { kick: 'x.....x...x.....', snare: '....x.......x...', hat: '..x...x...x...xx', gain: 0.55 },
-    crackle: true, reverb: 0.35,
-  },
-  meadow: {
-    name: 'Green Lowlands', bpm: 104, root: 55, mode: MODES.ionian, prog: [0, 4, 5, 3], sevenths: false, swing: 0.08,
-    pad: { type: 'glass', cutoff: 1800, gain: 0.04 },
-    bass: { pattern: 'R...5...R...5.O.', type: 'tri', gain: 0.15 },
-    arp: { pattern: [0, 1, 2, 3, 2, 1, 0, 1], rate: 8, inst: 'pluck', octave: 1, gain: 0.06 },
-    lead: { inst: 'flute', octave: 2, density: 0.55, gain: 0.07 },
-    drums: { kick: 'x.......x.......', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', perc: '......x.......x.', gain: 0.45 },
-    reverb: 0.3,
-  },
-  forest: {
-    name: 'Whisperwood', bpm: 92, root: 50, mode: MODES.dorian, prog: [0, 3, 0, 6, 0, 3, 4, 6], sevenths: true, swing: 0.1,
-    pad: { type: 'choir', cutoff: 1200, gain: 0.045 },
-    bass: { pattern: 'R.....R.5.......', type: 'tri', gain: 0.15 },
-    arp: { pattern: [0, 2, 1, 3, 0, 2, 4, 3], rate: 16, inst: 'marimba', octave: 1, gain: 0.05 },
-    lead: { inst: 'flute', octave: 2, density: 0.35, gain: 0.06 },
-    drums: { kick: 'x.........x.....', snare: '........x.......', hat: '..x...x...x...x.', perc: 'x..x..x...x..x..', gain: 0.35 },
-    reverb: 0.45,
-  },
-  desert: {
-    name: 'Sunscour', bpm: 96, root: 52, mode: MODES.phrygianDom, prog: [0, 1, 0, 6], sevenths: false, swing: 0.12,
-    pad: { type: 'warm', cutoff: 900, gain: 0.04 },
-    bass: { pattern: 'R..R..R.R...R.5.', type: 'tri', gain: 0.15 },
-    arp: { pattern: [0, -1, 1, 0, 2, -1, 1, 0], rate: 16, inst: 'pluck', octave: 1, gain: 0.06 },
-    lead: { inst: 'pulse', octave: 2, density: 0.4, gain: 0.05 },
-    drums: { kick: 'x.....x.x.......', snare: '....x.......x..x', hat: '', perc: 'x.xx..x.x.xx..x.', gain: 0.45 },
-    reverb: 0.3,
-  },
-  snow: {
-    name: 'Hushfall', bpm: 72, root: 57, mode: MODES.lydian, prog: [0, 1, 0, 4, 5, 1, 3, 4], sevenths: true, swing: 0,
-    pad: { type: 'glass', cutoff: 2200, gain: 0.05 },
-    bass: { pattern: 'R...............', type: 'sub', gain: 0.13 },
-    arp: { pattern: [0, 2, 4, 3, 1, 3, 2, 4], rate: 8, inst: 'bell', octave: 2, gain: 0.045 },
-    lead: { inst: 'bell', octave: 2, density: 0.25, gain: 0.05 },
-    drums: null, reverb: 0.6,
-  },
-  volcano: {
-    name: 'Cinder Deep', bpm: 124, root: 45, mode: MODES.harmonic, prog: [0, 0, 5, 4], sevenths: false, swing: 0,
-    pad: { type: 'warm', cutoff: 700, gain: 0.04 },
-    bass: { pattern: 'RR.RR.RR.RR.R.5.', type: 'saw', gain: 0.12 },
-    arp: { pattern: [0, 1, 2, 1, 0, 1, 2, 3], rate: 16, inst: 'pluck', octave: 1, gain: 0.05 },
-    lead: { inst: 'saw', octave: 2, density: 0.45, gain: 0.05 },
-    drums: { kick: 'x...x...x...x...', snare: '....x.......x.x.', hat: 'x.xxx.xxx.xxx.xx', perc: '..............xx', gain: 0.55 },
-    reverb: 0.25,
-  },
-  ruins: {
-    name: 'Old Stones', bpm: 80, root: 50, mode: MODES.aeolian, prog: [0, 5, 2, 6, 0, 5, 3, 4], sevenths: true, swing: 0.06,
-    pad: { type: 'choir', cutoff: 1000, gain: 0.05 },
-    bass: { pattern: 'R.......5.......', type: 'tri', gain: 0.14 },
-    arp: { pattern: [0, -1, 2, -1, 3, -1, 2, -1], rate: 8, inst: 'ep', octave: 1, gain: 0.06 },
-    lead: { inst: 'bell', octave: 2, density: 0.3, gain: 0.05 },
-    drums: { kick: 'x.........x.....', snare: '....x.......x...', hat: '....x.......x...', gain: 0.3 },
-    reverb: 0.55,
-  },
-  abyss: {
-    name: 'Underdark', bpm: 66, root: 45, mode: MODES.phrygian, prog: [0, 1, 0, 6], sevenths: false, swing: 0,
-    pad: { type: 'choir', cutoff: 650, gain: 0.06 },
-    bass: { pattern: 'R...............', type: 'sub', gain: 0.16 },
-    arp: { pattern: [0, -1, -1, 2, -1, -1, 1, -1], rate: 8, inst: 'bell', octave: 1, gain: 0.04 },
-    lead: null,
-    drums: { kick: 'x...............', snare: '', hat: '', perc: '..........x.....', gain: 0.35 },
-    reverb: 0.7,
-  },
-  sky: {
-    name: 'Skyreach', bpm: 108, root: 55, mode: MODES.mixolydian, prog: [0, 6, 3, 0], sevenths: false, swing: 0.06,
-    pad: { type: 'glass', cutoff: 2400, gain: 0.045 },
-    bass: { pattern: 'R...R.5.R...R.O.', type: 'tri', gain: 0.14 },
-    arp: { pattern: [0, 2, 4, 2, 1, 3, 4, 3], rate: 16, inst: 'kalimba', octave: 1, gain: 0.05 },
-    lead: { inst: 'flute', octave: 2, density: 0.5, gain: 0.065 },
-    drums: { kick: 'x.......x.......', snare: '....x.......x...', hat: '..x...x...x...x.', gain: 0.4 },
-    reverb: 0.45,
-  },
-  city: {
-    name: 'Lantern Streets', bpm: 90, root: 50, mode: MODES.dorian, prog: [0, 3, 6, 2], sevenths: true, swing: 0.18,
-    pad: { type: 'warm', cutoff: 1000, gain: 0.05 },
-    bass: { pattern: 'R..R....5..R.O..', type: 'tri', gain: 0.16 },
-    arp: { pattern: [0, -1, 1, -1, 2, -1, 1, -1], rate: 8, inst: 'ep', octave: 1, gain: 0.07 },
-    lead: { inst: 'pulse', octave: 2, density: 0.4, gain: 0.05 },
-    drums: { kick: 'x......xx.......', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.xx', gain: 0.5 },
-    crackle: true, reverb: 0.3,
-  },
-  boss: {
-    name: 'The Warden Wakes', bpm: 140, root: 45, mode: MODES.harmonic, prog: [0, 5, 3, 4], sevenths: false, swing: 0,
-    pad: { type: 'organ', cutoff: 1400, gain: 0.035 },
-    bass: { pattern: 'RRORRROR5R5ORR5O', type: 'saw', gain: 0.11 },
-    arp: { pattern: [0, 1, 2, 3, 2, 1, 0, 1], rate: 16, inst: 'pluck', octave: 2, gain: 0.04 },
-    lead: { inst: 'saw', octave: 2, density: 0.6, gain: 0.055 },
-    drums: { kick: 'x..x..x.x..x..x.', snare: '....x.......x...', hat: 'xxxxxxxxxxxxxxxx', perc: '............xxxx', gain: 0.6 },
-    reverb: 0.25, form: ['groove', 'full', 'full', 'melody', 'full', 'break', 'full', 'full'],
-  },
-  event: {
-    name: 'Omen', bpm: 118, root: 48, mode: MODES.dorian, prog: [0, 6, 5, 6], sevenths: false, swing: 0.04,
-    pad: { type: 'choir', cutoff: 1100, gain: 0.05 },
-    bass: { pattern: 'R.R.R.R.R.R.5.5.', type: 'pulse', gain: 0.08 },
-    arp: { pattern: [0, 2, 1, 3, 0, 2, 1, 4], rate: 16, inst: 'bell', octave: 1, gain: 0.04 },
-    lead: { inst: 'pulse', octave: 2, density: 0.45, gain: 0.05 },
-    drums: { kick: 'x.......x.x.....', snare: '....x.......x...', hat: '..x...x...x...x.', perc: 'x...x...x...x.xx', gain: 0.5 },
-    reverb: 0.4, form: ['groove', 'melody', 'full', 'melody', 'break', 'full'],
-  },
-  sovereign: {
-    name: 'Sovereign Court', bpm: 76, root: 50, mode: MODES.lydian, prog: [0, 1, 4, 3, 0, 1, 5, 4], sevenths: true, swing: 0,
-    pad: { type: 'organ', cutoff: 2000, gain: 0.05 },
-    bass: { pattern: 'R.......5.......', type: 'sub', gain: 0.16 },
-    arp: { pattern: [0, 2, 4, 2, 0, 2, 4, 3], rate: 8, inst: 'bell', octave: 2, gain: 0.045 },
-    lead: { inst: 'saw', octave: 1, density: 0.35, gain: 0.05 },
-    drums: { kick: 'x...............', snare: '', hat: '', perc: '........x.......', gain: 0.5 },
-    reverb: 0.6,
-  },
-  battle: {
-    name: 'Contest', bpm: 132, root: 47, mode: MODES.aeolian, prog: [0, 5, 6, 4], sevenths: false, swing: 0,
-    pad: { type: 'warm', cutoff: 1200, gain: 0.035 },
-    bass: { pattern: 'R.RR.RR.R.RR5.O.', type: 'pulse', gain: 0.08 },
-    arp: { pattern: [0, 1, 2, 1, 3, 1, 2, 1], rate: 16, inst: 'pluck', octave: 2, gain: 0.04 },
-    lead: { inst: 'pulse', octave: 2, density: 0.6, gain: 0.05 },
-    drums: { kick: 'x...x...x...x...', snare: '....x.......x..x', hat: 'x.xxx.xxx.xxx.xx', gain: 0.55 },
-    reverb: 0.2,
-  },
-  title: {
-    name: 'Fate', bpm: 70, root: 50, mode: MODES.lydian, prog: [0, 4, 5, 3], sevenths: true, swing: 0,
-    pad: { type: 'glass', cutoff: 1600, gain: 0.055 },
-    bass: { pattern: 'R...............', type: 'sub', gain: 0.12 },
-    arp: { pattern: [0, 2, 4, 3, 2, 4, 1, 3], rate: 8, inst: 'bell', octave: 2, gain: 0.045 },
-    lead: { inst: 'ep', octave: 2, density: 0.25, gain: 0.06 },
-    drums: null, reverb: 0.65,
-  },
-};
-
-export function themeFor(key: string): Theme {
+export function themeFor(key: string): Song {
   const k = key.toLowerCase();
-  if (k === 'title' || k === 'menu') return THEMES.title;
+  if (k === 'title' || k === 'menu') return SONGS.title;
   if (k.startsWith('event:')) {
-    // every event template gets its own key & mode flavour, deterministically
+    // every event template gets its own key and tempo, deterministically
     const h = hash32(k);
-    const modes = [MODES.dorian, MODES.phrygian, MODES.harmonic, MODES.aeolian];
-    return { ...THEMES.event, name: `Event ${k.slice(6)}`, root: 45 + (h % 7), mode: modes[(h >>> 4) % modes.length], bpm: 108 + ((h >>> 8) % 20) };
+    return { ...SONGS.event, name: `Event ${k.slice(6)}`, transpose: (h % 7) - 3, bpm: 116 + ((h >>> 8) % 16) };
   }
-  if (k.includes('boss')) return THEMES.boss;
-  if (k.includes('court') || k.includes('sovereign') || k.includes('throne')) return THEMES.sovereign;
-  if (k.includes('spire')) return { ...THEMES.sovereign, name: 'Upper Spire', bpm: 88, mode: MODES.mixolydian, root: 52, drums: THEMES.sky.drums };
-  if (k.includes('pvp') || k.includes('arena') || k.includes('war')) return THEMES.battle;
-  if (k.startsWith('town')) return THEMES.town;
+  if (k.includes('boss')) return SONGS.boss;
+  if (k.includes('court') || k.includes('sovereign') || k.includes('throne')) return SONGS.sovereign;
+  if (k.includes('spire')) return SONGS.spire;
+  if (k.includes('pvp') || k.includes('arena') || k.includes('war')) return SONGS.battle;
+  if (k.startsWith('town')) return SONGS.town;
   for (const b of ['meadow', 'lowlands', 'forest', 'desert', 'snow', 'volcano', 'ruins', 'abyss', 'sky', 'city'] as const) {
-    if (k.includes(b)) return b === 'lowlands' ? THEMES.meadow : THEMES[b];
+    if (k.includes(b)) return b === 'lowlands' ? SONGS.meadow : SONGS[b];
   }
-  const list = [THEMES.meadow, THEMES.forest, THEMES.sky, THEMES.ruins];
+  const list = [SONGS.meadow, SONGS.forest, SONGS.sky, SONGS.ruins];
   return list[hash32(k) % list.length];
 }
+
+// ============================================================================ notation parsing
+const PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const pitchClass = (name: string): number => {
+  let pc = PC[name[0]];
+  if (pc === undefined) throw new Error(`bad note ${name}`);
+  for (const c of name.slice(1)) pc += c === '#' ? 1 : c === 'b' ? -1 : 0;
+  return ((pc % 12) + 12) % 12;
+};
+const QUALITY: Record<string, number[]> = {
+  '': [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11], dim: [0, 3, 6],
+  aug: [0, 4, 8], sus4: [0, 5, 7], sus2: [0, 2, 7], '6': [0, 4, 7, 9], add9: [0, 4, 7, 14], m7b5: [0, 3, 6, 10],
+};
+
+export interface ChordEv { at: number; root: number; bass: number; tones: number[] }
+export interface NoteEv { at: number; midi: number; len: number }
+export interface Bar { chords: ChordEv[]; notes: NoteEv[]; drums: 0 | 1 | 2; octave: boolean }
+
+export function parseChord(sym: string): { root: number; bass: number; ivs: number[] } {
+  const m = /^([A-G][#b]?)(maj7|m7b5|m7|m|7|dim|aug|sus4|sus2|6|add9)?(?:\/([A-G][#b]?))?$/.exec(sym);
+  if (!m) throw new Error(`bad chord ${sym}`);
+  const root = pitchClass(m[1]);
+  return { root, bass: m[3] ? pitchClass(m[3]) : root, ivs: QUALITY[m[2] ?? ''] };
+}
+
+export function parseMelody(mel: string): NoteEv[] {
+  const out: NoteEv[] = [];
+  let at = 0;
+  for (const tok of mel.split(/\s+/)) {
+    if (!tok || tok === '|') continue;
+    const m = /^(r|[A-G][#b]?\d):(\d+)$/.exec(tok);
+    if (!m) throw new Error(`bad melody token ${tok}`);
+    const len = Number(m[2]);
+    if (m[1] !== 'r') out.push({ at, midi: pitchClass(m[1].slice(0, -1)) + 12 * (Number(m[1].slice(-1)) + 1), len });
+    at += len;
+  }
+  return out;
+}
+
+/** Compile one part into bars, validating that melody and chords line up. */
+export function compilePart(song: Song, key: string): Bar[] {
+  const part = song.parts[key];
+  if (!part) throw new Error(`${song.name}: missing part ${key}`);
+  const S = song.meter * 4, tr = song.transpose ?? 0;
+  const chordBars = part.chords.split('|').map((b) => b.trim().split(/\s+/).filter(Boolean));
+  const notes = parseMelody(part.mel);
+  const total = part.mel.split(/\s+/).reduce((n, tok) => { const m = /:(\d+)$/.exec(tok); return n + (m ? Number(m[1]) : 0); }, 0);
+  if (total !== chordBars.length * S) throw new Error(`${song.name}/${key}: melody is ${total} steps, chords need ${chordBars.length * S}`);
+  // bar lines in the melody must agree with the meter
+  const melBars = part.mel.split('|');
+  if (melBars.length > 1) melBars.forEach((b, i) => {
+    const n = b.trim().split(/\s+/).filter(Boolean).reduce((s, tok) => s + Number(tok.split(':')[1]), 0);
+    if (n !== S) throw new Error(`${song.name}/${key}: bar ${i + 1} has ${n} steps, expected ${S}`);
+  });
+  return chordBars.map((syms, i) => {
+    const step = S / syms.length;
+    const chords = syms.map((sym, j) => {
+      const c = parseChord(sym);
+      return { at: Math.round(j * step), root: (c.root + tr + 12) % 12, bass: (c.bass + tr + 12) % 12, tones: c.ivs.map((iv) => (c.root + iv + tr + 120) % 12 + (iv >= 12 ? 12 : 0)) };
+    });
+    const lo = i * S, hi = lo + S;
+    const ns = notes.filter((n) => n.at >= lo && n.at < hi).map((n) => ({ at: n.at - lo, midi: n.midi + tr, len: n.len }));
+    return { chords, notes: ns, drums: part.drums ?? (key === song.intro ? 0 : 2), octave: !!part.octave };
+  });
+}
+
+/** Voice a chord's pitch classes into a MIDI range, closest-packed above `floor`. */
+function voice(tones: number[], floor: number): number[] {
+  return tones.map((pc) => { let m = floor + ((pc % 12) - (floor % 12) + 12) % 12; if (pc >= 12) m += 12; return m; }).sort((a, b) => a - b);
+}
+const bassNote = (pc: number) => 40 + ((pc - 4 + 12) % 12); // E2..D#3
+
+// drum grids: one row per hit, 16 chars (4/4) or 12 chars (3/4). Light level keeps rows marked *.
+const KITS: Record<DrumKit, Partial<Record<DrumHit, string>> & { light: DrumHit[] }> = {
+  bounce: { kick: 'x.......x.......', snare: '....x.......x...', hat: '..x...x...x...x.', shaker: 'x.x.x.x.x.x.x.x.', light: ['kick', 'shaker'] },
+  waltz: { kick: 'x...........', hat: '....x...x...', shaker: '..x...x...x.', light: ['kick', 'shaker'] },
+  march: { kick: 'x...x...x...x...', snare: '....x.......x.xx', timp: 'x.......x.......', light: ['kick', 'timp'] },
+  gallop: { kick: 'x..x..x.x..x..x.', snare: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx', clap: '....x.......x...', light: ['kick', 'hat'] },
+  desert: { kick: 'x.....x...x.....', frame: '...x..x....x..x.', perc: 'x.xx..x.x.xx..x.', clap: '....x.......x...', light: ['kick', 'perc'] },
+  block: { kick: 'x.......x.......', snare: '....x.......x...', hat: 'x...x...x...x...', light: ['kick', 'hat'] },
+  deep: { kick: 'x.........x.....', tom: '......x.......x.', perc: '....x.......x...', light: ['kick', 'tom'] },
+  court: { timp: 'x.......x.....x.', snare: '....x.......xxxx', kick: 'x.......x.......', light: ['timp', 'kick'] },
+};
 
 // ============================================================================ instruments
 export class Band {
@@ -225,6 +150,48 @@ export class Band {
         s.tone(dest, t, { type: 'triangle', f: f * 2, a: 0.06, d: 0.15, s: 0.6, hold: Math.max(0, dur - 0.15), r: 0.1, gain: gain * 0.12 });
         s.burst(dest, t, { type: 'bandpass', f: f * 2, q: 4, a: 0.03, d: 0.1, gain: gain * 0.25 });
         break;
+      case 'piano':
+        s.tone(dest, t, { type: 'triangle', f, a: 0.003, d: Math.min(1.6, dur + 0.5), gain: gain * 0.8, lp: 5200, lp1: 900, detune: dt });
+        s.tone(dest, t, { type: 'sine', f, a: 0.003, d: Math.min(2.2, dur + 0.9), gain: gain * 0.55, detune: -dt });
+        s.tone(dest, t, { type: 'sine', f: f * 2, a: 0.002, d: 0.35, gain: gain * 0.22 });
+        s.tone(dest, t, { type: 'sine', f: f * 3, a: 0.002, d: 0.12, gain: gain * 0.1 });
+        s.burst(dest, t, { type: 'bandpass', f: Math.min(6000, f * 4), q: 2, a: 0.001, d: 0.02, gain: gain * 0.15 });
+        break;
+      case 'glock':
+        s.tone(dest, t, { type: 'sine', f: f * 2, a: 0.001, d: 0.9, gain: gain * 0.55 });
+        s.tone(dest, t, { type: 'sine', f: f * 2 * 2.76, a: 0.001, d: 0.18, gain: gain * 0.16 });
+        s.tone(dest, t, { type: 'sine', f: f * 2 * 5.4, a: 0.001, d: 0.06, gain: gain * 0.07 });
+        break;
+      case 'musicbox':
+        s.tone(dest, t, { type: 'sine', f, a: 0.001, d: 1.3, gain: gain * 0.8 });
+        s.tone(dest, t, { type: 'sine', f: f * 3, a: 0.001, d: 0.35, gain: gain * 0.18 });
+        s.tone(dest, t, { type: 'sine', f: f * 4.2, a: 0.001, d: 0.12, gain: gain * 0.08 });
+        s.burst(dest, t, { type: 'highpass', f: 6000, a: 0.001, d: 0.008, gain: gain * 0.15 });
+        break;
+      case 'harp':
+        s.tone(dest, t, { type: 'triangle', f, a: 0.002, d: 1.1, gain: gain, lp: 4200, lp1: 1200, detune: dt });
+        s.tone(dest, t, { type: 'sine', f: f * 2, a: 0.002, d: 0.4, gain: gain * 0.2 });
+        break;
+      case 'pizz':
+        s.tone(dest, t, { type: 'sawtooth', f, a: 0.002, d: 0.2, gain: gain * 0.55, lp: 2600, lp1: 500, detune: dt });
+        s.tone(dest, t, { type: 'triangle', f, a: 0.002, d: 0.26, gain: gain * 0.6 });
+        break;
+      case 'strings': {
+        const e = { a: 0.035, d: 0.15, s: 0.8, hold: Math.max(0, dur - 0.18), r: 0.16 };
+        for (const d of [-8, 8]) s.tone(dest, t, { type: 'sawtooth', f, ...e, gain: gain * 0.42, lp: 2600, detune: d + dt, vibrato: [5.2, 12, 0.22] });
+        s.tone(dest, t, { type: 'triangle', f: f / 2, ...e, gain: gain * 0.2 });
+        break;
+      }
+      case 'brass': {
+        const e = { a: 0.03, d: 0.18, s: 0.75, hold: Math.max(0, dur - 0.2), r: 0.12 };
+        for (const d of [-6, 6]) s.tone(dest, t, { type: 'sawtooth', f, ...e, gain: gain * 0.5, lp: 3400, lp1: 1300, q: 1.2, detune: d + dt, vibrato: [5, 8, 0.3] });
+        s.tone(dest, t, { type: 'sine', f, ...e, gain: gain * 0.35 });
+        break;
+      }
+      case 'oboe':
+        s.tone(dest, t, { type: s.pulse(0.18), f, a: 0.025, d: 0.12, s: 0.8, hold: Math.max(0, dur - 0.14), r: 0.1, gain: gain * 0.75, lp: 2800, vibrato: [5.3, 14, 0.2], detune: dt });
+        s.tone(dest, t, { type: 'sine', f, a: 0.025, d: 0.12, s: 0.8, hold: Math.max(0, dur - 0.14), r: 0.1, gain: gain * 0.35 });
+        break;
       case 'saw':
         for (const d of [-9, 9]) s.tone(dest, t, { type: 'sawtooth', f, a: 0.02, d: 0.2, s: 0.65, hold: Math.max(0, dur - 0.2), r: 0.18, gain: gain * 0.55, lp: 2200, lp1: 1200, detune: d + dt, vibrato: [5.5, 10, 0.25] });
         break;
@@ -258,10 +225,11 @@ export class Band {
     }
   }
 
-  bass(type: 'tri' | 'pulse' | 'sub' | 'saw', dest: AudioNode, t: number, midi: number, dur: number, gain: number): void {
+  bass(type: BassType, dest: AudioNode, t: number, midi: number, dur: number, gain: number): void {
     const s = this.s, f = midiToHz(midi);
     const e = { a: 0.006, d: 0.12, s: 0.75, hold: Math.max(0, dur - 0.14), r: 0.08 };
     switch (type) {
+      case 'pick': s.tone(dest, t, { type: 'sawtooth', f, ...e, gain: gain * 0.55, lp: 1400, lp1: 260, q: 2 }); s.tone(dest, t, { type: 'sine', f, ...e, gain: gain * 0.7 }); break;
       case 'tri': s.tone(dest, t, { type: 'triangle', f, ...e, gain }); s.tone(dest, t, { type: 'sine', f: f / 2, ...e, gain: gain * 0.5 }); break;
       case 'pulse': s.tone(dest, t, { type: s.pulse(0.5), f, ...e, gain: gain * 0.8, lp: 900 }); break;
       case 'sub': s.tone(dest, t, { type: 'sine', f, ...e, a: 0.04, gain: gain * 1.2 }); break;
@@ -269,7 +237,7 @@ export class Band {
     }
   }
 
-  drum(kind: 'kick' | 'snare' | 'hat' | 'open' | 'perc' | 'tom', dest: AudioNode, t: number, gain: number): void {
+  drum(kind: DrumHit, dest: AudioNode, t: number, gain: number): void {
     const s = this.s;
     switch (kind) {
       case 'kick': s.tone(dest, t, { type: 'sine', f: 140, f1: 44, glide: 0.11, a: 0.002, d: 0.22, gain: gain * 0.9 }); s.burst(dest, t, { type: 'lowpass', f: 1200, a: 0.001, d: 0.02, gain: gain * 0.2 }); break;
@@ -278,32 +246,39 @@ export class Band {
       case 'open': s.burst(dest, t, { type: 'highpass', f: 7000, q: 0.6, a: 0.001, d: 0.14, gain: gain * 0.12 }); break;
       case 'perc': s.burst(dest, t, { type: 'bandpass', f: 4200, q: 1.8, a: 0.001, d: 0.05, gain: gain * 0.18 }); break;
       case 'tom': s.tone(dest, t, { type: 'sine', f: 170, f1: 95, a: 0.002, d: 0.24, gain: gain * 0.5 }); break;
+      case 'timp': s.tone(dest, t, { type: 'sine', f: 98, f1: 88, a: 0.003, d: 0.7, gain: gain * 0.7 }); s.burst(dest, t, { type: 'lowpass', f: 400, a: 0.002, d: 0.08, gain: gain * 0.25 }); break;
+      case 'shaker': s.burst(dest, t, { type: 'highpass', f: 5200, q: 0.8, a: 0.008, d: 0.05, gain: gain * 0.12 }); break;
+      case 'clap': for (const o of [0, 0.011, 0.023]) s.burst(dest, t + o, { type: 'bandpass', f: 1400, q: 1.1, a: 0.001, d: o === 0.023 ? 0.12 : 0.02, gain: gain * 0.28 }); break;
+      case 'frame': s.tone(dest, t, { type: 'sine', f: 220, f1: 160, a: 0.002, d: 0.12, gain: gain * 0.35 }); s.burst(dest, t, { type: 'bandpass', f: 900, q: 1.5, a: 0.001, d: 0.05, gain: gain * 0.15 }); break;
     }
   }
 }
 
-// ============================================================================ player
-const RHYTHMS = [
-  'x..x..x.x.......', 'x.x.x...x..x....', 'x...x...x.x.x...', 'x.......x...x.x.', '..x.x...x..x.x..', 'x..x..x...x.x...', 'x.....x.x.x.....', 'x...x.x...x.....',
-];
 
+// ============================================================================ player
 export class ThemePlayer {
   readonly out: GainNode;
-  private step = 0;
-  private bar = 0;
   next = 0;
-  private lastLead = 0;
-  private phrase: { step: number; midi: number; len: number }[] = [];
-  private seed: number;
+  private step = 0;      // step within the current bar
+  private barIdx = 0;    // index into `bars`
+  private bars: Bar[] = [];
+  private loopFrom = 0;
   private alive = true;
   private sendGain: GainNode;
+  private leadBus: GainNode;
 
-  constructor(private s: Synth, private band: Band, readonly theme: Theme, bus: AudioNode, reverb: AudioNode, readonly key: string) {
+  constructor(private s: Synth, private band: Band, readonly theme: Song, bus: AudioNode, reverb: AudioNode, readonly key: string) {
     this.out = s.gain(0);
     this.out.connect(bus);
     this.sendGain = s.gain(theme.reverb);
     this.out.connect(this.sendGain).connect(reverb);
-    this.seed = hash32(key);
+    // the melody sits slightly right, the accompaniment slightly left, for a clearer mix
+    this.leadBus = s.gain(1);
+    const pan = s.ac.createStereoPanner(); pan.pan.value = 0.12;
+    this.leadBus.connect(pan).connect(this.out);
+    if (theme.intro) this.bars.push(...compilePart(theme, theme.intro));
+    this.loopFrom = this.bars.length;
+    for (const k of theme.form) this.bars.push(...compilePart(theme, k));
     this.next = s.ac.currentTime + 0.12;
   }
 
@@ -321,120 +296,118 @@ export class ThemePlayer {
 
   get running(): boolean { return this.alive; }
 
-  private section(): Section {
-    const form = this.theme.form ?? DEFAULT_FORM;
-    const block = Math.floor(this.bar / 4);
-    return form[block % form.length];
+  private chordAt(bar: Bar, st: number): ChordEv {
+    let c = bar.chords[0];
+    for (const ch of bar.chords) if (ch.at <= st) c = ch;
+    return c;
   }
 
-  private chord(bar: number): number[] {
-    const th = this.theme, deg = th.prog[bar % th.prog.length];
-    const tones = [0, 2, 4].concat(th.sevenths ? [6] : []);
-    return tones.map((o) => {
-      const d = deg + o;
-      return th.root + th.mode[d % 7] + 12 * Math.floor(d / 7);
-    });
-  }
-
-  private scaleNote(idx: number): number {
-    const th = this.theme, o = Math.floor(idx / 7), i = ((idx % 7) + 7) % 7;
-    return th.root + th.mode[i] + 12 * o;
-  }
-
-  /** Improvise a 2-bar phrase. A/A'/B structure: phrases 0,1,3 of each 4 reuse seeds. */
-  private makePhrase(): void {
-    const th = this.theme;
-    if (!th.lead) { this.phrase = []; return; }
-    const cycle = Math.floor(this.bar / 8);
-    const slot = Math.floor(this.bar / 2) % 4;
-    const seed = this.seed + (slot === 2 ? 1000 + cycle * 7 : slot === 3 ? 31 : 17) + (slot === 3 ? cycle % 2 : 0);
-    const rng = new Rng(seed);
-    const notes: { step: number; midi: number; len: number }[] = [];
-    let idx = 7 * th.lead.octave + rng.int(0, 4);
-    for (let b = 0; b < 2; b++) {
-      const rhythm = RHYTHMS[rng.int(0, RHYTHMS.length - 1)];
-      const ch = this.chord(this.bar + b).map((m) => ((m - th.root) % 12 + 12) % 12);
-      const onsets = [...rhythm].map((c, i) => (c === 'x' && rng.chance(0.35 + th.lead!.density * 0.65) ? i : -1)).filter((i) => i >= 0);
-      onsets.forEach((st, k) => {
-        const strong = st % 8 === 0;
-        let move = rng.weighted([{ item: 0, w: 1 }, { item: 1, w: 4 }, { item: -1, w: 4 }, { item: 2, w: 2 }, { item: -2, w: 2 }, { item: 4, w: 0.6 }, { item: -3, w: 0.6 }]);
-        let cand = idx + move;
-        if (strong) {
-          // snap to a chord tone near the candidate
-          for (let r = 0; r < 4; r++) {
-            const up = cand + r, dn = cand - r;
-            if (ch.includes((((th.mode[((up % 7) + 7) % 7]) % 12) + 12) % 12)) { cand = up; break; }
-            if (ch.includes((((th.mode[((dn % 7) + 7) % 7]) % 12) + 12) % 12)) { cand = dn; break; }
-          }
+  private comp(style: Comp, bar: Bar, st: number, t: number, sd: number, barNo: number): void {
+    const th = this.theme, band = this.band, out = this.out, S = th.meter * 4;
+    const c = this.chordAt(bar, st);
+    const isNewChord = bar.chords.some((ch) => ch.at === st);
+    const root = bassNote(c.bass), fifth = bassNote((c.root + 7) % 12) + (bassNote((c.root + 7) % 12) < root ? 12 : 0);
+    const stab = voice(c.tones, 55), g = th.compGain;
+    const bassHit = (n: number, len: number, acc = 1) => band.bass(th.bass, out, t, n, sd * len * 0.85, th.bassGain * acc);
+    const stabHit = (len: number, acc = 1, notes = stab) => { for (const n of notes) band.note(th.compInst, out, t, n, sd * len * 0.8, g * acc); };
+    switch (style) {
+      case 'bounce':
+        if (st === 0 || (isNewChord && st % 4 === 0)) bassHit(root, 3);
+        else if (st === 8) bassHit(fifth, 3, 0.85);
+        if (st === 4 || st === 12) stabHit(2);
+        if (st === 14 && barNo % 2 === 1) stabHit(1, 0.6);
+        break;
+      case 'waltz':
+        if (st === 0) bassHit(barNo % 2 ? fifth : root, 4);
+        if (st === 4 || st === 8) stabHit(2, st === 4 ? 1 : 0.8);
+        break;
+      case 'march':
+        if (st % 4 === 0) bassHit(st % 8 === 0 ? root : fifth, 3, st === 0 ? 1 : 0.8);
+        if (st === 0 || st === 8) stabHit(5, st === 0 ? 1 : 0.85);
+        if (st === 14) stabHit(1, 0.6);
+        break;
+      case 'gallop': {
+        if (st % 2 === 0) bassHit(st % 8 === 6 ? root + 12 : root, 2, st % 4 === 0 ? 1 : 0.7);
+        if (st === 0 || st === 6 || st === 12) stabHit(2, st === 0 ? 1 : 0.8);
+        break;
+      }
+      case 'pulse8':
+        if (st % 2 === 0) bassHit(st === 10 ? fifth : root, 2, st % 4 === 0 ? 1 : 0.65);
+        if (st === 0 || st === 6 || st === 10) stabHit(2, st === 0 ? 1 : 0.75);
+        break;
+      case 'block':
+        if (st === 0 || (isNewChord && st % 4 === 0)) bassHit(root, 8);
+        if (st % 4 === 0) stabHit(3, st === 0 ? 1 : 0.7);
+        break;
+      case 'alberti': {
+        if (st === 0 || (isNewChord && st % 4 === 0)) bassHit(root, st === 0 && bar.chords.length === 1 ? S : 8);
+        if (st % 2 === 0) {
+          const v = voice(c.tones.slice(0, 3), 55); const order = [0, 2, 1, 2];
+          band.note(th.compInst, out, t, v[order[(st / 2) % 4]], sd * 2, g * (st % 4 === 0 ? 1 : 0.7));
         }
-        const lo = 7 * th.lead!.octave - 2, hi = 7 * th.lead!.octave + 9;
-        if (cand < lo) cand += 3; if (cand > hi) cand -= 4;
-        idx = cand; move = 0;
-        const nextSt = onsets[k + 1] ?? 16;
-        notes.push({ step: b * 16 + st, midi: this.scaleNote(idx) + 12, len: Math.max(1, Math.min(6, nextSt - st)) });
-      });
+        break;
+      }
+      case 'arp8': {
+        if (st === 0) bassHit(root, S);
+        if (st % 2 === 0) {
+          const v = voice(c.tones, 55), up = [...v, v[0] + 12, v[1] + 12];
+          const i = (st / 2) % (up.length * 2 - 2), idx = i < up.length ? i : up.length * 2 - 2 - i;
+          band.note(th.compInst, out, t, up[idx], sd * 2, g * 0.9);
+        }
+        break;
+      }
     }
-    // cadence: the phrase's last note lands long on a chord tone
-    if (notes.length) { const last = notes[notes.length - 1]; last.len = Math.max(last.len, 4); }
-    this.phrase = notes;
+  }
+
+  private drums(bar: Bar, st: number, t: number, barNo: number, fill: boolean): void {
+    const th = this.theme;
+    if (!th.kit || bar.drums === 0) return;
+    const kit = KITS[th.kit], g = th.drumGain * (bar.drums === 1 ? 0.75 : 1);
+    for (const hit of Object.keys(kit) as (DrumHit | 'light')[]) {
+      if (hit === 'light') continue;
+      if (bar.drums === 1 && !kit.light.includes(hit)) continue;
+      const row = kit[hit]!;
+      if (row[st] === 'x') {
+        const acc = st % 4 === 0 ? 1 : 0.75;
+        const kind: DrumHit = hit === 'hat' && fill && st === row.length - 2 ? 'open' : hit;
+        this.band.drum(kind, this.out, t + (hit === 'hat' || hit === 'shaker' ? (Math.random() - 0.5) * 0.004 : 0), g * acc);
+      }
+    }
+    // a short tom/snare fill leading into each new phrase
+    if (fill && bar.drums === 2 && st >= th.meter * 4 - 4 && st % 2 === 0) this.band.drum(th.bpm >= 130 ? 'snare' : 'tom', this.out, t, g * 0.55);
+    void barNo;
   }
 
   /** Schedule everything up to `until` (AudioContext time). */
   schedule(until: number): void {
-    const th = this.theme, band = this.band, out = this.out;
+    const th = this.theme, band = this.band, S = th.meter * 4;
     while (this.next < until && this.alive) {
-      const t = this.next, st = this.step % 16, sd = this.stepDur;
-      const sec = this.section();
-      const groove = sec !== 'intro' && sec !== 'break';
-      if (st === 0) {
-        if (this.bar % 2 === 0) this.makePhrase();
-        const ch = this.chord(this.bar);
-        band.pad(th.pad.type, out, t, ch.map((m) => m + 12), sd * 16, th.pad.gain * (sec === 'break' ? 1.3 : 1), th.pad.cutoff);
-        if (th.crackle) for (let i = 0; i < 6; i++) this.s.burst(out, t + Math.random() * sd * 16, { type: 'highpass', f: 2500, a: 0.001, d: 0.004, gain: 0.03 + Math.random() * 0.03 });
+      const t = this.next, st = this.step, sd = this.stepDur;
+      const bar = this.bars[this.barIdx];
+      const barNo = this.barIdx;
+      // fill on the last bar of every 8-bar phrase (and before the loop restarts)
+      const fill = (this.barIdx - this.loopFrom) % 8 === 7 || this.barIdx === this.bars.length - 1;
+      // melody
+      for (const n of bar.notes) if (n.at === st) {
+        const len = sd * n.len * (n.len <= 2 ? 0.8 : 0.92);
+        const accent = st % 4 === 0 ? 1 : 0.88;
+        th.lead.forEach((inst, i) => {
+          const gain = th.leadGain * 1.2 * accent * (i === 0 ? 1 : 0.55);
+          band.note(inst, this.leadBus, t, n.midi, len, gain);
+          if (bar.octave && i === 0) band.note(inst, this.leadBus, t, n.midi + 12, len, gain * 0.45);
+        });
       }
-      const ch = this.chord(this.bar);
-      // bass
-      if (th.bass && groove) {
-        const c = th.bass.pattern[st];
-        if (c && c !== '.') {
-          let n = ch[0] - 12;
-          if (c === '5') n = ch[2] - 12; else if (c === 'O') n = ch[0];
-          let len = 1; while (st + len < 16 && th.bass.pattern[st + len] === '.' && len < 4) len++;
-          band.bass(th.bass.type, out, t, n, sd * len * 0.92, th.bass.gain);
-        }
-      }
-      // arpeggio
-      if (th.arp && (sec !== 'break' || st % 4 === 0)) {
-        const every = th.arp.rate === 16 ? 1 : 2;
-        if (st % every === 0) {
-          const pi = (st / every) % th.arp.pattern.length, idx = th.arp.pattern[pi];
-          if (idx >= 0) {
-            const tones = [...ch, ch[0] + 12, ch[1] + 12];
-            band.note(th.arp.inst, out, t, tones[idx % tones.length] + 12 * th.arp.octave, sd * every, th.arp.gain * (sec === 'intro' ? 0.8 : 1) * (st % 4 === 0 ? 1 : 0.8));
-          }
-        }
-      }
-      // lead
-      if (th.lead && (sec === 'melody' || sec === 'full' || (sec === 'break' && this.bar % 4 >= 2))) {
-        const local = (this.bar % 2) * 16 + st;
-        for (const n of this.phrase) if (n.step === local) { band.note(th.lead.inst, out, t, n.midi + 12 * (th.lead.octave - 1), sd * n.len * 0.95, th.lead.gain); this.lastLead = t; }
-      }
-      // drums
-      if (th.drums && groove) {
-        const d = th.drums, g = d.gain * (sec === 'groove' ? 0.85 : 1);
-        if (d.kick[st] === 'x') band.drum('kick', out, t, g);
-        if (d.snare[st] === 'x') band.drum('snare', out, t, g);
-        if (d.hat[st] === 'x') band.drum(st === 14 && this.bar % 4 === 3 ? 'open' : 'hat', out, t + (Math.random() - 0.5) * 0.006, g * (st % 4 === 0 ? 1 : 0.7));
-        if (d.perc && d.perc[st] === 'x') band.drum(th.bpm > 120 ? 'tom' : 'perc', out, t, g);
-        // fill on the last bar of each 4
-        if (this.bar % 8 === 7 && st >= 12 && sec === 'full') band.drum('tom', out, t, g * 0.6);
-      }
-      // advance with swing on off-16ths
-      const swing = th.swing * sd;
-      this.next += st % 2 === 0 ? sd + swing : sd - swing;
+      this.comp(th.comp, bar, st, t, sd, barNo);
+      this.drums(bar, st, t, barNo, fill);
+      // advance; swing delays the off-beat eighth
+      const sw = (th.swing ?? 0) * sd * 2;
+      this.next += st % 4 === 1 ? sd + sw : st % 4 === 2 ? sd - sw : sd;
       this.step++;
-      if (this.step % 16 === 0) this.bar++;
+      if (this.step >= S) {
+        this.step = 0;
+        this.barIdx++;
+        if (this.barIdx >= this.bars.length) this.barIdx = this.loopFrom;
+      }
     }
-    void this.lastLead;
   }
 }
