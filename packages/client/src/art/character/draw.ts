@@ -894,7 +894,8 @@ function drawEffects(c: Ctx) {
   }
   if (app.weapon === 'ball') {
     let b: V2 | undefined = pose.ball as V2 | undefined;
-    if (!b && pose.view !== 'back' && pose.rot === undefined) {
+    if (!b && pose.view !== 'back' && pose.rot === undefined && S.hB[1] > S.neckY + 1) {
+      // (a raised back arm would hold it over the big face: then it is simply not shown)
       // tucked under the back arm
       b = [S.hB[0] - 1 - c.r.T.ox + c.r.T.ox, S.hB[1] - 1];
     }
