@@ -74,6 +74,8 @@ export interface GameSystem {
   onKill?(killerId: string, victim: { kind: 'mob' | 'player'; id: string; mobId?: string; boss?: boolean; level: number; mapId: string }): void;
   onDeath?(playerId: string, killerId?: string): void;
   onLevelUp?(playerId: string, level: number): void;
+  /** Optional XP routing (party share). Return recipients; core applies them. */
+  distributeXp?(killerId: string, baseXp: number, mapId: string, mobLevel: number): { playerId: string; xp: number }[] | void;
   onNpcInteract?(player: OnlinePlayer, npcId: string): { quests?: import('@fate/shared').QuestState[]; lines?: string[] } | void;
 }
 

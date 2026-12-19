@@ -59,3 +59,22 @@ Contracts: packages/shared/src/*.ts, packages/server/src/core/system.ts, package
 - Tests: packages/<pkg>/test/*.test.ts, run with `npx vitest run packages/<pkg>`.
 - Typecheck: `npx tsc -p tsconfig.json --noEmit 2>&1 | grep <your folder>` (others' WIP errors are not yours).
 - Quality bar: perfectionist. Beautiful, readable code; game feel and visuals matter more than feature count.
+
+## Cross-team conventions
+- **Shared physics**: T3 writes `packages/shared/src/physics.ts` (`stepPlayer(state, input, map, dtMs)` + collision helpers)
+  and exports it from shared/index.ts. Server sim and client prediction (T6) MUST use the same function.
+- **Item ids** (T4 defines them in server/src/content/items.ts; T3 map NPC shops reference them):
+  potions `potion_hp_s|m|l`, `potion_mp_s|m|l`, `elixir`, `scroll_return`;
+  weapons `wpn_<weapon>_t1..t5` for weapon ∈ Appearance.weapon (except 'none');
+  armor `arm_<slot>_t1..t5` for slot ∈ ItemSlot except weapon; materials `mat_*`; cosmetics `cos_*`.
+- **System factories** (T3 loads them; must exist as default-safe):
+  `systems/social/index.ts` → `createSocialSystem`, `systems/events/index.ts` → `createEventsSystem`,
+  `systems/quests/index.ts` → `createQuestsSystem`, `ai/index.ts` → `createAiDirector(): AiDirector`.
+- **Skill forge with AI**: T2 exports `forgeJob(input, ideas?: SkillIdea[])`; T3 asks `ctx.ai.ideateSkills(input)`
+  first (with timeout) and passes the ideas; null → procedural.
+- **Server port** 2567, websocket path `/ws`. Vite dev server 5173 proxies `/ws`.
+- **Client keys**: arrows move/climb, Space jump, Z basic attack, X pickup, Up on portal = enter,
+  1..0 hotbar, I inventory, K skills, J stats, L quests, P party, G clan, M map, Enter chat, Esc close.
+- UI language: English (names are English). Fonts: Pixelify Sans (UI), Silkscreen (numbers/labels), VT323 (chat).
+- Galleries for visual QA (screenshot with Playwright + /usr/bin/google-chrome, view PNGs with the Read tool):
+  `packages/client/art-gallery.html` (T7), `ui-gallery.html` (T8, mock store), `fx-gallery.html` (T9).
