@@ -30,7 +30,6 @@ const TUFTS: Partial<Record<HairName, { n: number; a0: number; a1: number; len: 
   twintails: { n: 3, a0: -70, a1: -140, len: 1.8, w: 2.4 },
   pigtails:  { n: 4, a0: -65, a1: -170, len: 2.2, w: 2.6 },
   braid:     { n: 3, a0: -70, a1: -160, len: 1.8, w: 2.4 },
-  bob:       { n: 3, a0: -80, a1: -165, len: 1.6, w: 2.6 },
   sideswept: { n: 6, a0: -50, a1: -185, len: 3.0, w: 2.9, sweep: 50 },
   shaggy:    { n: 6, a0: -50, a1: -190, len: 3.0, w: 2.9, sweep: 50 },
   bun:       { n: 2, a0: -60, a1: -110, len: 1.4, w: 2.2 },
@@ -366,10 +365,12 @@ export function drawHair(c: Ctx) {
       const a = (deg * Math.PI) / 180;
       // a layered lock that hugs the skull and flicks out: root on the crown, tip further round toward the nape
       const x0 = hx - 0.6 + Math.cos(a) * rx * 0.62, y0 = hy - 1.2 + Math.sin(a) * ry * 0.62;
-      const len = (TF.len + 1.2) * (0.8 + R() * 0.45) * (c.capped ? 0.5 : 1);
+      // per-name texture: sharp spiky layers or soft rounded scallops
+      const soft = (seed >>> 21) % 3 === 0;
+      const len = (TF.len + 1.2) * (0.8 + R() * 0.45) * (c.capped ? 0.5 : 1) * (soft ? 0.6 : 1);
       const a1 = a - ((TF.sweep ?? 34) * Math.PI) / 180;
       const ex = hx - 0.6 + Math.cos(a1) * (rx + len) - sw * 0.35, ey = hy - 1.2 + Math.sin(a1) * (ry + len * 0.8) - lf * 0.4 - (Math.sin(a1) < -0.5 ? up * 0.5 : 0);
-      H.lock(x0, y0, ex, ey, TF.w * 1.25, -1.4 - R() * 1.4, { tip: true });
+      H.lock(x0, y0, ex, ey, TF.w * (soft ? 1.5 : 1.25), soft ? -2.6 - R() * 0.8 : -1.4 - R() * 1.4, { tip: true });
     }
   }
 
@@ -529,22 +530,39 @@ export function drawHair(c: Ctx) {
       break;
     case 'slick': {
       // comb lines running back + two loose strands on the forehead
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 1; i++) {
         const y0 = hy - 7.8 + i * 1.7;
         r.capsule(hx + 5 - i * 0.8, y0 + 1.6, hx - 5, y0 - 0.2 + i * 0.5, 0.14, 0.08, hair, { clip: hair, line: -1, level: 1.3 });
       }
       r.capsule(hx + 4.5, hy - 6, hx - 6, hy - 6.6, 0.3, 0.2, hair, { clip: hair, line: -1, level: 3.2 });
       H.lock(hx + 3.2, hy - 5.2, hx + 4.4 - sw * 0.1, hy - 0.6 - lf * 0.1, 0.9, 1.2);
       H.lock(hx + 4.4, hy - 5.2, hx + 6.2 - sw * 0.1, hy - 1.6 - lf * 0.1, 0.7, 0.9);
-      // nape flick
-      H.lock(hx - 7, hy - 1, hx - 10 - sw * 0.4, hy + 1.8 - lf * 0.3, 1.4, -0.6);
+      // slicked-back layers: blades combed from the hairline to the nape, tips flicking out behind the head
+      for (let i = 0; i < 4; i++) {
+        const x0 = hx + 5.5 - i * 0.6, y0 = hy - 6.8 + i * 1.2;
+        const x1 = hx - 10.8 + i * 0.5 - sw * 0.5, y1 = hy - 5.5 + i * 2.6 - lf * 0.3;
+        H.lock(x0, y0, x1, y1, 2.1 - i * 0.2, -1.8 + i * 0.3, { blade: true, cx: hx, hw: rx, g });
+        if (i % 2 === 1) strandLine(c, x0, y0, x1, y1, 2.1 - i * 0.2, -1.8 + i * 0.3);
+      }
       break;
     }
     case 'undercut': {
       // long top: one heavy wedge from the back of the crown, falling over the brow on the face side
       if (tall) r.poly([hx - 7.6, hy - 3.6, hx - 6.4, hy - 7.6, hx - 3, hy - 9.9, hx + 1.5, hy - 10.4, hx + 6, hy - 8.6, hx + 8.8, hy - 5.2, hx + 9.2 - sw * 0.1, hy - 1.2 - lf * 0.1,
         hx + 7, hy - 3.6, hx + 4.5, hy - 5.2, hx + 1, hy - 5.8, hx - 3.5, hy - 5.4], hair, { g: r.newGroup() });
-      for (let i = 0; i < 3; i++) r.capsule(hx - 5 + i * 1.2, hy - 7.5 + i * 0.4, hx + 6.5 - i * 0.4, hy - 6.8 + i * 1.6, 0.14, 0.08, hair, { clip: hair, line: -1, level: 1.2 });
+      if (tall) {
+        // the long top is a sweep of blade locks combed forward over the brow
+        const gT = r.newGroup();
+        const tips: [number, number, number][] = [[3.6, -3.4, 2.2], [6.0, -2.2, 2.4], [8.2, -0.6, 2.0], [9.4, 0.8, 1.5]];
+        tips.forEach(([tx, ty, w], i) => {
+          const x0 = hx - 7.5 + i * 0.6, y0 = hy - 7.4 + i * 0.9, x1 = hx + tx - sw * 0.1, y1 = hy + ty + 0.6 - lf * 0.1;
+          H.lock(x0, y0, x1, y1, w * 1.55, 2.2, { blade: true, cx: hx + 1, hw: rx, g: gT });
+          if (i % 2 === 0) strandLine(c, x0, y0, x1, y1, w * 1.55, 2.2);
+        });
+        // a few short spikes standing up at the back of the long top
+        H.lock(hx - 4, hy - 8.4, hx - 9.6 - sw * 0.4, hy - 9.6 - lf * 0.3, 1.6, -0.6);
+        H.lock(hx - 1, hy - 9.6, hx - 5.2 - sw * 0.4, hy - 12.2 - lf * 0.3, 1.6, -0.6);
+      }
       break;
     }
     case 'braid': {
