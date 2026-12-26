@@ -214,7 +214,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
     judgeName(display: string): Promise<Partial<ConceptEntry> | null> {
       const word = display.trim();
       if (!word) return Promise.resolve(null);
-      return run('judgeName', word.toLowerCase(), { name: word }, (raw) => sanitizeConcept(raw, word));
+      return run('judgeName', `whole:${word.toLowerCase()}`, { name: word }, (raw) => sanitizeConcept(raw, word));
     },
 
     ideateSkills(input: ForgeInput): Promise<SkillIdea[] | null> {

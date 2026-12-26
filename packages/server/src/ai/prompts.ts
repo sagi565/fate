@@ -40,12 +40,14 @@ Reply with ONLY one JSON object that matches the requested schema. English only.
 
 // ---- per-method briefs -------------------------------------------------------
 
-export const JUDGE_NAME_BRIEF = `TASK: judge an unknown word or name for the name engine.
+export const JUDGE_NAME_BRIEF = `TASK: judge a player's name for the name engine. You get the WHOLE name, exactly as typed. Judge it as a whole: recognise real people, characters, places and words even when they are written without spaces or when their letters happen to contain other words ("Churchill" is the statesman, not church + hill).
 Score it 0-100 on three axes:
-- C (classicness): how timeless, iconic and widely known the word is. Single classic words score high ("Banana" 80, "Wolf" 85, "Thunder" 82). Fused or made-up compounds score low ("StrongGodSun" 25, "Xx_Slayer" 5). Names are unique in this world, so C also means how early a player would race to claim this one. Real first names, from any culture and judged by fame in their own culture: timeless ones 84 ("Maya", "David", "Fatima"), well known ones 74 ("Kevin", "Omer", "Priyanka"), rarer real ones 54. Invented words that only sound like a name stay below 40.
+- C (classicness): how timeless, iconic and widely known the word is. Single classic words score high ("Banana" 80, "Wolf" 85, "Thunder" 82). Score fused words by the image they make together and do not subtract for the number of words, the game does that itself ("BlackDragon" 75, "StrongGodSun" 54, "SpoonTable" 43). Gibberish scores under 10. Names are unique in this world, so C also means how early a player would race to claim this one. Real first names, from any culture and judged by fame in their own culture: timeless ones 84 ("Maya", "David", "Fatima"), well known ones 74 ("Kevin", "Omer", "Priyanka"), rarer real ones 54. Invented words that only sound like a name stay below 40.
 - A (aura): how much mythic presence and charisma it carries ("Zeus" 98, "Banana" 70, "Maya" 76, "Kevin" 58, "Spoon" 35).
-- P (power): raw semantic power of the concept ("God" 100, "Dragon" 90, "Pebble" 15).
-Also give: tier 1-10 (10 = gods and world icons), 1-2 elements, one archetype, 3-8 lowercase concept tags that skills can be built from (e.g. ["football","ball","speed","icon"]), a short concept phrase ("football legend"), and icon=true only for world-famous people or characters.`;
+- P (power): raw semantic power of the concept ("God" 100, "Dragon" 90, "Pebble" 15). An ordinary first name has little: 15-35 ("Maya" 32, "Kevin" 24).
+Also give: tier 1-10 (10 = gods and world icons), 1-2 elements, one archetype, 3-8 lowercase concept tags that skills can be built from (e.g. ["football","ball","speed","icon"]), a short concept phrase ("football legend"), and icon=true only for world-famous people or characters. Fame is not approval: rate how known a name is, not whether its owner was good.
+- words: how many separate words the name fuses. One word, one real name or one surname is 1. "BlackDragon" 2, "MayaCohen" 2, "StrongGodSun" 3.
+- real: true if this exact spelling is a real word, a real name of any culture, or a known person, character, brand or place, or is clearly made of such words. false for misspellings ("Narutoo") and invented words.`;
 
 // The mechanics vocabulary is the Skill Forge compiler's OWN contract (skill-forge/src/schema.ts),
 // so every phrase the model writes is one the compiler understands ("summons" + "shoots seeds at
@@ -102,8 +104,8 @@ const strArr = { type: 'array', items: str } as const;
 export const CONCEPT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['C', 'A', 'P', 'tier', 'elements', 'archetype', 'tags', 'concept', 'icon'],
-  properties: { C: num, A: num, P: num, tier: num, elements: strArr, archetype: str, tags: strArr, concept: str, icon: bool },
+  required: ['C', 'A', 'P', 'tier', 'elements', 'archetype', 'tags', 'concept', 'icon', 'words', 'real'],
+  properties: { C: num, A: num, P: num, tier: num, elements: strArr, archetype: str, tags: strArr, concept: str, icon: bool, words: num, real: bool },
 } as const;
 
 // Style values are closed vocabularies ("" = let the forge decide). Strict structured outputs need every key.

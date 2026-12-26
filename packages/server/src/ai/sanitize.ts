@@ -115,6 +115,8 @@ export function sanitizeConcept(raw: unknown, word: string): Partial<ConceptEntr
     tags: tagList(raw.tags, 8),
     concept,
     icon: raw.icon === true,
+    words: clampInt(raw.words, 1, 6, 1),
+    real: raw.real === true,
   };
 }
 

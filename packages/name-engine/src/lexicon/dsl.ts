@@ -38,6 +38,10 @@ export interface LexEntry extends ConceptEntry {
   pos?: Pos;
   look?: LookHint;
   tongue?: string;
+  /** words this entry stands for when the AI judged a whole fused name (default 1) */
+  words?: number;
+  /** false when the AI says the word is invented or misspelled */
+  real?: boolean;
   /** familiarity band for common words (1 = most common) */
   band?: number;
 }

@@ -3,14 +3,14 @@
 //
 //   validateName(raw)                → NameValidation   (letters only, 3–16, porn-only block)
 //   analyzeName(display)             → NameGenome       (pure, deterministic, browser-safe)
-//   analyzeNameWithAi(display, judge)→ Promise<NameGenome> (AI judges unknown words only)
+//   analyzeNameWithAi(display, judge)→ Promise<NameGenome> (AI judges the whole name when the lexicon cannot settle it)
 //   omenFor(genome)                  → one evocative line, never leaks rank
 //   explainScores(genome)            → human readable breakdown
 //   lookupConcept(word)              → ConceptEntry | undefined
 // ============================================================================
 import { hash64, type ConceptEntry, type ConceptTier, type Element, type Archetype, type NameGenome } from '@fate/shared';
 import { lookupEntry, type LexEntry } from './lexicon/index';
-import { segmentName, type Overrides, type Segment } from './segment';
+import { camelChunks, segmentName, type Overrides, type Segment } from './segment';
 import { ALGO_VERSION, BANDS, SEED_VERSION, COHERENCE_K, scoreSegments, type ScoreResult } from './score';
 import { ARCHETYPES_ALL, ELEMENTS_ALL, buildGenomeParts, lookHintsOf, lookTagsOf } from './genome';
 import { LOOK_VERSION, designLook } from './look';
@@ -138,7 +138,7 @@ export function restyleGenome(g: NameGenome, opts: { force?: boolean } = {}): Na
 }
 
 // ---------------------------------------------------------------------------
-// AI-assisted analysis (Fate Director): only words the lexicon has never seen
+// AI-assisted analysis (Fate Director): names the lexicon cannot settle
 // ---------------------------------------------------------------------------
 
 export type NameJudge = (word: string) => Promise<Partial<ConceptEntry> | null>;
@@ -174,27 +174,42 @@ export function sanitizeJudgement(word: string, j: Partial<ConceptEntry>): LexEn
     tags: [...new Set([...tags, 'ai'])],
     concept: concept || `the one called ${word}`,
     icon: !!j.icon,
+    ...(j.real === false ? { real: false } : {}),
+    // a legend's full name is one name, like the listed Michaeljackson
+    words: j.icon && j.real ? 1 : Math.round(clampN(j.words, 1, 6, 1)),
     kind: j.icon ? 'icon' : 'concept',
   };
 }
 
+/** Why a name is worth asking about, or null when the dictionary already settles it. */
+function doubtAbout(clean: string, segs: Segment[]): 'unknown' | 'respelled' | 'split' | null {
+  if (segs.some((s) => s.role === 'unknown' || s.role === 'noise')) return 'unknown';
+  if (segs.some((s) => s.role === 'word' && s.via !== 'exact')) return 'respelled';
+  // typed as one word but read as several: "churchill" may be church + hill, or the man
+  if (segs.length > 1 && camelChunks(clean).length === 1) return 'split';
+  return null;
+}
+
 /**
- * Like analyzeName, but words absent from the lexicon are judged by `judge` (the AI
- * Director). The result is still deterministic given the judgement, so callers should
- * cache judgements by word. A failing or null judge leaves the word "unwritten".
+ * Like analyzeName, but a name the lexicon cannot settle is judged by `judge` (the AI
+ * Director), which always receives the WHOLE name as typed, never a piece of it. The
+ * result is still deterministic given the judgement, so callers should cache judgements
+ * by name. A failing or null judge leaves the offline analysis.
  */
 export async function analyzeNameWithAi(display: string, judge?: NameJudge): Promise<NameGenome> {
   const first = analyzeInternal(display);
   if (!judge) return first.genome;
-  const unknown = [...new Set(first.segments.filter((s) => s.role === 'unknown' && s.text.length >= 3).map((s) => s.text))];
-  if (!unknown.length) return first.genome;
-  const overrides = new Map<string, LexEntry>();
-  const results = await Promise.all(unknown.map(async (w) => {
-    try { return [w, await judge(w)] as const; } catch { return [w, null] as const; }
-  }));
-  for (const [w, j] of results) if (j) overrides.set(w, sanitizeJudgement(w, j));
-  if (!overrides.size) return first.genome;
-  return analyzeInternal(display, overrides).genome;
+  const clean = first.genome.display;
+  const doubt = clean.length >= 3 ? doubtAbout(clean, first.segments) : null;
+  if (!doubt) return first.genome;
+  let j: Partial<ConceptEntry> | null;
+  try { j = await judge(clean); } catch { j = null; }
+  if (!j) return first.genome;
+  const entry = sanitizeJudgement(first.genome.canonical, j);
+  // The dictionary's own reading stands unless the AI knows the name for real.
+  if (doubt === 'respelled' && !j.real) return first.genome;
+  if (doubt === 'split' && !(j.real && entry.words === 1)) return first.genome;
+  return analyzeInternal(display, new Map([[entry.word, entry]])).genome;
 }
 
 // ---------------------------------------------------------------------------
@@ -220,7 +235,7 @@ export function explainScores(genome: NameGenome): string[] {
     `Elements ${genome.elements.join('/')} · archetype ${genome.archetype} · temperament ${genome.temperament}`,
   ];
   if (genome.flags.length) lines.push(`Flags: ${genome.flags.join(', ')}`);
-  if (genome.flags.includes('ai')) lines.push('Some words were judged live by the Fate Director; the segment list above shows them as unwritten.');
+  if (genome.flags.includes('ai')) lines.push('The whole name was judged live by the Fate Director; the segment list above is the offline reading.');
   return lines;
 }
 
