@@ -5,6 +5,7 @@ import type { Ctx } from '../core/ctx';
 import { createBackdrop } from './backdrop';
 import { button } from '../core/widgets';
 import { loginCodeEntry } from './loginCode';
+import { GAME_NAME } from '@fate/shared';
 import { lanBridge, type LanInfo } from '../../core/lan';
 
 export interface ScreenComp { el: HTMLElement; update(s: ClientState, prev: ClientState): void; destroy(): void }
@@ -12,7 +13,7 @@ export interface ScreenComp { el: HTMLElement; update(s: ClientState, prev: Clie
 export function titleScreen(ctx: Ctx): ScreenComp {
   const scope = new Scope();
   const bd = createBackdrop();
-  const letters = 'FATE'.split('').map((c, i) => h('span', { class: 'f-logo-l', style: { '--i': i } }, c));
+  const letters = GAME_NAME.toUpperCase().split('').map((c, i) => h('span', { class: 'f-logo-l', style: { '--i': i } }, c));
   const statusDot = h('i', { class: 'f-conn-dot' });
   const statusText = h('span', null, 'Connecting');
   const go = () => {
@@ -26,14 +27,14 @@ export function titleScreen(ctx: Ctx): ScreenComp {
     bd.el,
     h('div', { class: 'f-vignette' }),
     h('div', { class: 'f-title-center' },
-      h('div', { class: 'f-logo', 'aria-label': 'Fate' }, h('div', { class: 'f-logo-glow' }), h('div', { class: 'f-logo-word' }, letters), h('div', { class: 'f-logo-shine' })),
+      h('div', { class: 'f-logo', 'aria-label': GAME_NAME }, h('div', { class: 'f-logo-glow' }), h('div', { class: 'f-logo-word' }, letters), h('div', { class: 'f-logo-shine' })),
       h('div', { class: 'f-logo-rule' }, h('i'), h('span', null, '◆'), h('i')),
       h('div', { class: 'f-tagline' }, 'Your name is your destiny'),
       h('div', { class: 'f-title-actions' }, start, loginCodeEntry(ctx, scope)),
       h('div', { class: 'f-title-hint' }, 'Press ', h('span', { class: 'f-key' }, 'Enter'), ' to speak your name')),
     h('div', { class: 'f-title-foot' },
       h('div', { class: 'f-conn' }, statusDot, statusText),
-      h('div', { class: 'f-ver' }, 'Fate · Early Access')),
+      h('div', { class: 'f-ver' }, `${GAME_NAME} · Early Access`)),
   );
   const lan = lanPanel(ctx, scope);
   if (lan) el.appendChild(lan);
@@ -110,7 +111,7 @@ function lanPanel(ctx: Ctx, scope: Scope): HTMLElement | null {
       const named = info.games.find((g) => g.host === host)?.name;
       body.replaceChildren(
         h('div', null, 'You are in a friend\'s world: ', h('b', null, named ? `${named} (${host})` : host)),
-        h('div', { class: 'f-lan-hint' }, ctx.s().connected ? 'Connected.' : 'Can\'t reach it yet? Make sure Fate is open on your friend\'s PC.'),
+        h('div', { class: 'f-lan-hint' }, ctx.s().connected ? 'Connected.' : `Can't reach it yet? Make sure ${GAME_NAME} is open on your friend's PC.`),
         h('div', { class: 'f-lan-row' },
           button(ctx, info.hasOnline ? 'Back to the online world' : 'Back to my own world', () => { if (!busy) { busy = true; void bridge.leave(); } }, { small: true }),
           button(ctx, 'Join another game', startJoining, { small: true, kind: 'ghost' })),
@@ -121,7 +122,7 @@ function lanPanel(ctx: Ctx, scope: Scope): HTMLElement | null {
     const addr = info.addresses[0];
     body.replaceChildren(
       info.hosting && addr
-        ? h('div', { class: 'f-lan-host' }, 'Your friend opens Fate, presses ', h('b', null, 'Join a friend\'s game'), ' and picks ', h('b', null, info.pcName),
+        ? h('div', { class: 'f-lan-host' }, `Your friend opens ${GAME_NAME}, presses `, h('b', null, 'Join a friend\'s game'), ' and picks ', h('b', null, info.pcName),
           ' or types ', h('b', { class: 'f-lan-addr' }, addr))
         : h('div', { class: 'f-lan-host' }, 'Your world is not open to the network.'),
       h('div', { class: 'f-lan-row' },
@@ -129,8 +130,8 @@ function lanPanel(ctx: Ctx, scope: Scope): HTMLElement | null {
         info.hosting ? button(ctx, 'Friend can\'t connect?', async () => {
           text(msg, 'Windows will ask for permission…');
           const ok = await bridge.allowFirewall().catch(() => false);
-          text(msg, ok ? 'Fate is allowed through Windows Firewall. Ask your friend to try again.' : 'Windows Firewall was not changed.');
-        }, { small: true, kind: 'ghost', title: 'Allow Fate through Windows Firewall (asks for admin permission)' }) : null),
+          text(msg, ok ? `${GAME_NAME} is allowed through Windows Firewall. Ask your friend to try again.` : 'Windows Firewall was not changed.');
+        }, { small: true, kind: 'ghost', title: `Allow ${GAME_NAME} through Windows Firewall (asks for admin permission)` }) : null),
       msg,
     );
   };

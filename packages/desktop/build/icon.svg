@@ -34,8 +34,8 @@
   </g>
   <circle cx="128" cy="124" r="78" fill="url(#halo)"/>
   <g filter="url(#glow)">
-    <path id="rune" fill="#5a3108" stroke="#5a3108" stroke-width="6" stroke-linejoin="round" d="M 98 46 L 118 40 L 118 214 L 98 206 Z M 112 60 L 176 34 L 186 52 L 112 88 Z M 112 108 L 168 82 L 176 100 L 112 134 Z"/>
-    <path fill="url(#gold)" d="M 98 46 L 118 40 L 118 214 L 98 206 Z M 112 60 L 176 34 L 186 52 L 112 88 Z M 112 108 L 168 82 L 176 100 L 112 134 Z"/>
-    <path fill="#fff6cf" stroke="#5a3108" stroke-width="2" d="M 156 146 L 168 160 L 156 174 L 144 160 Z"/>
+    <path id="rune" fill="#5a3108" stroke="#5a3108" stroke-width="6" stroke-linejoin="round" d="M 182 104 L 152 84 L 104 84 L 72 116 L 72 176 L 104 208 L 156 208 L 186 178 L 186 136 L 148 136 L 148 156 L 164 156 L 164 170 L 148 186 L 112 186 L 94 168 L 94 124 L 112 106 L 146 106 L 168 122 Z M 88 72 L 80 36 L 108 52 L 128 28 L 148 52 L 176 36 L 168 72 Z"/>
+    <path fill="url(#gold)" d="M 182 104 L 152 84 L 104 84 L 72 116 L 72 176 L 104 208 L 156 208 L 186 178 L 186 136 L 148 136 L 148 156 L 164 156 L 164 170 L 148 186 L 112 186 L 94 168 L 94 124 L 112 106 L 146 106 L 168 122 Z M 88 72 L 80 36 L 108 52 L 128 28 L 148 52 L 176 36 L 168 72 Z"/>
+    <path fill="#fff6cf" stroke="#5a3108" stroke-width="2" d="M 128 128 L 141 145 L 128 162 L 115 145 Z"/>
   </g>
 </svg>

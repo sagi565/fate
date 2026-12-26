@@ -673,7 +673,7 @@ export class Game {
 
   private onLogin(s: Session, token: unknown, wanted?: unknown): void {
     const account = this.accounts.byTokenValue(typeof token === 'string' ? token : undefined);
-    if (!account) { this.err(s, 'bad_token', 'That token is not known to Fate.'); return; }
+    if (!account) { this.err(s, 'bad_token', 'That token is not known here.'); return; }
     s.account = account;
     // A roster pick must be one of this account's own characters.
     const picked = typeof wanted === 'string' && account.characterIds.includes(wanted) ? wanted : undefined;

@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath, URL } from 'node:url';
+import { GAME_NAME } from '../shared/src/brand';
 
 const pkg = (p: string) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const SERVER = process.env.FATE_SERVER ?? 'http://localhost:2567';
@@ -20,6 +21,10 @@ const wsProxy = {
 };
 
 export default defineConfig({
+  plugins: [{
+    name: 'game-name',
+    transformIndexHtml: (html: string) => html.replaceAll('%GAME_NAME%', GAME_NAME).replaceAll('%GAME_NAME_UPPER%', GAME_NAME.toUpperCase()),
+  }],
   root: fileURLToPath(new URL('.', import.meta.url)),
   resolve: {
     alias: {

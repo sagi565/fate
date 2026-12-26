@@ -10,6 +10,7 @@
 //  * allowFirewall() adds Windows Firewall rules (one UAC prompt), for networks
 //    marked "Public", where Windows' own first-run prompt doesn't open the port.
 // ============================================================================
+import { FORMER_GAME_NAMES, GAME_NAME } from '../../shared/src/brand';
 import { createSocket, type Socket } from 'node:dgram';
 import { spawn } from 'node:child_process';
 import { hostname, networkInterfaces, tmpdir } from 'node:os';
@@ -128,12 +129,10 @@ export function allowFirewall(exePath: string, ports: { tcp: number; udp: number
   const cmd = [
     '@echo off',
     `netsh advfirewall firewall delete rule name=all program="${exePath}" >nul 2>&1`,
-    'netsh advfirewall firewall delete rule name="Fate LAN" >nul 2>&1',
-    'netsh advfirewall firewall delete rule name="Fate LAN game port" >nul 2>&1',
-    'netsh advfirewall firewall delete rule name="Fate LAN discovery" >nul 2>&1',
-    `netsh advfirewall firewall add rule name="Fate LAN" dir=in action=allow program="${exePath}" enable=yes profile=any`,
-    `netsh advfirewall firewall add rule name="Fate LAN game port" dir=in action=allow protocol=TCP localport=${ports.tcp} enable=yes profile=any`,
-    `netsh advfirewall firewall add rule name="Fate LAN discovery" dir=in action=allow protocol=UDP localport=${ports.udp} enable=yes profile=any`,
+    ...[GAME_NAME, ...FORMER_GAME_NAMES].flatMap((n) => ['LAN', 'LAN game port', 'LAN discovery'].map((r) => `netsh advfirewall firewall delete rule name="${n} ${r}" >nul 2>&1`)),
+    `netsh advfirewall firewall add rule name="${GAME_NAME} LAN" dir=in action=allow program="${exePath}" enable=yes profile=any`,
+    `netsh advfirewall firewall add rule name="${GAME_NAME} LAN game port" dir=in action=allow protocol=TCP localport=${ports.tcp} enable=yes profile=any`,
+    `netsh advfirewall firewall add rule name="${GAME_NAME} LAN discovery" dir=in action=allow protocol=UDP localport=${ports.udp} enable=yes profile=any`,
   ].join('\r\n');
   const file = join(tmpdir(), 'fate-firewall.cmd');
   writeFileSync(file, `${cmd}\r\n`);

@@ -1,7 +1,7 @@
 // ============================================================================
 // Fate desktop — Electron main process.
 //
-//  1. Reads settings.json from the app data folder (%APPDATA%\Fate on Windows),
+//  1. Reads settings.json from the app data folder (%APPDATA%\<game name> on Windows),
 //     the command line and the environment (see config.ts).
 //  2. Joins the online world (online.ts) or the configured server; without one, starts the embedded game server
 //     (dist/server/fate-server.mjs) as a child process running on Electron's own
@@ -22,6 +22,8 @@ import { AI_ENV_KEYS, parseSettings, partitionFor, resolveLaunchConfig, SETTINGS
 import { allowFirewall, foundGames, LAN_BEACON_PORT, LAN_PORT, lanAddresses, lanUrl, startLan, stopLan } from './lan';
 import { ONLINE_SERVER } from './online';
 import { hostname } from 'node:os';
+import { FORMER_GAME_NAMES, GAME_NAME } from '../../shared/src/brand';
+import { carryOver } from './carryover';
 
 const APP_SCHEME = 'fate';
 const APP_ORIGIN = `${APP_SCHEME}://app`;
@@ -30,7 +32,9 @@ const MIN_SIZE = { width: 960, height: 540 };
 const SERVER_BOOT_TIMEOUT_MS = 30_000;
 const SERVER_STOP_TIMEOUT_MS = 10_000;
 
-app.setName('Fate');
+app.setName(GAME_NAME);
+// An explicit --user-data-dir (tests) wins; otherwise the folder follows the game's name, old saves included.
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', carryOver(app.getPath('appData'), GAME_NAME, FORMER_GAME_NAMES));
 if (process.platform === 'win32') app.setAppUserModelId('gg.fate.desktop');
 
 // Must happen before `ready`: the client origin behaves like https (storage, fetch, workers).
@@ -117,7 +121,7 @@ function startEmbeddedServer(cfg: LaunchConfig): Promise<number> {
       if (quitting) return;
       reject(new Error(`The game server exited (code ${code}).`));
       if (app.isReady()) {
-        dialog.showErrorBox('Fate', `The game server stopped unexpectedly (code ${code}).\nLog: ${join(logDir, 'server.log')}`);
+        dialog.showErrorBox(GAME_NAME, `The game server stopped unexpectedly (code ${code}).\nLog: ${join(logDir, 'server.log')}`);
         app.exit(1);
       }
     });
@@ -182,7 +186,7 @@ function createWindow(cfg: LaunchConfig, settings: DesktopSettings, wsUrl: strin
   const onScreen = saved?.x !== undefined && saved?.y !== undefined && screen.getAllDisplays().some(({ workArea: a }) =>
     saved.x! + 64 > a.x && saved.x! < a.x + a.width - 64 && saved.y! >= a.y - 8 && saved.y! < a.y + a.height - 64);
   win = new BrowserWindow({
-    title: 'Fate',
+    title: GAME_NAME,
     width: Math.max(MIN_SIZE.width, saved?.width ?? DEFAULT_SIZE.width),
     height: Math.max(MIN_SIZE.height, saved?.height ?? DEFAULT_SIZE.height),
     ...(onScreen ? { x: saved!.x, y: saved!.y } : { center: true }),
@@ -326,7 +330,7 @@ async function boot(): Promise<void> {
   const cfg = resolveLaunchConfig(process.argv.slice(1), process.env, settings, join(userDir, 'data'));
 
   if (!existsSync(join(clientDir, 'index.html'))) {
-    dialog.showErrorBox('Fate', `The game client was not found at\n${clientDir}\n\nRun "npm run build" first.`);
+    dialog.showErrorBox(GAME_NAME, `The game client was not found at\n${clientDir}\n\nRun "npm run build" first.`);
     app.exit(1);
     return;
   }
@@ -343,7 +347,7 @@ async function boot(): Promise<void> {
       lanState = { hosting: cfg.lan, port: cfg.lan ? port : null, joinedUrl: null, online: false };
       startLan(cfg.lan ? port : null);
     } catch (err) {
-      dialog.showErrorBox('Fate', `Could not start the game server.\n\n${err instanceof Error ? err.message : String(err)}\n\nLog: ${join(logDir, 'server.log')}`);
+      dialog.showErrorBox(GAME_NAME, `Could not start the game server.\n\n${err instanceof Error ? err.message : String(err)}\n\nLog: ${join(logDir, 'server.log')}`);
       app.exit(1);
       return;
     }
@@ -362,7 +366,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(boot).catch((err: unknown) => {
-    dialog.showErrorBox('Fate', String(err));
+    dialog.showErrorBox(GAME_NAME, String(err));
     app.exit(1);
   });
 
