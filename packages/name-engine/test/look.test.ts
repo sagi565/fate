@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BACK_ITEMS, CUTS, EARS3, EYEWEAR, HAIR_STYLES, HATS3, HELMETS3, PATTERNS, PROPS, type AppearanceStyle, type NameGenome } from '@fate/shared';
-import { LOOK_VERSION, analyzeName, applyDesign, restyleGenome, sanitizeDesign } from '../src/index';
+import { LOOK_VERSION, analyzeName, analyzeNameWithAi, applyDesign, restyleGenome, sanitizeDesign } from '../src/index';
 import { LEXICON } from '../src/lexicon/index';
 
 const STYLE_VALUES: { [K in keyof AppearanceStyle]?: readonly string[] } = {
@@ -188,6 +188,12 @@ describe('restyleGenome', () => {
     expect(again).toEqual(ai);
     expect(again.palette.primary).toBe('#12ab56');
     expect(again.appearance.style).toMatchObject({ gender: 'female', cut: 'raincoat', headVariant: 'propeller', prop: 'umbrella' });
+  });
+
+  it('dresses a name the AI judged the same way after a reload', async () => {
+    const g = await analyzeNameWithAi('Quorvashill', async () => ({ C: 60, A: 60, P: 50, tier: 5, elements: ['fire'], archetype: 'mage', tags: ['magic', 'fire'], concept: 'a fire mage', words: 1, real: true }));
+    expect(g.flags).toContain('ai');
+    expect(restyleGenome(g, { force: true })).toEqual(g);
   });
 
   it('is a no-op for current genomes', () => {

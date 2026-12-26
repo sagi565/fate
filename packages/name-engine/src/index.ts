@@ -117,7 +117,10 @@ export function analyzeNameDetailed(display: string): NameAnalysis {
  */
 export function restyleGenome(g: NameGenome, opts: { force?: boolean } = {}): NameGenome {
   if (!opts.force && (g.lookVersion ?? 0) >= LOOK_VERSION && g.appearance?.style) return g;
-  const fresh = analyzeInternal(g.display || g.canonical);
+  // a name the AI judged is one word with the stored meaning, not the pieces the dictionary finds in it
+  const judged = Array.isArray(g.flags) && g.flags.includes('ai') && Array.isArray(g.tags) && !!g.canonical;
+  const entry = judged ? sanitizeJudgement(g.canonical, { ...g.scores, tags: g.tags, concept: g.concept, elements: g.elements, archetype: g.archetype }) : undefined;
+  const fresh = analyzeInternal(g.display || g.canonical, entry && new Map([[entry.word, entry]]));
   const f = fresh.genome;
   const { palette, appearance } = dressName({
     result: fresh.result,
