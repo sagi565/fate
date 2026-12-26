@@ -44,11 +44,12 @@ export class MapBuilder {
     this.npcs.push({ ...rest, y: this.y(tier) });
     return this;
   }
-  build(meta: { id: string; name: string; biome: Biome; width: number; height: number; levelRange: [number, number]; music: string; pvp?: MapDef['pvp']; town?: boolean; rankReq?: Rank }): MapDef {
+  build(meta: { id: string; name: string; biome: Biome; width: number; height: number; levelRange: [number, number]; music: string; pvp?: MapDef['pvp']; town?: boolean; stage?: boolean; rankReq?: Rank }): MapDef {
     return {
       id: meta.id, name: meta.name, biome: meta.biome, width: meta.width, height: meta.height, groundY: this.groundY,
       platforms: this.platforms, ropes: this.ropes, portals: this.portals, npcs: this.npcs, spawns: this.spawns,
       pvp: meta.pvp ?? 'none', town: meta.town ?? false, music: meta.music, levelRange: meta.levelRange,
+      ...(meta.stage ? { stage: true } : {}),
       ...(meta.rankReq ? { rankReq: meta.rankReq } : {}),
     };
   }

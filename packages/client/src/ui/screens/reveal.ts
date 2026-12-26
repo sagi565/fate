@@ -15,6 +15,7 @@ import { safe } from '../core/ctx';
 import { createBackdrop } from './backdrop';
 import { button, elementChip, plainChip } from '../core/widgets';
 import { RANK_COLORS, RANK_CLASS_NAME, RANK_GLOW, RANK_EPITHET, archetypeLabel } from '../core/format';
+import { revealShare } from '../card/window';
 import type { ScreenComp } from './title';
 
 interface Step { at: number; run: () => void }
@@ -66,6 +67,7 @@ export function revealScreen(ctx: Ctx): ScreenComp {
     row('Shop discount', `${Math.round(RANK_SHOP_DISCOUNT[rank] * 100)}%`, ri), row('Market tax', `${Math.round(RANK_MARKET_TAX[rank] * 100)}%`, ri));
 
   const enterBtn = button(ctx, 'Enter the world', () => enter(), { kind: 'gold', key: 'Enter', sfx: null, cls: 'f-rv-enter' });
+  const share = me ? revealShare(ctx, me) : null;
   const skipHint = h('div', { class: 'f-rv-skip' }, h('span', { class: 'f-key' }, 'Space'), ' skip');
   const flash = h('div', { class: 'f-rv-flash' });
 
@@ -76,7 +78,7 @@ export function revealScreen(ctx: Ctx): ScreenComp {
       portrait,
       h('div', { class: 'f-rv-center' }, nameEl, big, cls, epi, power, chips, concept, omen),
       birthright),
-    h('div', { class: 'f-rv-foot' }, enterBtn), skipHint, flash);
+    h('div', { class: 'f-rv-foot' }, share?.el, enterBtn), skipHint, flash);
 
   // ---- timeline ---------------------------------------------------------------
   const slow = rank === 'S' ? 1.25 : rank === 'A' ? 1.1 : 1;
@@ -109,7 +111,7 @@ export function revealScreen(ctx: Ctx): ScreenComp {
   at(500, () => { el.classList.add('s-concept'); typewrite(concept, rv.concept); });
   at(900, () => { el.classList.add('s-side'); if (me) safe(() => ctx.audio.leitmotif(me.genome), undefined); });
   at(700, () => el.classList.add('s-omen'));
-  at(700, () => { el.classList.add('s-done'); enterBtn.focus(); });
+  at(700, () => { el.classList.add('s-done'); enterBtn.focus(); share?.paint(); });
 
   let idx = 0; let start = 0; let done = false;
   let typing: number | undefined;

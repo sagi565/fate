@@ -36,7 +36,7 @@ import { createTrade } from './social/trade';
 import { createPlayerCard } from './social/playercard';
 import { createBanners } from './overlays/banners';
 import { createAdvancement } from './overlays/advancement';
-import { createHerald } from './overlays/herald';
+import { createHerald, holdHeralds } from './overlays/herald';
 import { createBonds } from './overlays/bonds';
 import { createRivalry } from './overlays/rivalry';
 import { rivalsWindow } from './windows/rivals';
@@ -124,6 +124,7 @@ export function createUi(): UiApi & { unmount(): void } {
 
     scope.add(installTooltip(el, layers.tooltip));
     installDrag(layers.drag);
+    scope.add(holdHeralds(store)); // before any screen: the newborn's own herald waits behind the reveal
 
     // ---- always-on parts ----
     const toasts = createToasts(ctx);

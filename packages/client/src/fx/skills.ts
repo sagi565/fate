@@ -122,19 +122,20 @@ export class SkillFx {
 
   private cinematic(k: Cast): void {
     const { ctx } = this, s = k.style;
+    const named = !k.msg.skill.id.startsWith('bond:'); // a joint strike has its own banner with both names
     if (k.mine) {
       const spr = k.caster()?.sprite;
       ultimateScene(ctx, { x: k.x, y: k.y, bx: k.bx, by: k.by, facing: k.facing, dirX: k.dirX, dirY: k.dirY, owner: k.owner, element: k.el, ultimate: true, power: k.pw, hand: k.hand }, s, k.skin, { x: k.msg.aimX, y: k.msg.aimY });
       if (spr) stage(ctx).spotlight(spr, 950);
       const view = ctx.viewRect();
-      this.banner({ x: view.centerX, y: view.y + view.height * 0.24, targetId: `ult:${k.owner}`, text: k.msg.skill.name, kind: 'banner', color: lighten(s.glow, 0.1) });
+      if (named) this.banner({ x: view.centerX, y: view.y + view.height * 0.24, targetId: `ult:${k.owner}`, text: k.msg.skill.name, kind: 'banner', color: lighten(s.glow, 0.1) });
       return;
     }
     // someone else's ultimate stays in the world: their screen is theirs, the fight stays readable
     gather(ctx, k.el, k.hand, 70, 180, s, 1.6);
     for (const d of [-1, 1]) for (let i = 0; i < 2; i++) eruption(ctx, k.el, k.x + d * (30 + i * 30), k.y, 58 - i * 12, s, { power: 0.8, delay: 110 + i * 80, owner: k.owner });
     ctx.groundRing(k.x, k.y, s.glow, 110, 560, { owner: k.owner, delay: 110 });
-    this.banner({ x: k.x, y: k.by - 46, targetId: `ult:${k.owner}`, text: k.msg.skill.name, kind: 'label', color: lighten(s.glow, 0.1) });
+    if (named) this.banner({ x: k.x, y: k.by - 46, targetId: `ult:${k.owner}`, text: k.msg.skill.name, kind: 'label', color: lighten(s.glow, 0.1) });
   }
 
   // ------------------------------------------------------------------ projectile (muzzle only)

@@ -86,11 +86,11 @@ export class Relations {
     }
   }
 
-  /** Opposed pairs among these names, best first. One AI call at most; tags decide without it. */
-  async rivalsAmong(names: readonly (NameMeaning & { rank: Rank })[], recent: string[] = []): Promise<(RivalPick & { source: 'ai' | 'offline' })[]> {
+  /** Opposed pairs among these names, best first. One AI call at most; tags decide without it (or with askAi = false). */
+  async rivalsAmong(names: readonly (NameMeaning & { rank: Rank })[], recent: string[] = [], askAi = true): Promise<(RivalPick & { source: 'ai' | 'offline' })[]> {
     const uniq = [...new Map(names.map((n) => [n.canonical, n])).values()];
     if (uniq.length < 2) return [];
-    if (this.ctx.ai?.online && this.ctx.ai.pickRivals && this.spend()) {
+    if (askAi && this.ctx.ai?.online && this.ctx.ai.pickRivals && this.spend()) {
       try {
         const picks = await this.ctx.ai.pickRivals(uniq.slice(0, 60).map(hint), recent);
         if (picks?.length) return picks.map((p) => ({ ...p, source: 'ai' as const })).sort((x, y) => y.rivalry - x.rivalry);

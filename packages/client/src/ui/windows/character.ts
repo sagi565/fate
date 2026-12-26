@@ -7,6 +7,8 @@ import type { Ctx } from '../core/ctx';
 import { safe } from '../core/ctx';
 import { itemSlot, rankChip, identityChips, sectionTitle, itemTip, button } from '../core/widgets';
 import { RANK_COLORS, SLOT_LABEL, fmtNum, pct } from '../core/format';
+import { cardOf } from '../card/data';
+import { shareButton } from '../card/window';
 import type { WinDef } from './manager';
 
 const STAT_INFO: Record<keyof Stats, { label: string; hint: string }> = {
@@ -46,7 +48,8 @@ export const characterWindow: WinDef = {
         h('div', { class: 'f-doll-name', style: { '--rc': RANK_COLORS[me.rank] } }, me.genome.display),
         h('div', { class: 'f-doll-job' }, `Lv ${me.level} · ${me.job.title}`),
         h('div', { class: 'f-doll-chips' }, rankChip(me.rank), identityChips(me)),
-        h('div', { class: 'f-doll-concept' }, `“${me.genome.concept}”`));
+        h('div', { class: 'f-doll-concept' }, `“${me.genome.concept}”`),
+        shareButton(ctx, () => { const now = ctx.s().me; return now ? cardOf(now) : null; }, 'f-btn-sm f-fcard-open', 'Share'));
     };
 
     const renderRight = (s: ClientState) => {

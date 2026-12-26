@@ -1,0 +1,68 @@
+/* The court window (ui/windows/court.ts). 1rem = 1 UI unit, as in fate-ui.css. */
+.f-court { display: flex; flex-direction: column; gap: 5rem; }
+
+/* ---- throne: the Sovereign under a canopy of light ---- */
+.f-court-throne {
+  position: relative; display: flex; align-items: center; gap: 7rem; padding: 6rem 7rem; border-radius: 4rem; overflow: hidden;
+  background:
+    radial-gradient(60rem 50rem at 34rem 40%, rgba(255,216,74,.3), transparent 72%),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.022) 0 5rem, rgba(0,0,0,.05) 5rem 10rem),
+    linear-gradient(180deg, #4a1d33 0%, #2c1226 60%, #1a0d1b 100%);
+  box-shadow: inset 0 0 0 .5rem rgba(241,215,154,.35), inset 0 -8rem 12rem -6rem rgba(0,0,0,.55);
+}
+.f-court-throne.dim { filter: saturate(.35) brightness(.8); }
+.f-court-pic { position: relative; flex: none; width: 50rem; height: 50rem; border-radius: 6rem; background: radial-gradient(circle at 50% 35%, rgba(255,216,74,.35), rgba(0,0,0,.45) 75%); box-shadow: 0 0 0 1rem #d8b26a, 0 0 0 2rem #2a1608, 0 0 12rem rgba(255,206,110,.3); }
+.f-court-pic > img:not(.f-court-crown) { position: absolute; inset: 1rem; width: 48rem; height: 48rem; border-radius: 5rem; }
+.f-court-pic .f-court-seal { inset: 11rem; width: 28rem; height: 28rem; }
+.f-court-crown { position: absolute; left: 50%; top: -5rem; width: 13rem; height: 13rem; transform: translateX(-50%); filter: drop-shadow(0 .5rem 1rem rgba(0,0,0,.9)); }
+.f-court-who { min-width: 0; display: flex; flex-direction: column; gap: 2rem; }
+.f-court-of { font-family: var(--f-label); font-weight: 600; font-size: 5.5rem; letter-spacing: .8rem; text-transform: uppercase; color: var(--gold-2); }
+.f-court-lord { font-family: var(--f-title); font-weight: 700; font-size: 13rem; line-height: 1.1; color: #ffe9b0; text-shadow: 0 .5rem 1.5rem #000; overflow-wrap: anywhere; }
+.f-court-lord.long { font-size: 10rem; }
+.f-court-sub { display: flex; align-items: center; gap: 3rem; font-size: 6.5rem; color: #d9c4cf; }
+.f-court-note { padding: 4rem 6rem; border-radius: 3.5rem; font-size: 7rem; color: #ffcf8a; background: rgba(255,184,74,.09); box-shadow: inset 1rem 0 0 var(--warn); }
+
+/* ---- the army ---- */
+.f-court-army { display: flex; align-items: center; gap: 6rem; padding: 4rem 5rem; border-radius: 4rem; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 .5rem rgba(255,255,255,.06); }
+.f-court-ranks { display: grid; grid-template-columns: repeat(4, 8rem); gap: 1.5rem; flex: none; }
+.f-court-ranks img { width: 8rem; height: 8rem; opacity: .22; }
+.f-court-ranks img.on { opacity: 1; filter: drop-shadow(0 0 2rem rgba(255,216,74,.5)); }
+.f-court-army-text { flex: 1; min-width: 0; font-size: 7rem; line-height: 1.25; }
+.f-court-army-text small { display: block; font-size: 6rem; color: var(--text-dim); }
+.f-court-muster { flex: none; min-width: 68rem; }
+
+/* ---- what a member gets ---- */
+.f-court-seat { text-align: center; padding: 4rem 4rem 5rem; border-radius: 4rem; background: linear-gradient(90deg, transparent, rgba(241,215,154,.12) 25%, rgba(241,215,154,.12) 75%, transparent); }
+.f-court-seat span { display: block; font-size: 6rem; color: var(--text-dim); }
+.f-court-seat b { font-family: var(--f-title); font-size: 9rem; color: var(--gold); overflow-wrap: anywhere; }
+.f-court-gives { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; }
+.f-court-give { display: flex; gap: 4rem; align-items: flex-start; padding: 4rem 5rem; border-radius: 3.5rem; font-size: 6.5rem; line-height: 1.25; background: rgba(111,212,102,.08); box-shadow: inset 0 0 0 .5rem rgba(111,212,102,.35); }
+.f-court-give img { flex: none; width: 10rem; height: 10rem; }
+.f-court-give b { display: block; font-size: 7.5rem; color: var(--good); }
+.f-court-give.off { background: rgba(255,255,255,.03); box-shadow: inset 0 0 0 .5rem rgba(255,255,255,.08); color: var(--text-dim); }
+.f-court-give.off b { color: var(--text-dim); } .f-court-give.off img { opacity: .4; filter: grayscale(1); }
+
+/* ---- seats ---- */
+.f-court .f-sec { margin: 1rem 0 -1rem; }
+.f-court-list { display: flex; flex-direction: column; gap: 2rem; max-height: 98rem; padding-right: 1rem; }
+.f-court-m { display: grid; grid-template-columns: 11rem 1fr auto; align-items: center; gap: 5rem; min-height: 20rem; flex: none; padding: 2rem 4rem 2rem 5rem; border-radius: 3.5rem; background: rgba(255,255,255,.035); box-shadow: inset 1rem 0 0 var(--rc); }
+.f-court-m.me { background: rgba(241,215,154,.09); }
+.f-court-m.off { opacity: .55; }
+.f-court-m-main { min-width: 0; }
+.f-court-m-name { display: flex; align-items: baseline; gap: 3rem; font-size: 8rem; line-height: 1.15; }
+.f-court-m-name .f-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-court-m-name small { flex: none; font-family: var(--f-label); font-size: 5.5rem; color: var(--text-dim); }
+.f-court-m-title { font-size: 6rem; color: var(--gold-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-court-m-end { display: flex; align-items: center; gap: 3rem; font-size: 6rem; color: var(--text-dim); }
+.f-court-m-end span { max-width: 62rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-court .f-form { margin-top: 0; }
+.f-court .f-row-end { margin-top: 0; align-items: center; }
+.f-court-fine { flex: 1; font-size: 6rem; line-height: 1.3; color: var(--text-dim); }
+
+/* ---- nobody's court yet ---- */
+.f-court-how { display: flex; flex-direction: column; gap: 3rem; margin: 0; padding: 0; list-style: none; }
+.f-court-how li { display: flex; align-items: center; gap: 5rem; padding: 4rem 6rem; border-radius: 3.5rem; font-size: 7rem; line-height: 1.3; background: rgba(255,255,255,.035); }
+.f-court-how img { flex: none; width: 11rem; height: 11rem; }
+
+/* ---- "Call to court" on a player card: a row of its own ---- */
+.f-pcard-act.f-court-call { grid-column: 1 / -1; flex-direction: row; justify-content: center; gap: 4rem; padding: 3rem 0; font-size: 6rem; color: var(--gold); background: linear-gradient(90deg, rgba(120,40,74,.25), rgba(120,40,74,.6) 50%, rgba(120,40,74,.25)); }

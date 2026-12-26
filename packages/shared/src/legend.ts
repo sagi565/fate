@@ -54,7 +54,9 @@ export interface BondView {
 }
 
 // ---- rivals ------------------------------------------------------------------
-export interface RivalSide { id: string; name: string; rank: Rank; rankPower: number; level: number; look: NameLook; online: boolean }
+export interface RivalSide { id: string; name: string; rank: Rank; rankPower: number; level: number; look: NameLook; online: boolean;
+  /** said "Ready": the duel starts as soon as both have */
+  ready?: boolean }
 export type RivalPhase = 'announced' | 'gathering' | 'countdown' | 'fight' | 'done';
 export interface RivalryState {
   /** e.g. '2026-W52' */
@@ -62,7 +64,7 @@ export interface RivalryState {
   title: string; story: string;
   a: RivalSide; b: RivalSide;
   phase: RivalPhase;
-  /** server time the duel starts (or started) */
+  /** server time the duel starts (or started); it may start sooner when both rivals are ready */
   at: number;
   spectators: number;
   /** you stand in the stands right now */
@@ -74,12 +76,12 @@ export interface RivalryState {
 }
 
 // ---- court -------------------------------------------------------------------
-export interface CourtMember { id: string; name: string; rank: Rank; level: number; title: string; online: boolean; mapId?: string }
+export interface CourtMember { id: string; name: string; rank: Rank; level: number; title: string; online: boolean; mapId?: string; /** name of that map */ place?: string }
 export interface CourtState {
   /** the Sovereign's character id */
   id: string;
   name: string;
-  lord: { id: string; name: string; online: boolean; mapId?: string };
+  lord: { id: string; name: string; online: boolean; mapId?: string; place?: string; look?: NameLook; rankPower?: number };
   members: CourtMember[];
   capacity: number;
   you: 'lord' | 'member';
@@ -89,4 +91,6 @@ export interface CourtState {
   musterReadyAt: number;
   /** soldiers the army would have if called now */
   army: number;
+  /** the lord is no longer S: the court keeps its seats but gives nothing until they are again */
+  suspended?: boolean;
 }

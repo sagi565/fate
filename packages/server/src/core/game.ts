@@ -20,6 +20,7 @@ import { createCharacterState, bumpDeed, fpThreshold, STAT_KEYS, emptyLedger } f
 import { withTimeout } from './adapters/load';
 import { MAPS, MAP_INDEX, TOWN_MAP_ID, startMapFor } from '../content/maps';
 import { MOB_MAP } from '../content/mobs';
+import { legendFor } from '../systems/legend';
 import { MapInstance } from '../world/mapInstance';
 import { Player, type PvpFlag } from '../world/player';
 import type { AttackSource, Combatant, WorldHost } from '../world/types';
@@ -101,6 +102,7 @@ export class Game {
   private guards: GameSystem[] = [];
   private shields: GameSystem[] = [];
   private titlers: GameSystem[] = [];
+  private bells: GameSystem[] = [];
 
   private readonly byName = new Map<string, Player>();
   private readonly sessionOf = new Map<string, Session>();
@@ -158,6 +160,7 @@ export class Game {
     this.guards = this.systems.filter((s) => s.vetoHarm);
     this.shields = this.systems.filter((s) => s.damageTakenMult);
     this.titlers = this.systems.filter((s) => s.courtTitleOf);
+    this.bells = this.systems.filter((s) => s.vetoCast);
     for (const sys of this.systems) {
       for (const t of sys.handles ?? []) {
         if (CORE_ONLY.has(t)) continue;
@@ -351,6 +354,12 @@ export class Game {
     return false;
   }
 
+  /** Why this player may not use skills right now, if any system says so. */
+  private castVeto(id: string): string | undefined {
+    for (const s of this.bells) { try { const why = s.vetoCast!(id); if (why) return why; } catch { /* free to act */ } }
+    return undefined;
+  }
+
   private dueling(a: Player, b: Player): boolean {
     return flagRefs(a.pvpFlags.get('duel')).includes(b.id) && flagRefs(b.pvpFlags.get('duel')).includes(a.id);
   }
@@ -363,7 +372,7 @@ export class Game {
       now: () => this.now(),
       canAttack: (a, b) => this.canAttack(a, b),
       mobDef: (id) => this.mobDef(id),
-      partyOf: (id) => this.online.get(id)?.char.partyId,
+      partyOf: (id) => { const p = this.online.get(id); return p && !MAP_INDEX.get(p.mapId)?.stage ? p.char.partyId : undefined; }, // on a stage nobody is healed from the stands
       broadcast: (mapId, msg) => this.broadcastMap(mapId, msg),
       log: (scope, ...args) => this.log(scope, ...args),
       refreshDerived: (id) => { const p = this.online.get(id); if (p) this.progression.refresh(p.char, p); },
@@ -383,7 +392,11 @@ export class Game {
         const p = this.online.get(ownerId);
         if (p) bumpDeed(p.char.ledger, 'healingDone', amount);
       },
-      onPvpHit: (a, b) => { try { this.social?.onPlayerAttack?.(a, b); } catch (err) { this.log('system', 'social.onPlayerAttack threw', err); } },
+      onPvpHit: (a, b) => {
+        try { this.social?.onPlayerAttack?.(a, b); } catch (err) { this.log('system', 'social.onPlayerAttack threw', err); }
+        const pa = this.online.get(a), pb = this.online.get(b);
+        if (pa && pb && !this.dueling(pa, pb)) this.hook('onPlayerHit', (sys) => sys.onPlayerHit?.(a, b));
+      },
       pvpHpFloor: (a, b) => { const pa = this.online.get(a), pb = this.online.get(b); return pa && pb && this.dueling(pa, pb) ? 1 : 0; },
       clanOf: (id) => { try { return this.social?.clanNameOf?.(id); } catch { return undefined; } },
       courtTitleOf: (id) => {
@@ -531,6 +544,7 @@ export class Game {
       setMapEvent: (mapId, event) => { const inst = this.maps.get(mapId); if (inst) inst.event = event; },
       castSkillAs: (id, skill, aimX, aimY, facing) => {
         const p = this.online.get(id), inst = p && this.mapOf(p);
+        if (inst && this.castVeto(id)) return 'busy';
         return inst ? inst.castSkill(p, skill, aimX, aimY, facing, false) : 'offline';
       },
       moveTo: (id, mapId, x, y) => {
@@ -875,12 +889,14 @@ export class Game {
       case 'cast': {
         const skill = p.char.skills.find((s) => s.id === msg.skillId);
         if (!skill || !inst) { p.send({ t: 'error', code: 'skill', message: 'You do not know that skill.' }); return; }
+        const veto = this.castVeto(p.id);
+        if (veto) { p.send({ t: 'error', code: 'cast_veto', message: veto }); return; }
         const err = inst.castSkill(p, skill, Number(msg.aimX), Number(msg.aimY), msg.facing === -1 ? -1 : 1, false);
         if (err && err !== 'cooldown' && err !== 'busy') p.send({ t: 'error', code: `cast_${err}`, message: CAST_ERRORS[err] ?? 'You cannot do that now.' });
         return;
       }
       case 'basicAttack': {
-        if (!inst) return;
+        if (!inst || this.castVeto(p.id)) return;
         const facing = msg.facing === -1 ? -1 : 1;
         inst.castSkill(p, p.basic, p.x + facing * 200, p.y - 22, facing, true);
         return;
@@ -1012,12 +1028,13 @@ export class Game {
       case 'item': { const ok = this.items.give(c, args[0] ?? '', Number(args[1]) || 1); if (ok) this.items.patchInventory(p); reply(ok ? 'Given.' : 'Unknown item.'); return true; }
       case 'where': reply(`${p.mapId} @ ${Math.round(p.x)},${Math.round(p.y)}`); return true;
       case 'stats': reply(`tick avg ${this.tickStats.avgMs.toFixed(2)}ms max ${this.tickStats.maxMs.toFixed(2)}ms, ${this.online.size} online, adapters ${JSON.stringify(this.adapters.status())}`); return true;
-      case 'help': default: reply('Commands: /level n, /xp n, /glyph n, /fp n, /rank X, /tp map [portal], /heal, /spawn mob n, /advance, /item id n, /where, /stats'); return true;
+      case 'rivals': if (this.dev) reply(legendFor(this.ctx)?.hub.rivals.force(args[0], args[1]) ?? 'No legends here.'); return true;
+      case 'help': default: reply('Commands: /level n, /xp n, /glyph n, /fp n, /rank X, /tp map [portal], /heal, /spawn mob n, /advance, /item id n, /where, /stats, /rivals [nameA nameB]'); return true;
     }
   }
 }
 
-const DEV_COMMANDS = new Set(['level', 'xp', 'glyph', 'fp', 'rank', 'tp', 'heal', 'spawn', 'advance', 'item', 'where', 'stats', 'help']);
+const DEV_COMMANDS = new Set(['level', 'xp', 'glyph', 'fp', 'rank', 'tp', 'heal', 'spawn', 'advance', 'item', 'where', 'stats', 'rivals', 'help']);
 
 /** ids referenced by a pvp flag's meta: opponentId / targetId / with / target / targets[] */
 function flagRefs(m: Record<string, unknown> | undefined): unknown[] {

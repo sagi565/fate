@@ -13,6 +13,10 @@ export interface OnlinePlayer {
   char: CharacterState;       // mutable authoritative state
   mapId: string;
   x: number; y: number;
+  /** server time of the last blow given or taken */
+  lastCombatAt?: number;
+  /** why others may attack this player right now ('duel', 'outlaw', ...); read only */
+  readonly pvpFlags?: ReadonlyMap<string, unknown>;
   send(msg: S2C): void;
 }
 
@@ -91,6 +95,10 @@ export interface GameSystem {
   vetoHarm?(attackerId: string, targetId: string): boolean;
   /** multiplier on damage a player takes (1 = unchanged) */
   damageTakenMult?(targetId: string, from: 'mob' | 'player'): number;
+  /** a player hurt another one outside a duel */
+  onPlayerHit?(attackerId: string, targetId: string): void;
+  /** why this player may not use any skill right now (shown to them); undefined = they may */
+  vetoCast?(playerId: string): string | undefined;
   /** title shown on the nameplate */
   courtTitleOf?(playerId: string): string | undefined;
 }

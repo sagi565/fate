@@ -49,6 +49,7 @@ export type C2S =
   | { t: 'questAccept'; questId: string } | { t: 'questTurnIn'; questId: string }
   | { t: 'bondStrike'; aimX: number; aimY: number; facing: -1 | 1 }   // call a joint attack, or answer your partner's call
   | { t: 'rivalInfo' } | { t: 'rivalWatch' } | { t: 'rivalLeave' }     // weekly duel: ask for state, go to the stands, go back
+  | { t: 'rivalReady'; ready: boolean }                               // one of the two rivals: fight as soon as the other one is ready too
   | { t: 'courtInvite'; targetName: string } | { t: 'courtAccept'; courtId: string } | { t: 'courtDecline'; courtId: string }
   | { t: 'courtLeave' } | { t: 'courtDismiss'; memberId: string } | { t: 'courtMuster' }
   | { t: 'respawn' }

@@ -15,6 +15,8 @@ import { button, elementChip, plainChip } from '../core/widgets';
 import { glyphImg } from '../core/icons';
 import { RANK_COLORS, RANK_CLASS_NAME, RANK_GLOW, RANK_EPITHET, archetypeLabel, fmtNum } from '../core/format';
 import { storedToken } from '../../net/client';
+import { cardOfSummary, remember } from '../card/data';
+import { shareButton } from '../card/window';
 import type { ScreenComp } from './title';
 import '../../styles/home.css';
 
@@ -25,6 +27,7 @@ export function goHome(ctx: Ctx): void {
   const s = ctx.s();
   if (s.screen !== 'game') return;
   ctx.sfx('ui_close');
+  remember(s.me); // its attacks, for the Fate Card in the hall
   ctx.store.send({ t: 'goHome' });
   const windows = Object.fromEntries(Object.keys(s.windows).map((k) => [k, false])) as ClientState['windows'];
   ctx.store.set({
@@ -69,7 +72,8 @@ export function homeScreen(ctx: Ctx): ScreenComp {
   const detail = h('div', { class: 'f-hm-detail' });
   const enterBtn = button(ctx, 'Enter the world', () => enter(), { kind: 'gold', key: 'Enter', sfx: null, cls: 'f-hm-enter' });
   const newBtn = button(ctx, 'New name', () => claimNew(), { kind: 'ghost', small: true, key: 'N' });
-  const actions = h('div', { class: 'f-hm-actions' }, enterBtn, newBtn);
+  const shareBtn = shareButton(ctx, () => (list[sel] && !entering ? cardOfSummary(list[sel]) : null), 'f-btn-sm', 'Share card');
+  const actions = h('div', { class: 'f-hm-actions' }, enterBtn, shareBtn, newBtn);
   const panel = h('div', { class: 'f-hm-panel f-frame-panel' }, detail, actions);
   const hint = h('div', { class: 'f-hm-hint' },
     h('span', { class: 'f-key' }, '←'), h('span', { class: 'f-key' }, '→'), ' choose', h('i'),
@@ -153,9 +157,11 @@ export function homeScreen(ctx: Ctx): ScreenComp {
       text(enterBtn.querySelector('.f-btn-label') as HTMLElement, 'Speak a new name');
       enterBtn.disabled = lim === 0;
       newBtn.style.visibility = 'hidden';
+      shareBtn.style.display = 'none';
       return;
     }
     newBtn.style.visibility = '';
+    shareBtn.style.display = '';
     text(enterBtn.querySelector('.f-btn-label') as HTMLElement, c.online ? 'Take it back' : 'Enter the world');
     enterBtn.disabled = entering;
     const rose = RANK_INDEX[c.rank] - RANK_INDEX[c.birthRank];

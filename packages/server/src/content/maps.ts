@@ -264,6 +264,22 @@ const arena = new MapBuilder(672)
     lines: ['In the Crucible every name may strike every other. The strong still win. That is the point.'],
     look: { outfit: 'vest', bodyType: 'broad', weapon: 'fists', palette: { primary: '#8a2a2a', secondary: '#2a2a2a' } } });
 
+// The Fated Ring: bleachers on both sides of a bare floor. Nobody walks in; systems/legend/rivals.ts brings
+// the two rivals and their audience, and keeps each on their side of the gatewardens.
+export const FATED_ARENA_ID = 'fated_ring';
+/** what is floor and what is stands (x ranges) */
+export const FATED_RING = { left: [40, 480], ring: [530, 1070], right: [1120, 1560], corners: [610, 990] } as const;
+const fatedRing = new MapBuilder(672)
+  .row(1, [20, 420], [1160, 420], [650, 100], [850, 100])
+  .row(2, [20, 290], [1290, 290])
+  .row(3, [20, 160], [1420, 160])
+  .npc({ id: 'npc_gatewarden_osk', name: 'Gatewarden Osk', x: 504, role: 'flavor',
+    lines: ['Two go in. One is remembered. You stay on this side of me.'],
+    look: { outfit: 'armor', headwear: 'helmet', weapon: 'hammer', palette: { primary: '#8a2f3a', secondary: '#e8c25a' } } })
+  .npc({ id: 'npc_gatewarden_ilse', name: 'Gatewarden Ilse', x: 1096, role: 'flavor',
+    lines: ['Shout all you like. Throw nothing. Fate has very good aim and a long memory.'],
+    look: { outfit: 'armor', headwear: 'helmet', weapon: 'sword', palette: { primary: '#2f4f8a', secondary: '#e8c25a' } } });
+
 export const MAPS: MapDef[] = [
   hearthmere.build({ id: 'town_hearthmere', name: 'Hearthmere', biome: 'city', width: 2600, height: 772, levelRange: [1, 200], music: 'town_hearthmere', town: true }),
   mudfield.build({ id: 'lowlands_mudfield', name: 'The Lowlands: Mudfield', biome: 'meadow', width: 2200, height: 772, levelRange: [1, 8], music: 'field_lowlands' }),
@@ -280,6 +296,7 @@ export const MAPS: MapDef[] = [
   court.build({ id: 'sovereign_court', name: 'Sovereign Court', biome: 'palace', width: 2400, height: 772, levelRange: [120, 200], music: 'zone_court', rankReq: 'S' }),
   march.build({ id: 'shattered_march', name: 'The Shattered March', biome: 'ruins', width: 2800, height: 772, levelRange: [30, 90], music: 'pvp_contested', pvp: 'contested' }),
   arena.build({ id: 'crucible_arena', name: 'The Crucible', biome: 'city', width: 1600, height: 772, levelRange: [1, 200], music: 'pvp_arena', pvp: 'arena' }),
+  fatedRing.build({ id: FATED_ARENA_ID, name: 'The Fated Ring', biome: 'palace', width: 1600, height: 772, levelRange: [1, 200], music: 'pvp_arena', pvp: 'arena', stage: true }),
   ...WILD_MAPS,
   ...ARCANE_MAPS,
 ];

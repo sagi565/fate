@@ -604,6 +604,7 @@ export function createEventsSystem(ctx: SystemContext, options: EventsOptions = 
       if (scanAcc >= opt.scanIntervalMs) {
         scanAcc = 0;
         for (const map of ctx.maps()) {
+          if (map.stage) continue; // a duel is fought under a clear sky
           try { scanMap(map); } catch (err) { log('scan failed', map.id, err); }
         }
       }

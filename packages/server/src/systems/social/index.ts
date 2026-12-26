@@ -55,10 +55,15 @@ export function buildHub(ctx: SystemContext): Hub {
   return hub;
 }
 
+const hubs = new WeakMap<SystemContext, Hub>();
+/** Lets sibling systems ask about parties, trades and duels of a context. */
+export function socialHubFor(ctx: SystemContext): Hub | undefined { return hubs.get(ctx); }
+
 export const createSocialSystem: SystemFactory = (ctx) => createSocial(ctx);
 
 export function createSocial(ctx: SystemContext): SocialSystem {
   const hub = buildHub(ctx);
+  hubs.set(ctx, hub);
 
   const onMessage = (p: OnlinePlayer, msg: C2S): void => {
     switch (msg.t) {

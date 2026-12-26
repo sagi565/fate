@@ -33,7 +33,12 @@ export const THRONE_DEFEND_FP = 500;
 /** Failing the trial costs 25% of the A ladder, as an absolute amount (spec s4). */
 export const THRONE_FAIL_FP = 0.25 * FP_PROMOTE.A;
 
-export type DuelKind = 'duel' | 'throne';
+/** 'fated' = the weekly duel of opposed names (systems/legend/rivals.ts): for honour only, and always with a winner */
+export type DuelKind = 'duel' | 'throne' | 'fated';
+
+/** How a fated duel ended. No winner = it was called off before the bell. */
+export interface FatedEnd { winnerId: string | null; note?: string; leftId?: string }
+export interface FatedHooks { onFight(): void; onEnd(end: FatedEnd): void }
 
 export interface Duel {
   id: string;
@@ -46,6 +51,7 @@ export interface Duel {
   mapId: string;
   fightAt: number;
   endsAt: number;
+  fated?: FatedHooks;
 }
 
 interface ThroneLog { sDefendedAt: Record<string, number>; challengedAt: Record<string, number> }
@@ -70,6 +76,30 @@ export class DuelService {
     return !!d && d.status === 'fight' && ((d.a === a && d.b === b) || (d.a === b && d.b === a));
   }
 
+  // ---- the fated duel --------------------------------------------------------
+
+  /** Two players already standing on the same map start to fight, without invitation or wager. */
+  startFated(a: OnlinePlayer, b: OnlinePlayer, fated: FatedHooks): boolean {
+    if (a.id === b.id || a.mapId !== b.mapId || this.duelOf(a.id) || this.duelOf(b.id)) return false;
+    const now = this.ctx.now();
+    const d: Duel = {
+      id: makeId('fat', now), kind: 'fated', a: a.id, b: b.id, aName: a.name, bName: b.name, wager: 0, status: 'countdown', mapId: a.mapId,
+      fightAt: now + DUEL_COUNTDOWN_MS, endsAt: now + DUEL_COUNTDOWN_MS + DUEL_TIME_LIMIT, fated,
+    };
+    this.duels.set(d.id, d);
+    this.byPlayer.set(a.id, d.id);
+    this.byPlayer.set(b.id, d.id);
+    this.broadcast(d);
+    return true;
+  }
+
+  /** Time is up, or both fell at once: whoever kept the larger share of their health. Dead even, the greater name stands. */
+  private verdict(a: OnlinePlayer, b: OnlinePlayer): string {
+    const share = (p: OnlinePlayer) => p.char.hp / Math.max(1, p.char.derived.maxHp);
+    const name = (p: OnlinePlayer) => RANK_INDEX[p.char.rank] * 1000 + (p.char.genome?.rankPower ?? 0);
+    return (share(a) - share(b) || name(a) - name(b)) >= 0 ? a.id : b.id;
+  }
+
   // ---- duel requests ---------------------------------------------------------
 
   request(p: OnlinePlayer, targetName: string, wagerRaw?: unknown): void {
@@ -78,6 +108,7 @@ export class DuelService {
     if (!target) return fail(ctx, p.id, 'duel.notFound', `${targetName} is not online.`);
     if (target.id === p.id) return fail(ctx, p.id, 'duel.self', 'You cannot duel yourself.');
     if (target.mapId !== p.mapId) return fail(ctx, p.id, 'duel.far', `${target.name} must be on the same map.`);
+    if (ctx.map(p.mapId)?.stage) return fail(ctx, p.id, 'duel.stage', 'This ring is taken. Settle it outside.');
     if (this.duelOf(p.id) || this.duelOf(target.id)) return fail(ctx, p.id, 'duel.busy', 'One of you is already in a duel.');
     let wager = 0;
     if (wagerRaw !== undefined && wagerRaw !== '' && wagerRaw !== 0) {
@@ -135,6 +166,7 @@ export class DuelService {
     const abort = (msg: string) => { this.duels.delete(d.id); if (b) fail(ctx, b.id, 'duel.abort', msg); if (a) fail(ctx, a.id, 'duel.abort', msg); };
     if (!a || !b) return abort('Your opponent left.');
     if (a.mapId !== b.mapId) return abort('Duelists must be on the same map.');
+    if (ctx.map(a.mapId)?.stage) return abort('This ring is taken. Settle it outside.');
     if (this.duelOf(a.id) || this.duelOf(b.id)) return abort('One of you is already in a duel.');
     if (this.hub.trade.tradeOf(a.id) || this.hub.trade.tradeOf(b.id)) return abort('Finish trading before duelling.');
     if (d.wager > 0) {
@@ -191,16 +223,17 @@ export class DuelService {
   forfeit(playerId: string, why: string): void {
     const d = this.duelOf(playerId);
     if (!d) return;
-    if (d.status === 'fight') { this.finish(d, d.a === playerId ? d.b : d.a, why); return; }
-    this.cancel(d, why);
+    if (d.status === 'fight') { this.finish(d, d.a === playerId ? d.b : d.a, why, playerId); return; }
+    this.cancel(d, why, playerId);
   }
 
-  private cancel(d: Duel, why: string): void {
+  private cancel(d: Duel, why: string, leftId?: string): void {
     d.status = 'done';
     this.duels.delete(d.id);
     this.release(d);
     this.refund(d);
     this.broadcast(d);
+    if (d.fated) { d.fated.onEnd({ winnerId: null, note: why, leftId }); return; }
     for (const id of [d.a, d.b]) if (this.ctx.playerById(id)) notify(this.ctx, id, why);
   }
 
@@ -216,13 +249,15 @@ export class DuelService {
     for (const id of [d.a, d.b]) this.hub.pvp.credit(id, d.wager, `Duel wager of ${fmt(d.wager)} Glyph returned.`);
   }
 
-  private finish(d: Duel, winnerId: string | null, note?: string): void {
+  private finish(d: Duel, winnerId: string | null, note?: string, leftId?: string): void {
     const { ctx } = this;
     if (d.status === 'done') return;
     d.status = 'done';
     this.duels.delete(d.id);
     this.release(d);
     this.broadcast(d, winnerId ?? undefined);
+    // honour only: no Fate Points, no wager, no deeds in the ledger
+    if (d.fated) { d.fated.onEnd({ winnerId, note, leftId }); return; }
     const a = ctx.playerById(d.a), b = ctx.playerById(d.b);
 
     if (!winnerId) {
@@ -339,9 +374,11 @@ export class DuelService {
         ctx.setPvpFlag(d.a, 'duel', true, { duelId: d.id, opponentId: d.b, kind: d.kind });
         ctx.setPvpFlag(d.b, 'duel', true, { duelId: d.id, opponentId: d.a, kind: d.kind });
         this.broadcast(d);
+        d.fated?.onFight();
         continue;
       }
       if (d.status !== 'fight') continue;
+      if (d.fated && (now >= d.endsAt || (a.char.hp <= 1 && b.char.hp <= 1))) { this.finish(d, this.verdict(a, b), now >= d.endsAt ? 'time' : undefined); continue; }
       const aDown = a.char.hp <= 1, bDown = b.char.hp <= 1;
       if (aDown || bDown) {
         if (aDown && bDown) this.finish(d, null);

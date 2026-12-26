@@ -424,6 +424,8 @@ export interface MapDef {
   spawns: SpawnDef[];
   rankReq?: Rank;      // min rank to enter (Upper Spire = A, Sovereign Court = S)
   pvp: 'none' | 'contested' | 'arena';
+  /** a stage: no gates, no world events, no parties. The server brings players in and takes them home. */
+  stage?: boolean;
   town: boolean;
   music: string;       // procedural music key
   levelRange: [number, number];

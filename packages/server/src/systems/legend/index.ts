@@ -50,8 +50,10 @@ export function createLegendSystem(ctx: SystemContext): LegendSystem {
     onKill(id, victim) { each('onKill', (x) => x.onKill?.(id, victim)); },
     onDeath(id, killer) { each('onDeath', (x) => x.onDeath?.(id, killer)); },
     onLevelUp(id, level) { each('onLevelUp', (x) => x.onLevelUp?.(id, level)); },
+    onPlayerHit(a, b) { each('onPlayerHit', (x) => x.onPlayerHit?.(a, b)); },
     vetoHarm: (a, b) => parts.some(([, p]) => p.vetoHarm?.(a, b) ?? false),
     damageTakenMult: (id, from) => parts.reduce((m, [, p]) => m * (p.damageTakenMult?.(id, from) ?? 1), 1),
+    vetoCast: (id) => { for (const [, p] of parts) { const why = p.vetoCast?.(id); if (why) return why; } return undefined; },
     courtTitleOf: (id) => { for (const [, p] of parts) { const t = p.courtTitleOf?.(id); if (t) return t; } return undefined; },
   };
   live.set(ctx, system);

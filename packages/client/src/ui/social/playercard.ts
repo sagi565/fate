@@ -17,8 +17,10 @@ export function createPlayerCard(ctx: Ctx): { el: HTMLElement; update(s: ClientS
     if (!t) { el.classList.remove('on'); replace(el); return; }
     const look = ctx.lookFromGenome(t.genome, t.rank, t.rankPower);
     const pic = safe(() => ctx.portrait(look, 96), '');
-    const act = (label: string, glyph: string, fn: () => void) => h('button', { class: 'f-pcard-act', type: 'button', onclick: () => { ctx.sfx('ui_click'); fn(); } }, glyphImg(glyph, '#d8d0ea', 'f-glyph-sm'), label);
+    const act = (label: string, glyph: string, fn: () => void, cls = '') => h('button', { class: cx('f-pcard-act', cls), type: 'button', onclick: () => { ctx.sfx('ui_click'); fn(); } }, glyphImg(glyph, '#d8d0ea', 'f-glyph-sm'), label);
     const name = t.name;
+    // only a Sovereign holds court, for lower ranks who are not in it yet
+    const callable = s.me?.rank === 'S' && t.rank !== 'S' && !s.court?.members.some((m) => m.id === t.id);
     replace(el, h('div', { class: cx('f-pcard f-frame-rank', `rk-${t.rank}`), style: { '--rc': RANK_COLORS[t.rank], '--frame': `var(--fr-rank-${t.rank})` } },
       h('button', { class: 'f-x f-pcard-x', type: 'button', onclick: close }, 'x'),
       h('div', { class: 'f-pcard-top' },
@@ -34,9 +36,10 @@ export function createPlayerCard(ctx: Ctx): { el: HTMLElement; update(s: ClientS
         act('Party', 'heart', () => ctx.store.send({ t: 'partyInvite', targetName: name })),
         act('Trade', 'coin', () => ctx.store.send({ t: 'tradeRequest', targetName: name })),
         act('Duel', 'sword', () => ctx.store.send({ t: 'duelRequest', targetName: name })),
-        s.clan ? act('Clan', 'crown', () => ctx.store.send({ t: 'clanInvite', targetName: name })) : null)));
+        s.clan ? act('Clan', 'crown', () => ctx.store.send({ t: 'clanInvite', targetName: name })) : null,
+        callable ? act('Call to court', 'helmet', () => ctx.store.send({ t: 'courtInvite', targetName: name }), 'f-court-call') : null)));
     el.classList.add('on');
     void button;
   };
-  return { el, update(s, prev) { if (s.targetInfo !== prev.targetInfo) render(s); }, destroy() { /* none */ } };
+  return { el, update(s, prev) { if (s.targetInfo !== prev.targetInfo || (s.targetInfo && (s.court !== prev.court || s.me?.rank !== prev.me?.rank))) render(s); }, destroy() { /* none */ } };
 }

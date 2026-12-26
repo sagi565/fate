@@ -18,6 +18,7 @@ import { lastMapEnter, type MapEnter } from '../session';
 import { Backdrop } from '../world/backdrop';
 import { CameraDirector, pinToScreen } from '../world/camera';
 import { Dust } from '../world/dust';
+import { BondFx } from '../world/bondFx';
 import { DropEntity, MobEntity, NpcEntity, PlayerEntity, type BodyAnim, type FrameInfo } from '../world/entities';
 import { poseAnimFor } from '../../fx/style';
 import { Keyboard, type Action } from '../world/input';
@@ -64,6 +65,7 @@ export class WorldScene extends Phaser.Scene {
   private keyboard!: Keyboard;
   private director!: CameraDirector;
   private dust!: Dust;
+  private bondFx!: BondFx;
   private backdrop!: Backdrop;
   private soundscape!: Soundscape;
   private latest: Snapshot | null = null;
@@ -114,6 +116,7 @@ export class WorldScene extends Phaser.Scene {
     this.keyboard.handleWindows = !mods.real.ui;
     this.director = new CameraDirector(cam);
     this.dust = new Dust(this);
+    this.bondFx = new BondFx(this, (id) => this.resolveEntity(id));
     this.backdrop = new Backdrop(this);
     mods.fx.attach(this, (id) => this.resolveEntity(id));
 
@@ -124,6 +127,7 @@ export class WorldScene extends Phaser.Scene {
       store.on('skillFx', (m) => this.onSkillFx(m)),
       store.on('death', (m) => this.onDeath(m)),
       store.on('levelUp', () => this.onLevelUp()),
+      store.on('bondStrike', (m) => this.bondFx.play(m)),
       store.on('worldEvent', (m) => this.onWorldEvent(m)),
       store.on('transform', (m) => this.players.get(m.entityId)?.setTransform(m.visual)),
       store.subscribe((s, prev) => this.onState(s, prev)),
@@ -152,6 +156,7 @@ export class WorldScene extends Phaser.Scene {
     this.soundscape.destroy();
     this.clearWorld();
     this.dust.destroy();
+    this.bondFx.destroy();
     this.backdrop.destroy();
   }
 
@@ -278,6 +283,7 @@ export class WorldScene extends Phaser.Scene {
     this.players.clear(); this.mobs.clear(); this.npcs.clear(); this.drops.clear();
     this.mobLastHit.clear();
     this.dust.clear();
+    this.bondFx.clear();
     this.self = null;
     this.mapView?.destroy();
     this.mapView = null;
@@ -656,6 +662,7 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     this.dust.update(dt);
+    this.bondFx.update(dt);
     const cam = this.cameras.main;
     safe(() => this.soundscape.update(dt, this.dead ? null : this.predictor?.body ?? null, cam.worldView.centerX, cam.worldView.width), undefined);
     this.backdrop.pin(cam);
@@ -711,7 +718,16 @@ export class WorldScene extends Phaser.Scene {
     // Pause the climb cycle while hanging still.
     if (anim === 'climb') { if (Math.abs(b.vy) < 1) self.sprite.anims.pause(); else self.sprite.anims.resume(); }
 
-    this.director.update(dt, pos.x, pos.y, this.facing, b.vx, b.vy, b.grounded || b.rope >= 0);
+    const show = this.stageFocus(s);
+    if (show) this.director.update(dt, show.x, show.y, 0, 0, 0, true);
+    else this.director.update(dt, pos.x, pos.y, this.facing, b.vx, b.vy, b.grounded || b.rope >= 0);
+  }
+
+  /** From the stands of the fated duel the camera watches the two rivals, not you. */
+  private stageFocus(s: ClientState): { x: number; y: number } | null {
+    if (!s.rivalry?.watching || !this.map?.stage) return null;
+    const a = this.players.get(s.rivalry.a.id), b = this.players.get(s.rivalry.b.id);
+    return a && b ? { x: (a.x + b.x) / 2, y: Math.max(a.y, b.y) } : null;
   }
 
   /** Resets the shared frame record for an actor whose x/y are already set. */

@@ -1,0 +1,33 @@
+/* Fate Card: preview and buttons. The card itself is one canvas (ui/card/draw.ts). */
+.f-fcard { display: flex; gap: 10rem; padding: 7rem; align-items: stretch; }
+.f-fcard-stage { flex: none; width: 146rem; aspect-ratio: 9 / 16; border-radius: 6rem; overflow: hidden; background: #0d0b16; box-shadow: 0 0 0 1rem rgba(241,215,154,.35), 0 4rem 14rem rgba(0,0,0,.6); }
+.f-fcard-pic { display: block; width: 100%; height: 100%; animation: f-fcard-in .35s var(--ease-out) both; }
+@keyframes f-fcard-in { from { opacity: 0; transform: scale(1.03); } }
+.f-fcard-wait { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6rem; padding: 10rem; text-align: center; font-family: var(--f-label); font-size: 7rem; color: var(--text-dim); }
+.f-fcard-side { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 7rem; }
+.f-fcard-h { font-family: var(--f-title); font-weight: 700; font-size: 12rem; line-height: 1.1; color: #fff3d6; }
+.f-fcard-words { font-size: 7.5rem; line-height: 1.35; color: var(--text-dim); overflow-wrap: anywhere; }
+.f-fcard-btns { display: flex; flex-direction: column; gap: 4rem; }
+.f-fcard-btns .f-btn { width: 100%; min-height: 20rem; justify-content: center; }
+.f-fcard-btns .f-btn-sm { min-height: 15rem; }
+.f-fcard.is-busy .f-fcard-btns { opacity: .6; pointer-events: none; }
+.f-fcard-say { min-height: 20rem; font-size: 7rem; line-height: 1.35; color: #8ef08a; opacity: 0; transition: opacity .25s; }
+.f-fcard-say.on { opacity: 1; }
+.f-fcard-say.bad { color: #ff8a96; }
+
+.f-fcard-back { z-index: 5; }
+.f-fcard-sheet { position: relative; width: 330rem; padding: 4rem; }
+.f-fcard-sheet .f-fcard-stage { width: 178rem; }
+.f-fcard-sheet > .f-x { position: absolute; right: 6rem; top: 6rem; z-index: 1; }
+
+/* the ways in */
+.f-fcard-open { gap: 4rem; }
+.f-rv-foot .f-fcard-open { height: 24rem; margin-right: 6rem; padding: 0 14rem; font-size: 9rem; letter-spacing: 1rem; border-radius: 99rem; border-color: color-mix(in srgb, var(--rc), #000 45%); transition: padding .4s var(--ease-out), transform .08s, filter .15s; }
+.f-rv-foot .f-fcard-open.has-peek { padding-left: 44rem; }
+.f-rv-foot .f-fcard-open.has-peek > .f-glyph-sm { display: none; }
+.f-fcard-peek { position: absolute; left: 10rem; bottom: 3rem; pointer-events: none; }
+.f-fcard-peek canvas { display: block; width: 27rem; height: 48rem; border-radius: 2.5rem; box-shadow: 0 0 0 .75rem color-mix(in srgb, var(--rc), #fff 25%), 0 2rem 8rem rgba(0,0,0,.6); transform: rotate(-7deg); transform-origin: 50% 90%; animation: f-fcard-peek .6s var(--ease-back) both; transition: transform .25s var(--ease-out); }
+.f-fcard-open:hover .f-fcard-peek canvas { transform: rotate(-3deg) translateY(-2rem) scale(1.06); }
+@keyframes f-fcard-peek { from { opacity: 0; transform: rotate(10deg) translateY(16rem) scale(.7); } }
+.f-doll .f-fcard-open { grid-column: 1 / -1; justify-self: center; margin-top: 3rem; }
+@media (prefers-reduced-motion: reduce) { .f-fcard-pic, .f-fcard-peek canvas { animation: none; } }
