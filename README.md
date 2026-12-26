@@ -128,6 +128,11 @@ answered each call.
 | Esc | Close the top window or dialog |
 | Click | Talk to an NPC, inspect a player |
 
+## Terms of Service
+
+Opened from the title screen (`packages/client/src/ui/screens/terms.ts`). The 18+ rule, the use of AI and what is
+sent to Google are stated there and nowhere else in the game. Update it when that changes.
+
 ## Names among names
 
 What two names mean to each other is judged by the AI, once per pair that really met, and kept

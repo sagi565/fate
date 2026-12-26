@@ -3,6 +3,8 @@
 // the 30Hz simulation loop / 20Hz snapshots, the SystemContext handed to
 // pluggable systems, and routing of client messages.
 // ============================================================================
+import { leavingOut } from '../ai/without';
+import { isEurope } from '../net/europe';
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
 import {
@@ -104,6 +106,12 @@ export class Game {
   private titlers: GameSystem[] = [];
   private bells: GameSystem[] = [];
 
+  /**
+   * Lower-case names the AI is not used for: Google allows the free Gemini key only outside the
+   * EU/EEA, the UK and Switzerland. FATE_AI_EUROPE=on (a paid key) lets everybody in.
+   */
+  private readonly noAi = new Set<string>();
+  private readonly aiEverywhere = process.env.FATE_AI_EUROPE === 'on';
   private readonly byName = new Map<string, Player>();
   private readonly sessionOf = new Map<string, Session>();
   private readonly routes = new Map<C2S['t'], GameSystem>();
@@ -124,7 +132,8 @@ export class Game {
     this.build = opts.build;
     this.clock = opts.now ?? Date.now;
     this.accounts = new Accounts(this.store, opts.staffTokens ?? [], opts.creationsPerDay ?? 0);
-    this.ai = this.adapters.createAi(this.store);
+    for (const a of this.accounts.all()) if (a.noAi) this.leaveOutOfAi(a, true);
+    this.ai = leavingOut(this.adapters.createAi(this.store), this.noAi);
     this.itemIndex = new Map(this.adapters.items.map((i) => [i.id, i]));
     this.progression = new Progression(this);
     this.items = new Inventory(this);
@@ -615,7 +624,7 @@ export class Game {
 
   private onHello(s: Session, msg: Extract<C2S, { t: 'hello' }>): void {
     const acc = this.accounts.byTokenValue(msg.token);
-    if (acc) s.account = acc;
+    if (acc) this.attach(s, acc);
     s.packed = msg.packed === true;
     s.send({ t: 'welcome', serverTime: this.now(), version: SERVER_VERSION, ...(this.build ? { build: this.build } : {}) });
   }
@@ -630,7 +639,7 @@ export class Game {
     if (!this.codeTries.take(s.ip, this.now())) { this.err(s, 'login_code', 'Too many tries. Wait ten minutes.'); return; }
     const account = this.accounts.byLoginCodeValue(code);
     if (!account) { this.err(s, 'login_code', 'That code opens no door. Check it and try again.'); return; }
-    s.account = account;
+    this.attach(s, account);
     s.send({ t: 'account', token: account.token });
     this.sendRoster(s);
   }
@@ -649,6 +658,24 @@ export class Game {
     s.send({ t: 'nameCheck', name: v.display, available: true, ...(omen ? { omen } : {}) });
   }
 
+  /** This connection plays this account. Where it comes from decides if the AI may be used for its characters. */
+  private attach(s: Session, account: Account): void {
+    s.account = account;
+    const out = !this.aiEverywhere && isEurope(s.ip);
+    if (out !== !!account.noAi) {
+      if (out) account.noAi = true; else delete account.noAi;
+      this.accounts.save(account);
+    }
+    this.leaveOutOfAi(account, out);
+  }
+
+  private leaveOutOfAi(account: Account, out: boolean): void {
+    for (const id of account.characterIds) {
+      const name = this.store.get<CharacterState>('characters', id)?.genome?.display.toLowerCase();
+      if (name) { if (out) this.noAi.add(name); else this.noAi.delete(name); }
+    }
+  }
+
   private async onCreate(s: Session, raw: unknown): Promise<void> {
     if (s.creating) return;
     s.creating = true;
@@ -658,7 +685,7 @@ export class Game {
       const v = names.validateName(String(raw ?? '').slice(0, 64));
       if (!v.ok) { this.err(s, `name_${v.error ?? 'invalid'}`, v.message ?? 'That name cannot be written.'); return; }
       const account = s.account ?? this.accounts.create(now);
-      s.account = account;
+      this.attach(s, account);
       const left = this.accounts.creationsLeft(account, now);
       if (!this.dev && !account.staff && left !== null && left <= 0) {
         const n = this.accounts.creationsPerDay;
@@ -669,6 +696,7 @@ export class Game {
 
       if (!this.dev && !this.newNames.take(s.ip, now)) { this.err(s, 'create_limit', 'Too many new names from your network. Try again in an hour.'); return; }
 
+      if (account.noAi) this.noAi.add(v.display.toLowerCase()); // before the AI could hear of it
       const genome = this.ai.online
         ? await names.analyzeNameWithAi(v.display, this.ai, NAME_AI_TIMEOUT_MS)
         : names.analyzeName(v.display);
@@ -717,7 +745,7 @@ export class Game {
   private onLogin(s: Session, token: unknown, wanted?: unknown): void {
     const account = this.accounts.byTokenValue(typeof token === 'string' ? token : undefined);
     if (!account) { this.err(s, 'bad_token', 'That token is not known here.'); return; }
-    s.account = account;
+    this.attach(s, account);
     // A roster pick must be one of this account's own characters.
     const picked = typeof wanted === 'string' && account.characterIds.includes(wanted) ? wanted : undefined;
     if (typeof wanted === 'string' && !picked) { this.err(s, 'not_your_character', 'That name is not yours to wear.'); return; }

@@ -5,6 +5,7 @@ import type { Ctx } from '../core/ctx';
 import { createBackdrop } from './backdrop';
 import { button } from '../core/widgets';
 import { loginCodeEntry } from './loginCode';
+import { openTerms } from './terms';
 import { GAME_NAME } from '@fate/shared';
 import { lanBridge, type LanInfo } from '../../core/lan';
 
@@ -23,7 +24,7 @@ export function titleScreen(ctx: Ctx): ScreenComp {
     ctx.store.set({ screen: roster && roster.characters.length > 0 ? 'home' : 'create' });
   };
   const start = button(ctx, 'Begin', go, { kind: 'gold', key: 'Enter', sfx: null, cls: 'f-title-start' });
-  const el = h('div', { class: 'f-screen f-title' },
+  const el: HTMLElement = h('div', { class: 'f-screen f-title' },
     bd.el,
     h('div', { class: 'f-vignette' }),
     h('div', { class: 'f-title-center' },
@@ -34,6 +35,7 @@ export function titleScreen(ctx: Ctx): ScreenComp {
       h('div', { class: 'f-title-hint' }, 'Press ', h('span', { class: 'f-key' }, 'Enter'), ' to speak your name')),
     h('div', { class: 'f-title-foot' },
       h('div', { class: 'f-conn' }, statusDot, statusText),
+      h('button', { class: 'f-terms-link', type: 'button', onclick: () => openTerms(ctx, el) }, 'By playing you accept the ', h('u', null, 'Terms of Service')),
       h('div', { class: 'f-ver' }, `${GAME_NAME} · Early Access`)),
   );
   const lan = lanPanel(ctx, scope);
