@@ -11,7 +11,11 @@ The full spec (Hebrew) is the Claude Doc "Fate: אפיון משחק". Drafts per
 1. STRICT CLASS HIERARCHY. Better name = better start, stats, damage, skills, slots, zones. No mechanic lets
    weak ranks topple strong ones (no Uprising, no Kingslayer/Rebel, no underdog spoils, no M_rank neutralization
    in PvP/arena). Randomness changes the STYLE of skills, never their power. See constants.ts rank tables.
-2. Name score = (0.40 C + 0.30 Aura + 0.15 P + 0.15 Q + J) × 0.88^(words-1). Classicness & aura dominate.
+2. Name score = (0.40 C + 0.30 Aura + 0.15 P + 0.15 Q + J) × 0.85^(words-1). Classicness & aura dominate.
+   Names are unique, so classicness = how early players would claim the name (owner, 2026-12-26): timeless first
+   names (Maya, David, Fatima) = A, well known ones (Kevin, Ofir, Hiroshi) = B, rarer real names = C, in every
+   culture. Two words cap at B (BlackDragon = B), three or more at C. Unlisted words that are short or built like
+   a real name land in C/D; only mash and long inventions are E. Lists: name-engine/src/lexicon/names-world.ts.
    Fused names are penalized (StrongGodSun -> C). Dictionary compounds (Moonlight, Ironman) count as 1 word.
    Banana = A (single classic word with aura), BlackBear = B. RP = 0.45P + 0.30A + 0.25·positionInBand.
    S requires score ≥ 82 and C ≥ 85. A: 70–82 (gate C≥60 or A≥75). B 56–70, C 42–56, D 28–42, E < 28.

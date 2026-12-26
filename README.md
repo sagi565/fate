@@ -5,7 +5,7 @@ MapleStory — platforms, ropes, portals, mobs, parties, clans, job advancements
 twist: the unique English name you choose decides everything.
 
 - **Rank E–S.** The world reads your name once, when you seal it, and reveals your rank in a short
-  ceremony. Classic names with aura rank high (Messi, Zeus → S; Banana → A); gibberish ranks low
+  ceremony. Classic names with aura rank high (Messi, Zeus → S; Banana, Maya → A; BlackDragon → B); gibberish ranks low
   (Xqzzt → E). The hierarchy is strict: a better name means better stats, damage, skills, slots and
   zones, and nothing lets a weak rank topple a strong one.
 - **Skills come from what your name means.** There is no fixed skill tree. At each job advancement
