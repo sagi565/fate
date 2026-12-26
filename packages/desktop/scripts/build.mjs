@@ -11,6 +11,8 @@ import { rmSync } from 'node:fs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkgs = join(root, '..');
 const minify = process.argv.includes('--minify');
+/** Only the server bundle (the online server's Docker image has no Electron). */
+const serverOnly = process.argv.includes('--server-only');
 
 const alias = {
   '@fate/shared': join(pkgs, 'shared/src/index.ts'),
@@ -22,7 +24,7 @@ rmSync(join(root, 'dist'), { recursive: true, force: true });
 
 const t0 = Date.now();
 await Promise.all([
-  build({
+  !serverOnly && build({
     entryPoints: [join(root, 'src/main.ts')],
     outfile: join(root, 'dist/main.cjs'),
     bundle: true,
@@ -35,7 +37,7 @@ await Promise.all([
     logLevel: 'warning',
   }),
   // Sandboxed preload: one CommonJS file, only `electron` may be required.
-  build({
+  !serverOnly && build({
     entryPoints: [join(root, 'src/preload.ts')],
     outfile: join(root, 'dist/preload.cjs'),
     bundle: true,

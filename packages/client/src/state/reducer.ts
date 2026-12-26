@@ -69,6 +69,8 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
       return out({ ...s, map: msg.map, itemDefs, myId: msg.youId, me, dialog: null, targetInfo: null });
     }
 
+    case 'loginCode':
+    case 'account':
     case 'snapshot':
     case 'damage':
     case 'skillFx':

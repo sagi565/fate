@@ -7,7 +7,7 @@
 //     (0 = unlimited, the default for now; env FATE_CREATIONS_PER_DAY),
 //     released names are quarantined for 30 days
 // ============================================================================
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { KeyValueStore } from './system';
 
 /** Default daily creation limit per account. 0 = unlimited. */
@@ -26,6 +26,8 @@ export interface Account {
   lastPlayed?: Record<string, number>;
   creations: { day: string; count: number };
   staff?: boolean;
+  /** sha256 of the login code (the code itself is never stored) */
+  loginCodeHash?: string;
 }
 
 export interface NameRecord {
@@ -38,13 +40,21 @@ export interface NameRecord {
 
 export type NameAvailability = { available: true } | { available: false; reason: 'taken' | 'quarantined'; until?: number };
 
+/** No 0/O or 1/I/L, so a code survives being read aloud or copied by hand. 16 characters ≈ 79 bits. */
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const hashCode = (chars: string): string => createHash('sha256').update(chars).digest('hex');
+
 export function utcDay(ts: number): string { return new Date(ts).toISOString().slice(0, 10); }
 
 export class Accounts {
   private readonly byToken = new Map<string, Account>();
+  private readonly byLoginCode = new Map<string, Account>();
 
   constructor(private readonly store: KeyValueStore, staffTokens: string[] = [], readonly creationsPerDay: number = CREATIONS_PER_DAY) {
-    for (const a of store.all<Account>('accounts')) this.byToken.set(a.token, a);
+    for (const a of store.all<Account>('accounts')) {
+      this.byToken.set(a.token, a);
+      if (a.loginCodeHash) this.byLoginCode.set(a.loginCodeHash, a);
+    }
     for (const t of staffTokens) {
       const a = this.byToken.get(t);
       if (a && !a.staff) { a.staff = true; this.save(a); }
@@ -64,6 +74,22 @@ export class Accounts {
   byTokenValue(token: string | undefined): Account | undefined {
     if (!token || typeof token !== 'string' || token.length > 128) return undefined;
     return this.byToken.get(token);
+  }
+
+  /** A fresh login code for this account; any earlier one stops working. */
+  makeLoginCode(a: Account): string {
+    const chars = Array.from({ length: 16 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
+    if (a.loginCodeHash) this.byLoginCode.delete(a.loginCodeHash);
+    a.loginCodeHash = hashCode(chars);
+    this.byLoginCode.set(a.loginCodeHash, a);
+    this.save(a);
+    return chars.replace(/(.{4})(?=.)/g, '$1-');
+  }
+
+  byLoginCodeValue(code: unknown): Account | undefined {
+    if (typeof code !== 'string' || code.length > 64) return undefined;
+    const chars = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return chars.length === 16 ? this.byLoginCode.get(hashCode(chars)) : undefined;
   }
 
   save(a: Account): void { this.store.set('accounts', a.id, a); }

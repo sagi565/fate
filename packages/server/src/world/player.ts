@@ -44,6 +44,8 @@ export class Player implements OnlinePlayer, Combatant {
   // bookkeeping
   vitalsDirty = false;
   lastVitalsSent = 0;
+  nextAutoPickupAt = 0;
+  nextBagFullNoticeAt = 0;
   joinedAt: number;
 
   constructor(

@@ -4,8 +4,8 @@
 //
 // Precedence for every option: command-line flag > environment > settings.json.
 //
-//   --server=<url>   FATE_SERVER_URL   "serverUrl"        join a remote server instead
-//                                                         of the embedded one
+//   --server=<url>   FATE_SERVER_URL   "serverUrl"        another server; "local" = the embedded
+//                                                         one. Default: the online world (online.ts)
 //   --local                                               force the embedded server
 //   --data-dir=<p>   FATE_DATA_DIR     "dataDir"          embedded server save folder
 //   live AI director (embedded server), env name = settings.json key:
@@ -22,8 +22,10 @@
 //   --devtools       FATE_DEVTOOLS=1                      allow F12 developer tools
 // ============================================================================
 
+import { ONLINE_SERVER } from './online';
+
 export interface DesktopSettings {
-  /** Remote game server (ws://, wss://, http:// or https://, path /ws implied). Empty = embedded. */
+  /** Game server (ws://, wss://, http:// or https://, path /ws implied). Empty = the online world (embedded if there is none), "local" = embedded. */
   serverUrl?: string;
   /** Enables Claude in the embedded server's AI director (same as ANTHROPIC_API_KEY). */
   anthropicApiKey?: string;
@@ -52,6 +54,8 @@ export type AiEnvKey = (typeof AI_ENV_KEYS)[number];
 export interface LaunchConfig {
   /** Websocket URL of a remote server, or null to run the embedded server. */
   remoteUrl: string | null;
+  /** remoteUrl is the official online world: also take the newest game client from it. */
+  online: boolean;
   dataDir: string;
   anthropicApiKey: string | null;
   /** AI env for the embedded server: every AI_ENV_KEYS entry that is set (env wins over settings.json). */
@@ -145,12 +149,15 @@ export function resolveLaunchConfig(
   env: Readonly<Record<string, string | undefined>>,
   settings: DesktopSettings,
   defaultDataDir: string,
+  onlineServer: string = ONLINE_SERVER,
 ): LaunchConfig {
   const serverFlag = flag(argv, 'server');
   const forceLocal = flag(argv, 'local') !== undefined;
-  const serverInput = forceLocal ? null
+  const chosen = (forceLocal ? 'local'
     : typeof serverFlag === 'string' ? serverFlag
-    : env.FATE_SERVER_URL ?? settings.serverUrl ?? null;
+    : env.FATE_SERVER_URL || settings.serverUrl || '').trim();
+  const onlineUrl = normalizeServerUrl(onlineServer);
+  const remoteUrl = chosen.toLowerCase() === 'local' ? null : normalizeServerUrl(chosen) ?? onlineUrl;
   const dataFlag = flag(argv, 'data-dir');
   const aiEnv: Partial<Record<AiEnvKey, string>> = {};
   for (const k of AI_ENV_KEYS) {
@@ -158,7 +165,8 @@ export function resolveLaunchConfig(
     if (v) aiEnv[k] = v;
   }
   return {
-    remoteUrl: normalizeServerUrl(serverInput),
+    remoteUrl,
+    online: remoteUrl !== null && remoteUrl === onlineUrl,
     dataDir: (typeof dataFlag === 'string' ? dataFlag : undefined) || env.FATE_DATA_DIR || settings.dataDir || defaultDataDir,
     anthropicApiKey: aiEnv.ANTHROPIC_API_KEY ?? null,
     aiEnv,

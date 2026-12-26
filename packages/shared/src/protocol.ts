@@ -15,7 +15,9 @@ export interface InputState {
 }
 
 export type C2S =
-  | { t: 'hello'; token?: string; client: string }
+  | { t: 'hello'; token?: string; client: string; /** understands packed snapshots and compressed binary frames (netcode.ts) */ packed?: boolean }
+  | { t: 'makeLoginCode' }                                     // new code for playing this account on another device; replaces the old one
+  | { t: 'useLoginCode'; code: string }                        // answered with `account`, or error `login_code`
   | { t: 'checkName'; name: string }                           // availability only, never rank
   | { t: 'createCharacter'; name: string }
   | { t: 'login'; token: string; charId?: string }              // charId: pick a character from the roster (default: last played)
@@ -77,7 +79,9 @@ export interface CharacterSummary {
 }
 
 export type S2C =
-  | { t: 'welcome'; serverTime: number; version: string }
+  | { t: 'welcome'; serverTime: number; version: string; /** changes when the server ships a new web client */ build?: string }
+  | { t: 'loginCode'; code: string }
+  | { t: 'account'; token: string }                              // the login code was right: this device now plays that account
   | { t: 'nameCheck'; name: string; available: boolean; reason?: string; omen?: string }
   | { t: 'characterCreated'; token: string; character: CharacterState; reveal: { rank: Rank; rankPower: number; concept: string; omen: string } }
   | { t: 'loggedIn'; character: CharacterState }

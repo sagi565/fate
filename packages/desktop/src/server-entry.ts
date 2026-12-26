@@ -9,6 +9,7 @@
 // Env: FATE_PORT (0 = any free port)  FATE_PORT_FALLBACK=1 (busy port → any free one)
 //      FATE_HOST (127.0.0.1; the desktop app passes 0.0.0.0 for LAN play)  FATE_DATA_DIR
 //      FATE_STATIC_DIR (optional client build to serve over HTTP)  FATE_DEV=1
+//      FATE_STORE=sqlite  FATE_CLIENT_IP_HEADER  FATE_MAX_CONN_PER_IP (online world, see docs/online.md)
 //      FATE_STAFF_TOKENS  GEMINI_API_KEY / GROQ_API_KEY / … (see server/src/ai/providers.ts)
 //
 // Protocol with the parent (IPC, when forked):
@@ -51,14 +52,14 @@ const tell = (msg: ChildMessage): void => {
 let server: RunningServer | null = null;
 let closing = false;
 
-async function shutdown(reason: string): Promise<void> {
+async function shutdown(reason: string, code = 0): Promise<void> {
   if (closing) return;
   closing = true;
   defaultLog('desktop', `${reason}: saving and shutting down`);
-  const hardStop = setTimeout(() => process.exit(0), 8000);
+  const hardStop = setTimeout(() => process.exit(code), 8000);
   hardStop.unref();
   try { await server?.close(); } catch (err) { console.error('[desktop] close failed', err); }
-  process.exit(0);
+  process.exit(code);
 }
 
 async function main(): Promise<void> {
@@ -99,6 +100,11 @@ process.on('message', (msg: ParentMessage) => {
 process.on('disconnect', () => void shutdown('parent disconnected'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
+// A bug nobody caught: save everyone and exit with an error, so the host starts a fresh server.
+process.on('uncaughtException', (err) => {
+  console.error('[fate] uncaught exception', err);
+  void shutdown('crash', 1);
+});
 
 main().catch((err: unknown) => {
   tell({ type: 'error', message: err instanceof Error ? err.message : String(err) });

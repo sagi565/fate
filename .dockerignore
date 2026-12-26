@@ -1,0 +1,10 @@
+.git
+.claude
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+*.bundle
+data
+release
+docs
+.env*
