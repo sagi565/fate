@@ -52,12 +52,25 @@ export interface FxApi {
   update(time: number, dt: number): void;
 }
 
+export type SfxName = SkillDefVisualSfx | 'jump' | 'land' | 'hit' | 'crit' | 'pickup' | 'levelup' | 'ui_click' | 'ui_open' | 'ui_close' | 'portal' | 'death' | 'coin' | 'rank_reveal' | 'error'
+  | 'step' | 'climb' | 'heartbeat'      // 'step' and 'land' follow the ground of the current map
+  | 'potion_hp' | 'potion_mp' | 'elixir' | 'scroll' | 'equip_weapon' | 'equip_armor' | 'unequip' | 'buy' | 'sell'
+  | 'quest_accept' | 'quest_ready' | 'quest_done' | 'loot_rare' | 'loot_epic' | 'loot_legendary' | 'boss_down'
+  | 'chat' | 'chat_party' | 'whisper' | 'party_join';
+
 export interface AudioApi {
   unlock(): void;                       // call on first user gesture
-  sfx(name: SkillDefVisualSfx | 'jump' | 'land' | 'hit' | 'crit' | 'pickup' | 'levelup' | 'ui_click' | 'ui_open' | 'ui_close' | 'portal' | 'death' | 'coin' | 'rank_reveal' | 'error', opts?: { x?: number; volume?: number }): void;
+  sfx(name: SfxName, opts?: { x?: number; volume?: number }): void;
   music(key: string | null): void;      // procedural theme per map / event
   leitmotif(genome: Pick<NameGenome, 'seed' | 'temperament' | 'elements'>): void; // 3-4s personal motif
   setVolume(kind: 'master' | 'music' | 'sfx', v: number): void;
+  // Optional, so mocks stay small; core/modules.ts always provides them (see core/world/soundscape.ts).
+  /** World-x the player hears from (camera centre) and the visible width: places every `x` in stereo. */
+  setListener?(x: number, viewWidth?: number): void;
+  /** Creature voice by body shape; `size` is MobDef.look.size. 'roar' announces a boss. */
+  creature?(shape: MobDef['look']['shape'], act: 'hurt' | 'attack' | 'death' | 'roar', opts?: { x?: number; size?: number; boss?: boolean; volume?: number }): void;
+  /** Crossfades to a biome's ambience and sets the ground underfoot. null = silence. */
+  ambience?(biome: MapDef['biome'] | null, opts?: { town?: boolean }): void;
 }
 export type SkillDefVisualSfx = SkillDef['visual']['sfx'];
 

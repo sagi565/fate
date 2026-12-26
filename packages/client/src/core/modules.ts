@@ -53,7 +53,7 @@ export interface Modules {
 
 const ART_KEYS = ['ensureCharacter', 'ensureMob', 'ensureNpc', 'buildMap', 'ensureVisual', 'itemIcon', 'portrait', 'rankBadge'] as const;
 const FX_KEYS = ['attach', 'playSkill', 'syncProjectiles', 'syncSummons', 'syncZones', 'damage', 'death', 'levelUp', 'rankAura', 'worldEvent', 'hitStop', 'shake', 'update'] as const;
-const AUDIO_KEYS = ['unlock', 'sfx', 'music', 'leitmotif', 'setVolume'] as const;
+const AUDIO_KEYS = ['unlock', 'sfx', 'music', 'leitmotif', 'setVolume', 'setListener', 'creature', 'ambience'] as const;
 const UI_KEYS = ['mount', 'isTyping'] as const;
 
 function hasMethods(v: unknown, keys: readonly string[]): boolean {
