@@ -187,8 +187,8 @@ describe('analyzeNameWithAi', () => {
   it('always sends the whole name, never a piece', async () => {
     const calls: string[] = [];
     const j = judge(calls, { C: 70, A: 70, P: 50, words: 2 });
-    for (const n of ['ZorblaxWolf', 'Hitler', 'silverman']) await analyzeNameWithAi(n, j);
-    expect(calls).toEqual(['ZorblaxWolf', 'Hitler', 'silverman']);
+    for (const n of ['ZorblaxWolf', 'Kazuha', 'silverman']) await analyzeNameWithAi(n, j);
+    expect(calls).toEqual(['ZorblaxWolf', 'Kazuha', 'silverman']);
   });
 
   it('a judged pair still pays for its two words and stays under A', async () => {
