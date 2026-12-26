@@ -5,60 +5,12 @@
 // test suite verifies every platform, rope, portal, spawn and NPC is reachable
 // and attached to a real surface.
 // ============================================================================
-import type { Biome, MapDef, NpcDef, Platform, Portal, Rank, Rope, SpawnDef } from '@fate/shared';
+import type { MapDef, Rank } from '@fate/shared';
+import { MapBuilder } from './mapBuilder';
+import { WILD_MAPS } from './maps-wild';
+import { ARCANE_MAPS } from './maps-arcane';
 
-export const TIER = 64;
-/** Visible ground depth under groundY (map.height − groundY). */
-export const FLOOR_DEPTH = 100;
-
-class MapBuilder {
-  readonly platforms: Platform[] = [];
-  readonly ropes: Rope[] = [];
-  readonly portals: Portal[] = [];
-  readonly npcs: NpcDef[] = [];
-  readonly spawns: SpawnDef[] = [];
-  constructor(readonly groundY: number) {}
-  // NOTE: every map keeps FLOOR_DEPTH (100px) of ground below groundY so the bottom HUD never covers
-  // the player's nameplate when the camera is clamped to the map's bottom edge.
-
-  y(tier: number): number { return this.groundY - tier * TIER; }
-
-  /** One row of one-way platforms on a tier: [x, w] pairs. */
-  row(tier: number, ...segs: [number, number][]): this {
-    for (const [x, w] of segs) this.platforms.push({ x, y: this.y(tier), w, oneWay: true });
-    return this;
-  }
-  /** A solid platform (cannot be dropped through). */
-  solid(tier: number, x: number, w: number): this {
-    this.platforms.push({ x, y: this.y(tier), w, oneWay: false });
-    return this;
-  }
-  rope(x: number, fromTier: number, toTier: number): this {
-    this.ropes.push({ x, y1: this.y(toTier), y2: this.y(fromTier) });
-    return this;
-  }
-  spawn(mobId: string, tier: number, x: number, w: number, count: number, respawnMs = 7000): this {
-    this.spawns.push({ mobId, x, y: this.y(tier), w, count, respawnMs });
-    return this;
-  }
-  portal(id: string, x: number, tier: number, toMap: string, toPortal: string, label: string, rankReq?: Rank): this {
-    this.portals.push({ id, x, y: this.y(tier), toMap, toPortal, label, ...(rankReq ? { rankReq } : {}) });
-    return this;
-  }
-  npc(n: Omit<NpcDef, 'y'> & { tier?: number }): this {
-    const { tier = 0, ...rest } = n;
-    this.npcs.push({ ...rest, y: this.y(tier) });
-    return this;
-  }
-  build(meta: { id: string; name: string; biome: Biome; width: number; height: number; levelRange: [number, number]; music: string; pvp?: MapDef['pvp']; town?: boolean; rankReq?: Rank }): MapDef {
-    return {
-      id: meta.id, name: meta.name, biome: meta.biome, width: meta.width, height: meta.height, groundY: this.groundY,
-      platforms: this.platforms, ropes: this.ropes, portals: this.portals, npcs: this.npcs, spawns: this.spawns,
-      pvp: meta.pvp ?? 'none', town: meta.town ?? false, music: meta.music, levelRange: meta.levelRange,
-      ...(meta.rankReq ? { rankReq: meta.rankReq } : {}),
-    };
-  }
-}
+export { TIER, FLOOR_DEPTH } from './mapBuilder';
 
 const POTIONS = ['potion_hp_s', 'potion_hp_m', 'potion_hp_l', 'potion_mp_s', 'potion_mp_m', 'potion_mp_l', 'elixir', 'scroll_return'];
 const WEAPON_KINDS = ['sword', 'staff', 'fists', 'shuriken', 'bow', 'scythe', 'ball', 'pan', 'claws', 'book', 'hammer'];
@@ -82,6 +34,7 @@ const hearthmere = new MapBuilder(672)
   .portal('p_snow', 1600, 2, 'frostveil_ridge', 'p_town', 'Frostveil Ridge')
   .portal('p_arena', 1700, 0, 'crucible_arena', 'p_town', 'The Crucible')
   .portal('p_contested', 2000, 0, 'shattered_march', 'p_town', 'The Shattered March')
+  .portal('p_port', 380, 2, 'port_brineholm', 'p_town', 'Port Brineholm')
   .portal('p_spire', 1300, 4, 'upper_spire', 'p_town', 'Upper Spire', 'A')
   .npc({ id: 'npc_apothecary', name: 'Mira the Apothecary', x: 340, role: 'shop', shopItems: POTIONS,
     lines: ['Red for the body, blue for the mind. Gold for when you are about to do something foolish.'],
@@ -159,7 +112,8 @@ const meadow = new MapBuilder(672)
   .spawn('pollen_bat', 3, 1580, 200, 2)
   .portal('p_town', 80, 0, 'town_hearthmere', 'p_meadow', 'Hearthmere')
   .portal('p_reed', 2720, 0, 'lowlands_reedmarsh', 'p_meadow', 'Reedmarsh')
-  .portal('p_forest', 1380, 5, 'whisperbark_wood', 'p_meadow', 'Whisperbark Wood');
+  .portal('p_forest', 1380, 5, 'whisperbark_wood', 'p_meadow', 'Whisperbark Wood')
+  .portal('p_amber', 2290, 3, 'amberleaf_vale', 'p_meadow', 'Amberleaf Vale');
 
 const wood = new MapBuilder(852)
   .row(1, [200, 300], [700, 260], [1200, 300], [1800, 280], [2400, 300])
@@ -174,6 +128,7 @@ const wood = new MapBuilder(852)
   .spawn('hollow_wisp', 4, 1380, 200, 2).spawn('hollow_wisp', 5, 840, 280, 3)
   .portal('p_town', 80, 0, 'town_hearthmere', 'p_forest', 'Hearthmere')
   .portal('p_meadow', 2920, 0, 'sunpetal_meadow', 'p_forest', 'Sunpetal Meadow')
+  .portal('p_gloam', 2680, 4, 'gloamveil_cemetery', 'p_wood', 'Gloamveil Cemetery')
   .portal('p_hollow', 1520, 6, 'mossheart_hollow', 'p_wood', 'Mossheart Hollow')
   .npc({ id: 'npc_woodwarden', name: 'Warden Sefa', x: 220, role: 'quest',
     lines: ['Something in the Hollow is eating the light. The trees whisper a name: Bramblemaw.'],
@@ -199,7 +154,8 @@ const dunes = new MapBuilder(672)
   .spawn('glassback_slime', 1, 1900, 300, 3)
   .portal('p_town', 80, 0, 'town_hearthmere', 'p_desert', 'Hearthmere')
   .portal('p_volcano', 2920, 0, 'cinderforge_caldera', 'p_dunes', 'Cinderforge Caldera')
-  .portal('p_ruins', 1580, 4, 'hollow_crown_ruins', 'p_dunes', 'Hollow Crown Ruins');
+  .portal('p_ruins', 1580, 4, 'hollow_crown_ruins', 'p_dunes', 'Hollow Crown Ruins')
+  .portal('p_prism', 1110, 3, 'prism_caverns', 'p_dunes', 'Prism Caverns');
 
 const ridge = new MapBuilder(852)
   .row(1, [300, 400], [900, 300], [2200, 300])
@@ -213,7 +169,8 @@ const ridge = new MapBuilder(852)
   .spawn('glacier_sentinel', 3, 700, 300, 2).spawn('glacier_sentinel', 5, 1500, 300, 2).spawn('rimefang', 1, 2200, 300, 3)
   .spawn('snowveil_wraith', 6, 1700, 300, 2)
   .portal('p_town', 80, 0, 'town_hearthmere', 'p_snow', 'Hearthmere')
-  .portal('p_ruins', 1960, 6, 'hollow_crown_ruins', 'p_ridge', 'Hollow Crown Ruins');
+  .portal('p_ruins', 1960, 6, 'hollow_crown_ruins', 'p_ridge', 'Hollow Crown Ruins')
+  .portal('p_storm', 2720, 0, 'thunderroost_peaks', 'p_ridge', 'Thunderroost Peaks');
 
 const caldera = new MapBuilder(672)
   .row(1, [200, 280], [700, 240], [1700, 240], [2100, 280])
@@ -239,6 +196,7 @@ const ruins = new MapBuilder(852)
   .portal('p_dunes', 80, 0, 'glasswind_dunes', 'p_ruins', 'Glasswind Dunes')
   .portal('p_ridge', 2920, 0, 'frostveil_ridge', 'p_ruins', 'Frostveil Ridge')
   .portal('p_abyss', 1000, 5, 'the_underdeep', 'p_ruins', 'The Underdeep')
+  .portal('p_foundry', 2160, 2, 'clockwork_foundry', 'p_ruins', 'The Clockwork Foundry')
   .portal('p_contested', 2700, 4, 'shattered_march', 'p_ruins', 'The Shattered March');
 
 const underdeep = new MapBuilder(852)
@@ -322,6 +280,8 @@ export const MAPS: MapDef[] = [
   court.build({ id: 'sovereign_court', name: 'Sovereign Court', biome: 'palace', width: 2400, height: 772, levelRange: [120, 200], music: 'zone_court', rankReq: 'S' }),
   march.build({ id: 'shattered_march', name: 'The Shattered March', biome: 'ruins', width: 2800, height: 772, levelRange: [30, 90], music: 'pvp_contested', pvp: 'contested' }),
   arena.build({ id: 'crucible_arena', name: 'The Crucible', biome: 'city', width: 1600, height: 772, levelRange: [1, 200], music: 'pvp_arena', pvp: 'arena' }),
+  ...WILD_MAPS,
+  ...ARCANE_MAPS,
 ];
 
 export const MAP_INDEX: ReadonlyMap<string, MapDef> = new Map(MAPS.map((m) => [m.id, m]));

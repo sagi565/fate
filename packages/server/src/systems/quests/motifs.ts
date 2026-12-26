@@ -262,4 +262,12 @@ export const HUNT_EPITHETS: Record<string, string[]> = {
   sky: ['Stormwing', 'the Untethered'],
   abyss: ['the Lightless', 'Voidmother'],
   palace: ['the Usurper', 'Gilded Terror'],
+  autumn: ['Russetmaw', 'the Last Harvest', 'Old Kindling'],
+  coast: ['Saltjaw', 'the Wrecker', 'Tidebreaker'],
+  coral: ['the Sunken', 'Pearlfang', 'Deepsinger'],
+  storm: ['Thunderborn', 'the Unbowed', 'Skysplitter'],
+  haunted: ['Gravewalker', 'the Unburied', 'Mournclaw'],
+  crystal: ['Prismheart', 'the Flawless', 'Shardmother'],
+  clockwork: ['the Overwound', 'Rustking', 'Geargrinder'],
+  astral: ['the Unmapped', 'Starfall', 'Nightweaver'],
 };

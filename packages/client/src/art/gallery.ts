@@ -131,7 +131,7 @@ function heroSection() {
   }
 }
 
-const MOB_SHAPES: MobShape[] = ['slime', 'mushroom', 'wolf', 'golem', 'bat', 'spirit', 'knight', 'dragon', 'plant', 'imp'];
+const MOB_SHAPES: MobShape[] = (new URLSearchParams(location.search).get('shapes')?.split(',') as MobShape[] | undefined) ?? ['fox', 'crab', 'bird', 'jelly', 'serpent', 'treant', 'skeleton', 'spider', 'beetle', 'automaton', 'watcher', 'mimic', 'slime', 'mushroom', 'wolf', 'golem', 'bat', 'spirit', 'knight', 'dragon', 'plant', 'imp'];
 export function sampleMob(shape: MobShape, i: number, boss = false, element = 'none', palette: MobDef['look']['palette'] = {}): MobDef {
   return {
     id: `${shape}_${i}${boss ? '_boss' : ''}`, name: shape, level: 1, hp: 10, atk: 1, def: 1, xp: 1, glyph: [1, 2], speed: 60,
@@ -176,8 +176,9 @@ function mobsSection() {
   }
 }
 
-const BIOMES: Biome[] = ['meadow', 'forest', 'city', 'desert', 'snow', 'volcano', 'ruins', 'sky', 'abyss', 'palace'];
-const BIOME_MOB: Record<Biome, MobShape> = { meadow: 'slime', forest: 'mushroom', city: 'imp', desert: 'golem', snow: 'wolf', volcano: 'dragon', ruins: 'knight', sky: 'bat', abyss: 'spirit', palace: 'knight' };
+const BIOMES: Biome[] = ['meadow', 'forest', 'city', 'desert', 'snow', 'volcano', 'ruins', 'sky', 'abyss', 'palace', 'autumn', 'coast', 'coral', 'storm', 'haunted', 'crystal', 'clockwork', 'astral'];
+const BIOME_MOB: Record<Biome, MobShape> = { meadow: 'slime', forest: 'mushroom', city: 'imp', desert: 'golem', snow: 'wolf', volcano: 'dragon', ruins: 'knight', sky: 'bat', abyss: 'spirit', palace: 'knight',
+  autumn: 'fox', coast: 'crab', coral: 'jelly', storm: 'bird', haunted: 'skeleton', crystal: 'beetle', clockwork: 'automaton', astral: 'watcher' };
 export function sampleMap(biome: Biome): MapDef {
   const town = biome === 'city' || biome === 'palace';
   return {
@@ -307,6 +308,50 @@ function phaserSection() {
     callbacks: { postBoot: () => setTimeout(() => ((window as unknown as { __phaserReady: boolean }).__phaserReady = true), 1500) } });
 }
 
+// Real game content (server catalogues), so layouts and palettes are judged exactly as shipped.
+const CONTENT = import.meta.glob<Record<string, unknown>>('../../../server/src/content/{maps,mobs,items}.ts');
+async function content<T>(file: string, key: string): Promise<T[]> { return (await CONTENT[`../../../server/src/content/${file}.ts`]())[key] as T[]; }
+const ids = () => new URLSearchParams(location.search).get('ids')?.split(',');
+
+/** ?only=bestiary&ids=a,b&z=3 — real MobDefs: one frame of every animation. */
+async function bestiarySection() {
+  const row = section('Bestiary (real MobDefs: idle, walk, attack ×2, hit, dead)');
+  const z = Number(new URLSearchParams(location.search).get('z') ?? 3);
+  for (const mob of (await content<MobDef>('mobs', 'MOBS')).filter((m) => !ids() || ids()!.includes(m.id))) {
+    const sh = buildMobSheet(mob), K = resOf(sh.canvas);
+    const picks = [sh.anims.idle.start, sh.anims.walk.start + 2, sh.anims.attack.start + 1, sh.anims.attack.start + 2, sh.anims.hit.start + 1, sh.anims.dead.start + 1];
+    const c = document.createElement('canvas'); c.width = sh.frameW * z * picks.length; c.height = sh.frameH * z; c.className = 'stage';
+    const x = c.getContext('2d')!;
+    picks.forEach((f, i) => x.drawImage(sh.canvas, (f % sh.cols) * sh.frameW * K, Math.floor(f / sh.cols) * sh.frameH * K, sh.frameW * K, sh.frameH * K, i * sh.frameW * z, 0, sh.frameW * z, sh.frameH * z));
+    card(row, c, `${mob.name} — Lv ${mob.level} ${mob.element} ${mob.look.shape}`);
+  }
+}
+
+/** ?only=world&ids=saltwind_coast&cx=400&z=2 — real maps with their mobs and NPCs standing on them. */
+async function worldSection() {
+  const q = new URLSearchParams(location.search);
+  const z = Number(q.get('z') ?? 2);
+  const row = section('World (real maps)');
+  const mobs = new Map((await content<MobDef>('mobs', 'MOBS')).map((m) => [m.id, m]));
+  for (const map of (await content<MapDef>('maps', 'MAPS')).filter((m) => !ids() || ids()!.includes(m.id))) {
+    for (const cx of (q.get('cx') ?? '300').split(',').map(Number)) {
+      const camY = Number(q.get('cy') ?? map.groundY - 360 * 0.78);
+      const { canvas } = renderMapPreview(map, cx, camY);
+      const x = canvas.getContext('2d')!;
+      const put = (src: HTMLCanvasElement, sx: number, sy: number, w: number, h: number, wx: number, wy: number) => { const K = resOf(src); x.drawImage(src, sx * K, sy * K, w * K, h * K, wx - cx - w / 2, wy - camY - h, w, h); };
+      for (const s of map.spawns) { const m = mobs.get(s.mobId)!; const sh = buildMobSheet(m); for (let i = 0; i < s.count; i++) put(sh.canvas, sh.frameW * (i % 4), 0, sh.frameW, sh.frameH, s.x + (s.w * (i + 0.5)) / s.count, s.y + 3); }
+      for (const n of map.npcs) { const sh = buildCharacterSheet(npcLook(n)); const [sx, sy, w, h] = frameRect(sh.anims.idle.start); put(sh.canvas, sx, sy, w, h, n.x, n.y + 3); }
+      card(row, scaled(canvas, z), `${map.name} @${cx}`);
+    }
+  }
+}
+
+/** ?only=catalogue&ids=... — every real item icon with its name. */
+async function catalogueSection() {
+  const row = section('Item catalogue (real ItemDefs)');
+  for (const it of (await content<ItemDef>('items', 'ITEMS')).filter((i) => !ids() || ids()!.some((p) => i.id.startsWith(p)))) card(row, scaled(renderIcon(it), 3), it.name);
+}
+
 function perfSection() {
   const row = section('Perf');
   const t0 = performance.now();
@@ -323,6 +368,7 @@ function perfSection() {
 }
 
 const only = new URLSearchParams(location.search).get('only');
-const SECTIONS: Record<string, () => void> = { chars: charactersSection, hero: heroSection, anims: animInspector, mobs: mobsSection, maps: mapsSection, visuals: visualsSection, icons: iconsSection, badges: badgesSection, live: phaserSection, perf: perfSection };
-for (const [k, fn] of Object.entries(SECTIONS)) if (!only || only.split(',').includes(k)) fn();
+const SECTIONS: Record<string, () => void | Promise<void>> = { chars: charactersSection, hero: heroSection, anims: animInspector, mobs: mobsSection, maps: mapsSection, visuals: visualsSection, icons: iconsSection, badges: badgesSection, live: phaserSection, perf: perfSection, bestiary: bestiarySection, world: worldSection, catalogue: catalogueSection };
+const ON_DEMAND = new Set(['bestiary', 'world', 'catalogue']);
+for (const [k, fn] of Object.entries(SECTIONS)) if (only ? only.split(',').includes(k) : !ON_DEMAND.has(k)) await fn();
 (window as unknown as { __galleryReady: boolean }).__galleryReady = true;

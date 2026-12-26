@@ -5,9 +5,11 @@ import type { AttackSource, BuffInst, Combatant, DrEntry, StatusInst, Team } fro
 const SHAPE_BOX: Record<MobDef['look']['shape'], [number, number]> = {
   slime: [30, 24], mushroom: [28, 32], wolf: [40, 28], golem: [40, 46], bat: [28, 20], spirit: [26, 32],
   knight: [28, 46], dragon: [60, 44], plant: [30, 40], imp: [24, 30],
+  fox: [38, 28], crab: [42, 28], bird: [34, 28], jelly: [28, 34], serpent: [44, 38], treant: [40, 52],
+  skeleton: [28, 44], spider: [44, 28], beetle: [38, 28], automaton: [36, 46], watcher: [34, 36], mimic: [36, 32],
 };
-const FLYERS = new Set<MobDef['look']['shape']>(['bat', 'spirit', 'dragon']);
-const AGGRESSIVE = new Set<MobDef['look']['shape']>(['wolf', 'imp', 'knight', 'dragon']);
+const FLYERS = new Set<MobDef['look']['shape']>(['bat', 'spirit', 'dragon', 'bird', 'jelly', 'watcher']);
+const AGGRESSIVE = new Set<MobDef['look']['shape']>(['wolf', 'imp', 'knight', 'dragon', 'fox', 'serpent', 'skeleton', 'spider', 'mimic']);
 
 export interface Home { minX: number; maxX: number; y: number }
 

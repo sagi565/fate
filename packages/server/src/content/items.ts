@@ -329,6 +329,16 @@ const REGALIA: ItemDef[] = [
   },
 ];
 
+/** Boss trophies (SCAFFOLD stats: same budget as the tier accessory of their level). */
+const BOSS_ACCESSORIES: ItemDef[] = ([
+  ['barnacle_band', 'Barnacle Band', 3, undefined], ['tidesong_pearl', 'Tidesong Pearl', 3, undefined], ['widows_locket', "Widow's Locket", 4, 'C'],
+  ['perpetual_watch', 'Perpetual Watch', 4, 'C'], ['stormcaller_plume', 'Stormcaller Plume', 4, 'C'], ['ninth_star', 'The Ninth Star', 5, 'B'],
+] as [string, string, Tier, Rank | undefined][]).map(([id, name, tier, rankReq]) => ({
+  id: `arm_accessory_${id}`, name, kind: 'equip', slot: 'accessory', rarity: TIER_TABLE[tier].rarity, levelReq: TIER_TABLE[tier].level, ...(rankReq ? { rankReq } : {}),
+  price: TIER_TABLE[tier].price, icon: `armor:accessory:${id}`, description: name,
+  stats: { def: round(ARMOR_POWER[tier] * 0.25), fte: round(tier * tier * 1.2) + tier, hp: tier * 25, mp: tier * 25 },
+}));
+
 const buff = (stat: BuffComp['stat'], pct: number, minutes: number): BuffComp =>
   ({ type: 'buff', target: 'self', stat, pct, durationMs: minutes * 60_000 });
 
@@ -390,6 +400,17 @@ const MATERIAL_SPECS: MatSpec[] = [
   { id: 'mat_dragon_scale', name: 'Dragon Scale', rarity: 'epic', level: 90, price: 2_400, icon: 'material:scale', description: 'Shed by something that should not exist anymore.' },
   { id: 'mat_fate_thread', name: 'Thread of Fate', rarity: 'epic', level: 80, price: 3_000, icon: 'material:thread', description: 'A golden thread pulled loose from someone’s destiny.' },
   { id: 'mat_undercroft_shard', name: 'Undercroft Shard', rarity: 'rare', level: 20, price: 900, icon: 'material:undershard', description: 'Mined only in the Undercroft, where the low-born dig. Even Sovereigns must buy it.' },
+  // Content v5 — the wild coast, the arcane depths and the sky above them.
+  { id: 'mat_fox_tail', name: 'Emberbrush Tail', rarity: 'common', level: 14, price: 26, icon: 'material:tail', description: 'A plume of russet fur that stays warm all winter.' },
+  { id: 'mat_amber_sap', name: 'Amber Sap', rarity: 'uncommon', level: 20, price: 65, icon: 'material:amber', description: 'Slow gold. Something small is sleeping inside.' },
+  { id: 'mat_crab_shell', name: 'Brine Shell', rarity: 'common', level: 22, price: 45, icon: 'material:shell', description: 'Salt-scoured and harder than it looks.' },
+  { id: 'mat_old_bone', name: 'Old Bone', rarity: 'common', level: 30, price: 60, icon: 'material:bone', description: 'It has been buried more than once.' },
+  { id: 'mat_grave_silk', name: 'Grave Silk', rarity: 'uncommon', level: 34, price: 130, icon: 'material:webbing', description: 'Finer than linen, stronger than regret.' },
+  { id: 'mat_pearl', name: 'Moonwake Pearl', rarity: 'rare', level: 40, price: 340, icon: 'material:pearl', description: 'It holds the light of one particular tide.' },
+  { id: 'mat_prism_shard', name: 'Prism Shard', rarity: 'rare', level: 50, price: 380, icon: 'material:prism', description: 'White light goes in. A choir of colours comes out.' },
+  { id: 'mat_brass_cog', name: 'Brass Cog', rarity: 'uncommon', level: 62, price: 420, icon: 'material:cog', description: 'Still turning. Nobody wound it.' },
+  { id: 'mat_storm_feather', name: 'Storm Feather', rarity: 'rare', level: 78, price: 1100, icon: 'material:stormfeather', description: 'Your hair stands up when you hold it.' },
+  { id: 'mat_star_fragment', name: 'Star Fragment', rarity: 'epic', level: 105, price: 4200, icon: 'material:star', description: 'A piece of a sky that has not been drawn yet.' },
   // Sovereign Court — the rarest materials, found only where the S walk.
   { id: 'mat_court_silk', name: 'Court Silk', rarity: 'epic', level: 100, price: 12_000, icon: 'material:silk', description: 'Woven in the Sovereign Court from moonlight and obedience.' },
   { id: 'mat_starlight_ingot', name: 'Starlight Ingot', rarity: 'epic', level: 110, price: 18_000, icon: 'material:ingot', description: 'Smelted from a fallen star in the Court forges.' },
@@ -429,6 +450,7 @@ export const ITEMS: ItemDef[] = [
   ...weaponItems(),
   ...armorItems(),
   ...REGALIA,
+  ...BOSS_ACCESSORIES,
   ...MATERIALS,
   ...COSMETICS,
 ];

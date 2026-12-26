@@ -4,10 +4,14 @@ import { makeCanvas, ctx2d } from '../core/raster';
 import { artRes, tagRes } from '../core/res';
 import { addCanvasTexture } from '../phaser';
 import { rng, Rng } from '../core/rng';
+import { WILD_AMBIENT, WILD_AMBIENT_TEX } from './themes-wild';
+import { ARCANE_AMBIENT, ARCANE_AMBIENT_TEX } from './themes-arcane';
 
-interface Spec { tex: string; n: number; vx: [number, number]; vy: [number, number]; sway: number; add: boolean; blink: boolean; spin: boolean; alpha: [number, number] }
+export type AmbientPainter = (x: CanvasRenderingContext2D) => void;
+export interface AmbientSpec { tex: string; n: number; vx: [number, number]; vy: [number, number]; sway: number; add: boolean; blink: boolean; spin: boolean; alpha: [number, number] }
 
-const SPECS: Record<string, Spec> = {
+const SPECS: Record<string, AmbientSpec> = {
+  ...WILD_AMBIENT, ...ARCANE_AMBIENT,
   pollen: { tex: 'dot_y', n: 26, vx: [-4, 6], vy: [-6, -1], sway: 8, add: true, blink: true, spin: false, alpha: [0.4, 0.8] },
   leaves: { tex: 'leaf', n: 18, vx: [6, 20], vy: [10, 22], sway: 14, add: false, blink: false, spin: true, alpha: [0.8, 1] },
   dust: { tex: 'dot_w', n: 20, vx: [-3, 3], vy: [-2, 2], sway: 4, add: false, blink: false, spin: false, alpha: [0.2, 0.4] },
@@ -37,6 +41,7 @@ export function ambientTextures(scene: Phaser.Scene) {
     g.addColorStop(0, color); g.addColorStop(0.3, color); g.addColorStop(0.32, `rgba(255,255,255,${glowA * 0.5})`); g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g; x.fillRect(0, 0, r * 4, r * 4);
   });
+  for (const [key, [w, h, draw]] of Object.entries({ ...WILD_AMBIENT_TEX, ...ARCANE_AMBIENT_TEX })) mk(key, w, h, draw);
   dot('dot_y', '#fff4a0', 0.9);
   dot('dot_w', '#e8e0d0', 0.6, 0.2);
   mk('streak', 7, 2, (x) => {
@@ -77,7 +82,7 @@ interface Part { img: Phaser.GameObjects.Image; x: number; y: number; vx: number
 
 export class AmbientSystem {
   private parts: Part[] = [];
-  private spec: Spec;
+  private spec: AmbientSpec;
   private R: Rng;
   private init = false;
   constructor(private scene: Phaser.Scene, kind: string, seed: number) {

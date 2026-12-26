@@ -108,6 +108,10 @@ const BIOME_SKY: Record<Biome, [string, string, string]> = {
   snow: ['#a8c8e8', '#f4f8ff', '#e8f0f8'], volcano: ['#401818', '#c05030', '#3a2a2a'],
   ruins: ['#6a6a8a', '#c8c0b0', '#6a6a5a'], sky: ['#5aa8f0', '#ffffff', '#f0f4ff'],
   abyss: ['#0a0818', '#3a2858', '#2a2038'], palace: ['#2a1a48', '#d8a8f0', '#b08ad0'],
+  autumn: ['#e8a860', '#fff0c8', '#a86a30'], coast: ['#5ab8e8', '#e8f8f0', '#e8d098'],
+  coral: ['#0a3a6a', '#4ab8c8', '#d88a90'], storm: ['#2a3048', '#8a90b0', '#6a7080'],
+  haunted: ['#1a1a30', '#6a6a8a', '#4a5048'], crystal: ['#1a1440', '#8a6ad8', '#5a5a9a'],
+  clockwork: ['#3a2418', '#c89058', '#7a5a3a'], astral: ['#0a0a30', '#5a4aa0', '#4a4a80'],
 };
 
 export const fallbackArt: ArtApi = {

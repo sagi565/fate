@@ -18,6 +18,8 @@ function hueToward(c: RGB, target: RGB, t: number): RGB {
   return hslToRgb(h + d * t, s + (ts - s) * t * 0.5, l + (tl - l) * t * 0.25);
 }
 import { rng, hashStr } from './core/rng';
+import { WILD_SHAPES, WILD_SIZE, WILD_PAL } from './mobs-wild';
+import { ARCANE_SHAPES, ARCANE_SIZE, ARCANE_PAL } from './mobs-arcane';
 
 export type MobShape = MobDef['look']['shape'];
 export type MobAnim = 'idle' | 'walk' | 'attack' | 'hit' | 'dead';
@@ -28,6 +30,7 @@ const FPS: Record<MobAnim, number> = { idle: 6, walk: 10, attack: 12, hit: 10, d
 const BASE_SIZE: Record<MobShape, [number, number]> = {
   slime: [34, 30], mushroom: [34, 40], wolf: [52, 38], golem: [52, 60], bat: [44, 36],
   spirit: [36, 44], knight: [44, 60], dragon: [84, 64], plant: [40, 48], imp: [38, 42],
+  ...WILD_SIZE, ...ARCANE_SIZE,
 };
 
 const DEFAULT_PAL: Record<MobShape, Partial<Palette>> = {
@@ -41,11 +44,12 @@ const DEFAULT_PAL: Record<MobShape, Partial<Palette>> = {
   dragon: { primary: '#c84a2a', secondary: '#f0c070', accent: '#4a2a2a', glow: '#ffb040' },
   plant: { primary: '#4a9a3a', secondary: '#d04a6a', accent: '#f0e0a0', glow: '#e0ff80' },
   imp: { primary: '#c8403a', secondary: '#3a1a2a', accent: '#f0d040', glow: '#ffa040' },
+  ...WILD_PAL, ...ARCANE_PAL,
 };
 
-interface MP { t: number; frame: number; anim: MobAnim; sq: number; lunge: number; atk: number; hit: boolean; dead: number; bob: number }
+export interface MP { t: number; frame: number; anim: MobAnim; sq: number; lunge: number; atk: number; hit: boolean; dead: number; bob: number }
 
-interface MobKit {
+export interface MobKit {
   r: Raster; s: number; boss: boolean; rand: ReturnType<typeof rng>;
   m: Record<string, number>; shape: MobShape; elem: string; seed: number;
 }
@@ -207,18 +211,18 @@ function bossAura(cv: HTMLCanvasElement, mob: MobDef, res: number): HTMLCanvasEl
   return tagRes(out, res);
 }
 
-type ShapeFn = (K: MobKit, P: MP) => void;
+export type ShapeFn = (K: MobKit, P: MP) => void;
 
 // ------------------------------------------------------------------ face kit
-const FLAT = (level: number) => ({ line: -1, level });
+export function FLAT(level: number) { return { line: -1, level }; }
 
 /** Smooth stroke through local points (round caps), flat-colored. */
-function stroke(K: MobKit, pts: number[], w: number, mat: number, level = 1) {
+export function stroke(K: MobKit, pts: number[], w: number, mat: number, level = 1) {
   for (let i = 0; i + 3 < pts.length; i += 2) K.r.capsule(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], w, w, mat, FLAT(level));
 }
 
 /** Points along an elliptical arc (degrees; 0 = +x, 90 = down). */
-function arc(cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, n = 6): number[] {
+export function arc(cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, n = 6): number[] {
   const out: number[] = [];
   for (let i = 0; i <= n; i++) {
     const q = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180;
@@ -227,21 +231,21 @@ function arc(cx: number, cy: number, rx: number, ry: number, a0: number, a1: num
   return out;
 }
 
-type Mood = 'calm' | 'angry' | 'hurt' | 'dead';
-function moodOf(K: MobKit, P: MP, fierce = false): Mood {
+export type Mood = 'calm' | 'angry' | 'hurt' | 'dead';
+export function moodOf(K: MobKit, P: MP, fierce = false): Mood {
   if (P.dead) return 'dead';
   if (P.anim === 'hit') return 'hurt';
   return P.atk > 0.4 || K.boss || fierce ? 'angry' : 'calm';
 }
 
-interface EyeOpt { style?: 'bead' | 'white'; lid?: number; look?: number; glow?: boolean; slit?: boolean; skin?: number }
+export interface EyeOpt { style?: 'bead' | 'white'; lid?: number; look?: number; glow?: boolean; slit?: boolean; skin?: number }
 
 /**
  * One glossy eye. 'bead' = big dark cute eye with an iris shimmer, 'white' =
  * sclera + colored iris + pupil. `lid` (signed slope) adds an angry upper lid
  * that slopes down toward the nose.
  */
-function eye(K: MobKit, x: number, y: number, rx: number, ry: number, o: EyeOpt = {}) {
+export function eye(K: MobKit, x: number, y: number, rx: number, ry: number, o: EyeOpt = {}) {
   const { r, m } = K;
   const lid = o.lid ?? 0;
   const lidLine = (lx: number) => y - ry * 0.18 + (lx - x) * lid;
@@ -274,7 +278,7 @@ function eye(K: MobKit, x: number, y: number, rx: number, ry: number, o: EyeOpt 
  * A pair of eyes reacting to the mob's mood: calm, angry (slanted lids),
  * hurt (squeezed > <) and dead (x x). Eye `k=1` is the far one (narrower).
  */
-function eyePair(K: MobKit, P: MP, x: number, y: number, gap: number, rx: number, ry: number, o: EyeOpt & { fierce?: boolean; far?: number } = {}) {
+export function eyePair(K: MobKit, P: MP, x: number, y: number, gap: number, rx: number, ry: number, o: EyeOpt & { fierce?: boolean; far?: number } = {}) {
   const mood = moodOf(K, P, o.fierce);
   const w = Math.max(0.28, Math.min(rx, ry) * 0.3);
   for (const k of [0, 1]) {
@@ -294,7 +298,7 @@ function eyePair(K: MobKit, P: MP, x: number, y: number, gap: number, rx: number
 }
 
 /** Mouth: small smile, open shout (with tongue), or a wobbly hurt line. */
-function mouth(K: MobKit, P: MP, x: number, y: number, w: number, o: { open?: number; fangs?: boolean; fierce?: boolean } = {}) {
+export function mouth(K: MobKit, P: MP, x: number, y: number, w: number, o: { open?: number; fangs?: boolean; fierce?: boolean } = {}) {
   const { r, m } = K;
   const mood = moodOf(K, P, o.fierce);
   const open = o.open ?? (P.atk > 0.4 ? 1 : 0);
@@ -316,17 +320,17 @@ function mouth(K: MobKit, P: MP, x: number, y: number, w: number, o: { open?: nu
   if (o.fangs) fang(K, x + w * 0.22, y + (mood === 'angry' ? 0.1 : 0.15), w * 0.22, w * 0.3, true);
 }
 
-function blush(K: MobKit, x: number, y: number, rx: number, ry: number) {
+export function blush(K: MobKit, x: number, y: number, rx: number, ry: number) {
   K.r.ellipse(x, y, rx, ry, K.m.blush, { line: -1, level: 2.2, clipAny: true });
   K.r.ellipse(x - rx * 0.25, y - ry * 0.2, rx * 0.28, ry * 0.28, K.m.eye, { line: -1, level: 4, clip: K.m.blush });
 }
 
 /** A small tooth / fang / claw triangle. */
-function fang(K: MobKit, x: number, y: number, w: number, h: number, down: boolean, mat = K.m.tooth) {
+export function fang(K: MobKit, x: number, y: number, w: number, h: number, down: boolean, mat = K.m.tooth) {
   K.r.poly([x - w / 2, y, x + w / 2, y, x + w * 0.1, y + (down ? h : -h)], mat, { line: -1, level: 3, flat: true });
 }
 
-function bossCrown(K: MobKit, x: number, y: number, w: number) {
+export function bossCrown(K: MobKit, x: number, y: number, w: number) {
   const { r, m } = K;
   const h = w * 0.2;
   // three tines with jewel tips, then the band in front
@@ -372,6 +376,8 @@ function dragonWing(K: MobKit, x: number, y: number, flap: number, back: boolean
 }
 
 const SHAPES: Record<MobShape, ShapeFn> = {
+  ...WILD_SHAPES,
+  ...ARCANE_SHAPES,
   slime(K, P) {
     const { r, m, boss } = K;
     const hop = P.anim === 'walk' ? -Math.abs(Math.sin(P.t * Math.PI * 2)) * 4 : 0;

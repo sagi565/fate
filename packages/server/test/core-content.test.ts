@@ -103,7 +103,7 @@ describe('world content', () => {
   it('shop and drop item ids follow the conventions', () => {
     const ids = new Set(FALLBACK_ITEMS.map((i) => i.id));
     for (const m of MAPS) for (const n of m.npcs) for (const id of n.shopItems ?? []) expect(ids.has(id), id).toBe(true);
-    const conv = /^(potion_(hp|mp)_[sml]|elixir|scroll_return|wpn_[a-z]+_t[1-5]|arm_[a-z]+_t[1-5]|mat_[a-z_]+)$/;
+    const conv = /^(potion_(hp|mp)_[sml]|elixir|scroll_return|wpn_[a-z]+_t[1-5]|arm_[a-z]+_t[1-5]|arm_accessory_[a-z_]+|mat_[a-z_]+)$/;
     for (const mob of MOBS) for (const d of mob.drops) expect(conv.test(d.itemId), d.itemId).toBe(true);
   });
 });

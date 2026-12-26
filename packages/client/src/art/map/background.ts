@@ -10,6 +10,8 @@ import { makeCanvas, ctx2d } from '../core/raster';
 import { RGB, hexToRgb, mix, adjust, rgba } from '../core/color';
 import { rng, Rng } from '../core/rng';
 import { artRes, tagRes } from '../core/res';
+import { WILD_LAYERS } from './themes-wild';
+import { ARCANE_LAYERS } from './themes-arcane';
 
 export const LAYER_W = 768;
 
@@ -224,10 +226,10 @@ export function renderClouds(t: Theme, seed: number, W = LAYER_W, H = 360): HTML
 }
 
 // ------------------------------------------------------------------ layers
-interface LCtx { x: CanvasRenderingContext2D; W: number; H: number; top: number; col: RGB; acc: RGB; haze: RGB; light: RGB; li: number; R: Rng; L: Theme['layers'][number] }
+export interface LCtx { x: CanvasRenderingContext2D; W: number; H: number; top: number; col: RGB; acc: RGB; haze: RGB; light: RGB; li: number; R: Rng; L: Theme['layers'][number] }
 
 /** Fills the region under a (periodic) top curve with the layer's hazed body + lit rim. */
-function silhouette(c: LCtx, topY: (x: number) => number, fill?: RGB, rim = true, bottom = c.H + 160) {
+export function silhouette(c: LCtx, topY: (x: number) => number, fill?: RGB, rim = true, bottom = c.H + 160) {
   const { x, W } = c;
   const col = fill ?? c.col;
   const step = 1.5;
@@ -251,7 +253,7 @@ function silhouette(c: LCtx, topY: (x: number) => number, fill?: RGB, rim = true
 }
 
 /** Calls fn at x, x−W and x+W so shapes wrap seamlessly. */
-const wrap = (W: number, fn: (dx: number) => void) => { fn(-W); fn(0); fn(W); };
+export function wrap(W: number, fn: (dx: number) => void): void { fn(-W); fn(0); fn(W); }
 
 export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H = 360): HTMLCanvasElement {
   const L = t.layers[li];
@@ -581,6 +583,10 @@ export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H =
       }
       break;
     }
+    default: {
+      const extra = (WILD_LAYERS as Record<string, (c: LCtx, seed: number) => void>)[L.kind] ?? (ARCANE_LAYERS as Record<string, (c: LCtx, seed: number) => void>)[L.kind];
+      extra?.(c, seed);
+    }
   }
   return atmosphere(cv, t, li, H);
 }
@@ -589,7 +595,7 @@ export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H =
 type Win = { x: number; y: number; w: number; h: number; c: RGB; lit: boolean; arch?: boolean };
 
 /** Draws `fn(dx)` at the wrap offsets where a span [l, l+w] is visible. */
-function wrapSpan(W: number, l: number, w: number, fn: (dx: number) => void) {
+export function wrapSpan(W: number, l: number, w: number, fn: (dx: number) => void) {
   for (const dx of [-W, 0, W]) if (l + dx + w > -4 && l + dx < W + 4) fn(dx);
 }
 
@@ -854,7 +860,7 @@ function houses(c: LCtx, seed: number) {
   }
 }
 
-function glowDot(x: CanvasRenderingContext2D, px: number, py: number, r: number, c: RGB) {
+export function glowDot(x: CanvasRenderingContext2D, px: number, py: number, r: number, c: RGB) {
   const g = x.createRadialGradient(px, py, 0, px, py, r * 3.5);
   g.addColorStop(0, rgba(mix(c, [255, 255, 255], 0.5), 1)); g.addColorStop(0.3, rgba(c, 0.6)); g.addColorStop(1, rgba(c, 0));
   x.fillStyle = g; x.fillRect(px - r * 3.5, py - r * 3.5, r * 7, r * 7);

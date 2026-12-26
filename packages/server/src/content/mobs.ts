@@ -4,62 +4,12 @@
 // attacks (attacks are plain EffectComponents executed by the same engine as
 // player skills).
 // ============================================================================
-import type { EffectComponent, Element, MobDef, Palette, StatusApply, VisualBase } from '@fate/shared';
+import type { MobDef } from '@fate/shared';
+import { mob, st, bite, shot, slam, charge, call, d, POTS_LOW, POTS_MID, POTS_HIGH } from './mobKit';
+import { WILD_MOBS, WILD_BOSS_SCRIPTS } from './mobs-wild';
+import { ARCANE_MOBS, ARCANE_BOSS_SCRIPTS } from './mobs-arcane';
 
-type Shape = MobDef['look']['shape'];
-
-interface MobOpts {
-  hpMul?: number; atkMul?: number; defMul?: number; xpMul?: number; glyphMul?: number;
-  speed?: number; size?: number; boss?: boolean;
-  attacks: EffectComponent[];
-  drops?: MobDef['drops'];
-}
-
-export function mobHp(level: number): number { return Math.round(30 + 14 * level + 0.9 * level * level); }
-export function mobAtk(level: number): number { return Math.round(8 + 3.2 * level); }
-export function mobDef(level: number): number { return Math.round(2 + 1.0 * level); }
-export function mobXp(level: number): number { return Math.round(6 + 10 * Math.pow(level, 1.5)); }
-
-function mob(id: string, name: string, level: number, shape: Shape, element: Element, palette: Partial<Palette>, o: MobOpts): MobDef {
-  const boss = o.boss ?? false;
-  return {
-    id, name, level,
-    hp: Math.round(mobHp(level) * (o.hpMul ?? 1) * (boss ? 14 : 1)),
-    atk: Math.round(mobAtk(level) * (o.atkMul ?? 1) * (boss ? 1.35 : 1)),
-    def: Math.round(mobDef(level) * (o.defMul ?? 1) * (boss ? 1.4 : 1)),
-    xp: Math.round(mobXp(level) * (o.xpMul ?? 1) * (boss ? 25 : 1)),
-    glyph: [Math.round((2 + level * 1.5) * (o.glyphMul ?? 1) * (boss ? 12 : 1)), Math.round((5 + level * 3) * (o.glyphMul ?? 1) * (boss ? 12 : 1))],
-    speed: o.speed ?? 60,
-    element, boss,
-    look: { shape, palette, size: o.size ?? 1 },
-    attacks: o.attacks,
-    drops: o.drops ?? [],
-  };
-}
-
-// ---- attack vocabulary --------------------------------------------------------------
-const st = (status: StatusApply['status'], durationMs: number, chance: number, power?: number): StatusApply => ({ status, durationMs, chance, ...(power !== undefined ? { power } : {}) });
-
-function bite(visual: VisualBase, range: number, pct: number, extra: Partial<Extract<EffectComponent, { type: 'melee' }>> = {}): EffectComponent {
-  return { type: 'melee', visual, range, width: 40, hits: 1, damagePct: pct, knockback: 20, lunge: 0, ...extra };
-}
-function shot(visual: VisualBase, pct: number, extra: Partial<Extract<EffectComponent, { type: 'projectile' }>> = {}): EffectComponent {
-  return { type: 'projectile', visual, speed: 260, count: 1, spreadDeg: 0, pierce: 0, bounce: 0, homing: 0, gravity: 0, curve: 0, lifetimeMs: 1600, size: 1, damagePct: pct, ...extra };
-}
-function slam(visual: VisualBase, radius: number, pct: number, extra: Partial<Extract<EffectComponent, { type: 'zone' }>> = {}): EffectComponent {
-  return { type: 'zone', visual, radius, durationMs: 350, tickMs: 1000, damagePct: pct, healPct: 0, slowPct: 0, placement: 'front', ...extra };
-}
-function charge(visual: VisualBase, distance: number, pct: number, onHit?: StatusApply[]): EffectComponent {
-  return { type: 'dash', visual, distance, iframesMs: 0, damagePct: pct, passThrough: true, ...(onHit ? { onHit } : {}) };
-}
-function call(visual: VisualBase, behavior: Extract<EffectComponent, { type: 'summon' }>['behavior'], count: number, powerPct: number): EffectComponent {
-  return { type: 'summon', visual, count, durationMs: 12000, behavior, hpPct: 4, powerPct, actionMs: 1500 };
-}
-
-const d = (itemId: string, chance: number) => ({ itemId, chance });
-const POTS_LOW = [d('potion_hp_s', 0.08), d('potion_mp_s', 0.05)];
-const POTS_MID = [d('potion_hp_m', 0.07), d('potion_mp_m', 0.05)];
-const POTS_HIGH = [d('potion_hp_l', 0.06), d('potion_mp_l', 0.05), d('elixir', 0.01)];
+export { mobHp, mobAtk, mobDef, mobXp } from './mobKit';
 
 // ---- the bestiary -----------------------------------------------------------------
 export const MOBS: MobDef[] = [
@@ -188,6 +138,8 @@ export const MOBS: MobDef[] = [
       charge('slash', 360, 160, [st('bleed', 4000, 0.6)]),
       call('clone', 'melee', 3, 110),
     ], drops: [d('mat_throne_gold', 0.3), d('mat_court_silk', 1), d('wpn_scythe_t5', 0.08), d('arm_helmet_t5', 0.08), d('elixir', 1)] }),
+  ...WILD_MOBS,
+  ...ARCANE_MOBS,
 ];
 
 /** Boss scripting beyond MobDef: phase adds and enrage. */
@@ -199,6 +151,8 @@ export const BOSS_SCRIPTS: Record<string, BossScript> = {
   drowned_choir: { addMobId: 'voidling', addCount: 3, enrageAfterMs: 10 * 60_000, phaseLines: ['The Choir finds a second voice.', 'The Choir sings of names long drowned.', 'Silence. Then the final verse.'] },
   warden_aurelion: { addMobId: 'gilded_imp', addCount: 2, enrageAfterMs: 10 * 60_000, phaseLines: ['Aurelion raises the Spire\'s banner!', '"Only nobility may pass."', 'Aurelion burns like a falling star!'] },
   last_regent: { addMobId: 'throne_guard', addCount: 2, enrageAfterMs: 10 * 60_000, phaseLines: ['The Regent rises from the throne.', '"Kneel."', 'The crown cracks. Something older looks out.'] },
+  ...WILD_BOSS_SCRIPTS,
+  ...ARCANE_BOSS_SCRIPTS,
 };
 
 export const MOB_MAP: ReadonlyMap<string, MobDef> = new Map(MOBS.map((m) => [m.id, m]));

@@ -1,14 +1,16 @@
 // Biome art direction: every color and decoration choice per biome lives here.
 import type { Biome } from '@fate/shared';
+import { WILD_THEMES, type WildSilhouette, type WildProp, type WildAmbient } from './themes-wild';
+import { ARCANE_THEMES, type ArcaneSilhouette, type ArcaneProp, type ArcaneAmbient } from './themes-arcane';
 
 export type Cap = 'grass' | 'moss' | 'snow' | 'sand' | 'ash' | 'stone' | 'marble' | 'cloud' | 'crystal' | 'cobble';
-export type Silhouette = 'hills' | 'pines' | 'skyline' | 'dunes' | 'peaks' | 'volcano' | 'columns' | 'islands' | 'spires' | 'palace' | 'mesas' | 'canopy' | 'houses' | 'cloudsea';
-export type Ambient = 'pollen' | 'leaves' | 'dust' | 'sand' | 'snow' | 'embers' | 'motes' | 'feathers' | 'wisps' | 'petals' | 'fireflies';
+export type Silhouette = 'hills' | 'pines' | 'skyline' | 'dunes' | 'peaks' | 'volcano' | 'columns' | 'islands' | 'spires' | 'palace' | 'mesas' | 'canopy' | 'houses' | 'cloudsea' | WildSilhouette | ArcaneSilhouette;
+export type Ambient = 'pollen' | 'leaves' | 'dust' | 'sand' | 'snow' | 'embers' | 'motes' | 'feathers' | 'wisps' | 'petals' | 'fireflies' | WildAmbient | ArcaneAmbient;
 export type PropKind =
   | 'tree' | 'pine' | 'bush' | 'flowers' | 'rock' | 'fence' | 'sign' | 'mushroom' | 'log' | 'fern' | 'lamp' | 'banner'
   | 'house' | 'crate' | 'barrel' | 'stall' | 'cactus' | 'palm' | 'bones' | 'pot' | 'snowpine' | 'icecrystal' | 'snowman'
   | 'spire' | 'brazier' | 'skull' | 'pillar' | 'statue' | 'vines' | 'crystal' | 'windmill' | 'column' | 'tallgrass' | 'glowshroom'
-  | 'well' | 'torch';
+  | 'well' | 'torch' | WildProp | ArcaneProp;
 
 export interface Theme {
   sky: [string, string, string];          // top, middle, horizon
@@ -162,4 +164,6 @@ export const THEMES: Record<Biome, Theme> = {
     props: ['column', 'column', 'statue', 'banner', 'column', 'brazier', 'flowers'], smallProps: ['flowers', 'flowers', 'pot'],
     rays: { color: '#ffe0a0', strength: 0.65, from: 'sun', count: 9 }, ambient: 'petals', light: '#ffe8c0',
   },
+  ...WILD_THEMES,
+  ...ARCANE_THEMES,
 };

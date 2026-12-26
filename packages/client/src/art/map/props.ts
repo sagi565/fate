@@ -7,11 +7,13 @@ import { Raster } from '../core/raster';
 import { RGB, hexToRgb, mix, ramp, adjust } from '../core/color';
 import { Rng } from '../core/rng';
 import { Theme, PropKind } from './theme';
+import { WILD_PROPS, WILD_PROP_SIZE } from './themes-wild';
+import { ARCANE_PROPS, ARCANE_PROP_SIZE } from './themes-arcane';
 
 export interface PropLight { x: number; y: number; r: number; color: string; flicker: number }
 export interface PropArt { canvas: HTMLCanvasElement; w: number; h: number; lights: PropLight[] }
 
-interface PCtx { r: Raster; R: Rng; t: Theme; m: Record<string, number>; cx: number; by: number; lights: PropLight[] }
+export interface PCtx { r: Raster; R: Rng; t: Theme; m: Record<string, number>; cx: number; by: number; lights: PropLight[] }
 
 const SIZE: Partial<Record<PropKind, [number, number]>> = {
   tree: [64, 80], pine: [40, 76], snowpine: [40, 76], palm: [48, 72], house: [104, 92], windmill: [56, 92],
@@ -20,6 +22,7 @@ const SIZE: Partial<Record<PropKind, [number, number]>> = {
   crystal: [24, 34], snowman: [20, 28], sign: [20, 24], fence: [40, 20], log: [36, 14], mushroom: [24, 24],
   glowshroom: [16, 16], fern: [20, 16], bush: [32, 22], rock: [24, 16], flowers: [16, 10], tallgrass: [16, 12],
   crate: [16, 16], barrel: [14, 18], bones: [20, 10], pot: [14, 16], skull: [12, 10], vines: [20, 40],
+  ...WILD_PROP_SIZE, ...ARCANE_PROP_SIZE,
 };
 
 export function propSize(k: PropKind): [number, number] { return SIZE[k] ?? [24, 24]; }
@@ -49,7 +52,8 @@ export function renderProp(kind: PropKind, t: Theme, R: Rng): PropArt {
   return { canvas: r.resolve({ rim: hexToRgb(t.light), rimStrength: 0.3 }), w, h: h + 2, lights: P.lights };
 }
 
-const light = (P: PCtx, x: number, y: number, r: number, color: string, flicker = 0.15) => P.lights.push({ x: x - P.cx, y: y - P.by, r, color, flicker });
+/** Registers a light source at a local point of the prop. */
+export function light(P: PCtx, x: number, y: number, r: number, color: string, flicker = 0.15): void { P.lights.push({ x: x - P.cx, y: y - P.by, r, color, flicker }); }
 
 const PROPS: Partial<Record<PropKind, (P: PCtx) => void>> = {
   tree(P) {
@@ -321,6 +325,8 @@ const PROPS: Partial<Record<PropKind, (P: PCtx) => void>> = {
     }
     r.ellipse(cx, by - 54, 2.5, 2.5, m.wood, { raw: true });
   },
+  ...WILD_PROPS,
+  ...ARCANE_PROPS,
 };
 
 function pineTree(P: PCtx, snowy: boolean) {

@@ -9,10 +9,12 @@ import { renderGround, renderPlatform, renderRope, terrainPalette, TerrainPiece 
 import { renderProp, propSize, PropArt, PropLight } from './props';
 import { rng, hashStr } from '../core/rng';
 import { artRes } from '../core/res';
+import { WILD_BIG } from './themes-wild';
+import { ARCANE_BIG } from './themes-arcane';
 
 /** Ground strip chunk width (world units); keeps textures well under 4k texels. */
 export const CHUNK_W = 640;
-const BIG = new Set<PropKind>(['tree', 'pine', 'snowpine', 'palm', 'house', 'windmill', 'stall', 'statue', 'pillar', 'column', 'spire', 'banner', 'lamp', 'torch', 'brazier', 'well', 'crystal', 'icecrystal', 'snowman', 'sign', 'fence', 'bush', 'cactus', 'vines']);
+const BIG = new Set<PropKind>(['tree', 'pine', 'snowpine', 'palm', 'house', 'windmill', 'stall', 'statue', 'pillar', 'column', 'spire', 'banner', 'lamp', 'torch', 'brazier', 'well', 'crystal', 'icecrystal', 'snowman', 'sign', 'fence', 'bush', 'cactus', 'vines', ...WILD_BIG, ...ARCANE_BIG]);
 
 export interface PlacedProp { kind: PropKind; x: number; y: number; art: PropArt; front: boolean; variant: string }
 export interface WorldLight extends PropLight { wx: number; wy: number }

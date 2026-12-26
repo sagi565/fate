@@ -366,7 +366,10 @@ export interface InventoryEntry { itemId: string; qty: number; uid: string; enha
 // World
 // ---------------------------------------------------------------------------
 
-export type Biome = 'meadow' | 'forest' | 'city' | 'desert' | 'snow' | 'volcano' | 'ruins' | 'sky' | 'abyss' | 'palace';
+export type Biome =
+  | 'meadow' | 'forest' | 'city' | 'desert' | 'snow' | 'volcano' | 'ruins' | 'sky' | 'abyss' | 'palace'
+  // content v5
+  | 'autumn' | 'coast' | 'coral' | 'storm' | 'haunted' | 'crystal' | 'clockwork' | 'astral';
 
 export interface Platform { x: number; y: number; w: number; oneWay: boolean }
 export interface Rope { x: number; y1: number; y2: number }
@@ -401,7 +404,9 @@ export interface MobDef {
   speed: number;
   element: Element;
   boss: boolean;
-  look: { shape: 'slime' | 'mushroom' | 'wolf' | 'golem' | 'bat' | 'spirit' | 'knight' | 'dragon' | 'plant' | 'imp'; palette: Partial<Palette>; size: number };
+  look: { shape: 'slime' | 'mushroom' | 'wolf' | 'golem' | 'bat' | 'spirit' | 'knight' | 'dragon' | 'plant' | 'imp'
+    // content v5
+    | 'fox' | 'crab' | 'bird' | 'jelly' | 'serpent' | 'treant' | 'skeleton' | 'spider' | 'beetle' | 'automaton' | 'watcher' | 'mimic'; palette: Partial<Palette>; size: number };
   attacks: EffectComponent[];
   drops: { itemId: string; chance: number }[];
 }
