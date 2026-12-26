@@ -138,6 +138,28 @@ export interface NameGenome {
   lookVersion?: number;
   /** The Fate Director's own decision on how this name looks, kept so a restyle never loses it. */
   design?: LookDesign;
+  /** The path of moves the Fate Director wrote for this name; without it the forge's own rules decide. */
+  arts?: ArtPath;
+}
+
+/** One move of a path: a form the forge knows (what it does and how it is drawn) and the options that make it this name's own. */
+export interface ArtPathMove {
+  name: string; form: string; flavor: string;
+  opts: { n?: number; x?: number; e?: Element; s?: string; c?: string; v?: VisualBase };
+}
+export interface ArtPath {
+  element: Element;
+  /** Main colour and glow, "3fbf6a/d8ffe0". */
+  color: string;
+  titles: string[];
+  basic: ArtPathMove;
+  /** Two moves for each of the six jobs. */
+  jobs: ArtPathMove[][];
+  traits: { name: string; stats: BuffComp['stat'][]; flavor: string }[];
+  /** First job this path speaks for: a character older than their path keeps what they learned before it. */
+  from: number;
+  /** Last job whose moves were written knowing how the character had played. */
+  shaped: number;
 }
 
 export interface Stats {
@@ -514,5 +536,7 @@ export interface CharacterState {
   partyId?: string; clanId?: string;
   titles: string[];
   lastReview?: AdvancementReview;
+  /** Born before the AI could write their path: it still may, for as long as they are in their first job. */
+  pathPending?: boolean;
   createdAt: number;
 }

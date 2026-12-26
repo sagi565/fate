@@ -12,6 +12,8 @@ export interface ArtKit {
   /** Two moves per job, jobs 0..5. */
   jobs: ArtMove[][];
   traits: ArtTrait[];
+  /** Jobs before this one do not belong to the kit (a path written for a character who was already on the way). */
+  from?: number;
 }
 
 /** Shorthand used by the kits for things that have no sprite or status of their own. */

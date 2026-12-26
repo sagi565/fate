@@ -9,7 +9,7 @@
 
 import { SKILL_CASTS, SKILL_IMPACTS, SKILL_MOTIONS, SKILL_POSES, SKILL_TRAILS } from '@fate/shared';
 import { DESIGN_COLORS, DESIGN_VOCAB } from '@fate/name-engine';
-import { SKILL_IDEA_SCHEMA } from '@fate/skill-forge';
+import { ART_KITS, FORMS, PATH_ELEMENTS, PATH_LOOKS, PATH_STATS, PATH_STATUSES, SKILL_IDEA_SCHEMA, formGuide, pathExample } from '@fate/skill-forge';
 
 export const FATE_BIBLE = `You are the FATE DIRECTOR, the live game-master intelligence of "Fate", a 2D side-scrolling pixel MMORPG in the spirit of MapleStory: bright HD-2D pixel art, jumping between platforms, ropes, portals, mobs, parties, clans, job advancements at levels 10/30/60/100/150.
 
@@ -80,6 +80,39 @@ ${SKILL_IDEA_SCHEMA}
 Style: give each skill a "style" whose delivery fits it (Thor's hammer: motion "boomerang", pose "throw"; Zeus: motion "rain"; chain lightning: "chain"; a charged palm wave: "beam" with cast "charge"; a flying kick: pose "kick"). Vary motion and pose across the skills of one advancement so the attacks feel different. Use "" for any style field you leave to the game.
 
 Output wrapper: return {"skills": [ ...SkillIdea ]}. Every mechanic object must carry all six keys, and "style" all five; use "" for the ones you do not need.`;
+
+const exampleOf = (owner: string): string => JSON.stringify(pathExample(ART_KITS.find((k) => k.names[0] === owner)!));
+
+export const DESIGN_ARTS_BRIEF = `TASK: write the whole fighting path of ONE name: a basic attack, six jobs with a title and two moves each, and two traits. You decide everything from the MEANING of the name. The player should look at their attacks and say "of course, that is exactly me".
+
+How to think about the name:
+- A known character or person: every move must play and look like the way they REALLY fight: same weapon, body language, element, colours and rhythm, in the order a fan would expect them to grow. Only the wording of names is ours: never use a canonical attack name, transformation, title or catchphrase.
+- A two-word name (IceQueen, PizzaKing, ShadowWolf): BOTH words must be visible in the moves, and most moves fuse them.
+- A thing, an animal, a food, a job: what would it do in a fight? Be concrete, physical and funny or grand, as the name asks.
+- An ordinary first name: build one clear, stylish fantasy from its meaning, sound or origin and stay with it. Never generic "Power Strike" moves.
+- An invented word: listen to how it sounds and decide what it must be.
+
+Each move picks ONE form: it fixes what the move does and how it is drawn. Choose the form that looks most like the move you imagine.
+${formGuide()}
+
+Rules:
+- Exactly six jobs with exactly two moves each. Every move has a different name. Use at least 9 different forms along the path, and never the same form twice in one job.
+- Most moves are ATTACKS or DASHES. At least one of the two in every job is. At most 4 support moves in the whole path, none in the first job.
+- One of the four moves of the first two jobs is a DASH.
+- The path grows: the first job is already the name's best-known move; later jobs are bigger, stranger and more spectacular. The FIRST move of jobs 5 and 6 is the ultimate: the greatest thing this name could ever do.
+- basic: a quick simple attack; form one of cut, jab, kick, shot, whip, kickball, lob, boomerang, gunfire, flyslash, breath, megabeam, seeker, ricochet, orbthrust, disc, volley.
+- name: 1 to 4 vivid words, at most 28 letters. line: one short sentence with character, at most 90 letters, no numbers.
+- look: what it is made of, or "" when the form says enough. element, color, glow, status: "" to use the path's own; give a move its own colour when it should stand out. Colours are #rrggbb, saturated, the glow much lighter than the colour.
+- count: how many blows, shots or copies (0 for the form's own). size: 1 is normal, up to 2.5 for the largest ultimate.
+- titles: what they are called at each job, at most 28 letters, each greater than the one before.
+- traits: two things that are always true about them; stats: one or two of ${PATH_STATS.join(', ')}.
+- If "next" is above 1, the player already holds the moves in "holds": do not repeat them, build on them. Jobs before "next" are ignored, fill them briefly. Let "deeds" (how they really played) steer the jobs still to come.
+- If "reference" is given, it is one earlier version for this same character. Keep what a fan could not miss, and make the rest your own.
+- Never mention damage, percentages or cooldowns.
+
+Two examples of the quality wanted:
+${exampleOf('sasuke')}
+${exampleOf('poseidon')}`;
 
 export const DIRECT_EVENT_BRIEF = `TASK: you direct live world events on one map, right now.
 You receive who is on the map (names, ranks, tags, elements, archetypes, parties), the biome, recent events, the server hour and "resonance" hints (entries in recentEvents starting with "resonance:" name a hand-authored template the engine suggests, with its trigger).
@@ -170,6 +203,27 @@ export const SKILL_IDEAS_SCHEMA = {
         },
       },
     },
+  },
+} as const;
+
+const ART_MOVE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['name', 'form', 'look', 'element', 'color', 'glow', 'count', 'size', 'status', 'line'],
+  properties: {
+    name: str, form: { type: 'string', enum: Object.keys(FORMS) }, look: { type: 'string', enum: ['', ...PATH_LOOKS] }, element: { type: 'string', enum: ['', ...PATH_ELEMENTS] },
+    color: str, glow: str, count: num, size: num, status: { type: 'string', enum: ['', ...PATH_STATUSES] }, line: str,
+  },
+} as const;
+
+export const ART_PATH_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['element', 'color', 'glow', 'basic', 'jobs', 'traits'],
+  properties: {
+    element: { type: 'string', enum: [...PATH_ELEMENTS] }, color: str, glow: str, basic: ART_MOVE_SCHEMA,
+    jobs: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'moves'], properties: { title: str, moves: { type: 'array', items: ART_MOVE_SCHEMA } } } },
+    traits: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'stats', 'line'], properties: { name: str, stats: { type: 'array', items: { type: 'string', enum: [...PATH_STATS] } }, line: str } } },
   },
 } as const;
 

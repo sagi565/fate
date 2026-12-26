@@ -48,7 +48,7 @@ function useAltTitles(alt: { deeds: DeedAxis[] } | undefined, deeds: DeedVector 
 export function baseTitle(genome: NameGenome, jobIndex: number, deeds?: DeedVector): string {
   const j = Math.max(0, Math.min(5, jobIndex));
   const kit = artKitFor(genome);
-  if (kit) return kit.titles[j] ?? kit.titles[0]!;
+  if (kit && j >= (kit.from ?? 0)) return kit.titles[j] ?? kit.titles[0]!;
   const { primary } = motifsFor(genome);
   const titles = useAltTitles(primary.altTitles, deeds, j) ? primary.altTitles!.titles : primary.titles;
   return titles[Math.min(j, titles.length - 1)] ?? 'Wanderer';

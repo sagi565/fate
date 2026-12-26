@@ -3,7 +3,7 @@
 // these interfaces let parallel teams code against each other.
 // ============================================================================
 import type {
-  AdvancementReview, DeedLedger, DeedVector, JobInstance, NameGenome, Rank, SkillDef, SkillKind, SkillStyleHint,
+  AdvancementReview, ArtPath, DeedLedger, DeedVector, JobInstance, NameGenome, Rank, SkillDef, SkillKind, SkillStyleHint,
 } from './types';
 import type { NameRelation } from './legend';
 import type { LookDesign } from './look';
@@ -101,6 +101,8 @@ export interface AiDirector {
   designLook?(display: string, hint: { concept: string; tags: string[]; archetype: string }): Promise<LookDesign | null>;
   /** Invent 3-5 skill ideas for an advancement (free text -> compiled by skill-forge). */
   ideateSkills(input: ForgeInput): Promise<SkillIdea[] | null>;
+  /** Write the whole path of moves of one name: titles, basic attack, two moves per job, traits. One call for all six jobs. */
+  designArts?(ask: ArtAsk): Promise<ArtPath | null>;
   /** Decide whether / what world event happens given who is on a map right now. */
   directEvent(ctx: EventContext): Promise<EventDecision | null>;
   /** Write a quest tailored to a character (name quest / destiny quest / hidden quest). */
@@ -116,6 +118,16 @@ export interface AiDirector {
 /** What the AI is told about a name when it compares names. */
 export interface NameHint { name: string; concept: string; tags: string[]; elements: string[]; rank?: Rank }
 export interface RivalPick { a: string; b: string; rivalry: number; title: string; story: string }
+
+export interface ArtAsk {
+  genome: NameGenome;
+  /** First job that is still to come: 0 for somebody just born. */
+  nextJob: number;
+  /** What they fight with already. */
+  held: { name: string; does: string }[];
+  /** How they have played so far; left out for the newborn. */
+  deeds?: DeedVector;
+}
 
 export interface SkillIdea {
   name: string; fantasy: string; description: string;

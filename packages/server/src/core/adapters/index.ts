@@ -33,6 +33,8 @@ export interface SkillForge {
   basicAttackFor(genome: NameGenome): SkillDef;
   /** Fill missing design-v2 style fields of a stored skill (no power change). Identity when unavailable. */
   restyleSkill(skill: SkillDef, genome: NameGenome): SkillDef;
+  /** The title of a job, as the forge would write it now. */
+  titleFor?(genome: NameGenome, jobIndex: number, rank: Rank, deeds?: DeedVector): string;
   /** Rebuild skills stored by an older forge; undefined when they are current. Optional for test doubles. */
   renewSkills?(genome: NameGenome, skills: SkillDef[], at: { rank: Rank; rankPower: number; level: number; jobIndex: number }): SkillDef[] | undefined;
 }
@@ -116,6 +118,7 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
   const sfDeeds = fnOf<(l: DeedLedger) => DeedVector>(sf.mod, 'deedVectorFromLedger');
   const sfBasic = fnOf<(g: NameGenome) => SkillDef>(sf.mod, 'basicAttackFor');
   const sfRestyle = fnOf<(s: SkillDef, g: NameGenome) => SkillDef>(sf.mod, 'restyleSkill');
+  const sfTitle = fnOf<NonNullable<SkillForge['titleFor']>>(sf.mod, 'jobTitleFor');
   const sfRenew = fnOf<NonNullable<SkillForge['renewSkills']>>(sf.mod, 'renewSkills');
   if (sfForge) status.skillForge = [sfForge, sfReview, sfDeeds, sfBasic].every(Boolean) ? 'live' : 'partial';
   const forge: SkillForge = {
@@ -135,6 +138,7 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
       if (sfBasic) { try { return sfBasic(g); } catch (e) { warn('basicAttackFor threw', e); } }
       return fallbackBasicAttack(g);
     },
+    ...(sfTitle ? { titleFor: sfTitle } : {}),
     renewSkills: (g, skills, at) => {
       if (sfRenew) { try { return sfRenew(g, skills, at); } catch (e) { warn('renewSkills threw', e); } }
       return undefined;

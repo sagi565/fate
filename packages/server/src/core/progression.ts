@@ -76,6 +76,7 @@ export class Progression {
       c.hp = c.derived.maxHp;
       c.mp = c.derived.maxMp;
       p.send({ t: 'levelUp', level: c.level, canAdvance: canAdvance(c) });
+      this.game.arts.nudge(c);
       this.game.hook('onLevelUp', (s) => s.onLevelUp?.(p.id, c.level));
       if (canAdvance(c) && c.level === nextAdvanceLevel(c)) {
         p.send({ t: 'notify', kind: 'rank', text: 'A new job with new attacks is ready for you. Archivist Oren in Hearthmere can grant it.' });
@@ -177,8 +178,11 @@ export class Progression {
         genome: c.genome, rank: c.rank, rankPower: c.genome.rankPower, jobIndex: c.job.index + 1, level: c.level,
         deeds: forge.deedVectorFromLedger(c.ledger), previousSkills: c.skills, previousJob: c.job,
       };
-      const ai = this.game.ai;
-      const ideas = ai.online ? await withTimeout(ai.ideateSkills(input), IDEATE_TIMEOUT_MS) : null;
+      const ai = this.game.ai, asked = this.game.now();
+      if (ai.online) await withTimeout(this.game.arts.ask(c), IDEATE_TIMEOUT_MS);
+      input.genome = c.genome;
+      const left = IDEATE_TIMEOUT_MS - (this.game.now() - asked);
+      const ideas = ai.online && left > 1000 ? await withTimeout(ai.ideateSkills(input), left) : null;
       const out = forge.forgeJob(input, ideas);
 
       // 3) apply
@@ -198,7 +202,7 @@ export class Progression {
       p.send({ t: 'self', character: this.game.items.dressed(c) });
       this.game.ctx.broadcastMap(p.mapId, { t: 'notify', kind: 'event', text: `${c.genome.display} became ${out.job.title}!` });
       this.game.saveChar(c);
-      this.game.log('progress', `${c.genome.display} advanced to job ${out.job.index} "${out.job.title}" (${out.newSkills.length} new skills, ideas: ${ideas ? 'ai' : 'procedural'})`);
+      this.game.log('progress', `${c.genome.display} advanced to job ${out.job.index} "${out.job.title}" (${out.newSkills.length} new skills, moves: ${c.genome.arts && c.genome.arts.from <= out.job.index ? 'ai path' : ideas ? 'ai ideas' : 'our own'})`);
     } catch (err) {
       this.game.log('progress', 'advancement failed', err);
       p.send({ t: 'error', code: 'advance_failed', message: 'The ink smudged. Try again in a moment.' });

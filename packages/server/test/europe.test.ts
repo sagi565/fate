@@ -19,7 +19,7 @@ describe('leavingOut', () => {
   const heard: unknown[] = [];
   const tell = <T>(v: T) => async (...a: unknown[]) => { heard.push(a); return v; };
   const ai = {
-    online: true, judgeName: tell({}), designLook: tell(null), ideateSkills: tell([]), directEvent: tell({}), writeQuest: tell({}), npcLine: tell('Hi'),
+    online: true, judgeName: tell({}), designLook: tell(null), designArts: tell(null), ideateSkills: tell([]), directEvent: tell({}), writeQuest: tell({}), npcLine: tell('Hi'),
     relateNames: async (pairs: unknown[]) => { heard.push(pairs); return pairs.map((_, i) => ({ theme: `t${i}` })); }, pickRivals: tell([]),
   } as unknown as AiDirector;
   const some = leavingOut(ai, new Set(['hans']));
@@ -30,6 +30,7 @@ describe('leavingOut', () => {
     expect(await some.npcLine({ playerName: 'Hans' } as never)).toBeNull();
     expect(await some.writeQuest({ playerName: 'Hans' } as never)).toBeNull();
     expect(await some.ideateSkills({ genome: { display: 'Hans' } } as never)).toBeNull();
+    expect(await some.designArts!({ genome: { display: 'Hans' } } as never)).toBeNull();
     expect(await some.directEvent({ players: [n('Dana'), n('Hans')], recentEvents: [] } as never)).toBeNull();
     expect(await some.pickRivals!([n('Dana'), n('Hans')], [])).toBeNull();
     expect(heard).toEqual([]);

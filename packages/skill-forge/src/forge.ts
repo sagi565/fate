@@ -264,7 +264,7 @@ const WEAPON_BASIC: Record<string, [string, string][]> = {
 
 export function basicAttackFor(genome: NameGenome, level = 1, rank: Rank = genome.birthRank, rankPower = genome.rankPower): SkillDef {
   const kit = artKitFor(genome);
-  if (kit) return artSkill(kit, kit.basic, { genome, rank, rankPower, level, jobIndex: 0, id: `${genome.canonical}:basic`, key: 'Z', budgetMult: BASIC_BUDGET });
+  if (kit && !kit.from) return artSkill(kit, kit.basic, { genome, rank, rankPower, level, jobIndex: 0, id: `${genome.canonical}:basic`, key: 'Z', budgetMult: BASIC_BUDGET });
   const { primary } = motifsFor(genome);
   const weaponPool = WEAPON_BASIC[genome.appearance?.weapon ?? 'none'] ?? WEAPON_BASIC.none;
   const h = hash32(`${genome.seed}:basicpick`);
@@ -325,11 +325,13 @@ function unbound(skill: SkillDef): SkillDef {
   return canBeFree(skill.kind, skill.components) ? { ...skill, cooldownMs: 0, castMs: Math.min(skill.castMs, 320) } : { ...skill };
 }
 
+const jobIndexOf = (s: SkillDef): number => (s.id.endsWith(':basic') ? 0 : s.jobIndex);
+
 function upgradeSkill(skill: SkillDef, input: ForgeInput, rng: Rng, namesInUse: Set<string>): SkillDef {
   const { genome: g, rank, rankPower, level, jobIndex, deeds } = input;
   const isBasic = skill.id.endsWith(':basic');
   const kit = artKitFor(g);
-  const grown = kit && regrowArt(kit, skill, { genome: g, rank, rankPower, level, ...(isBasic ? { budgetMult: BASIC_BUDGET } : {}) });
+  const grown = kit && jobIndexOf(skill) >= (kit.from ?? 0) && regrowArt(kit, skill, { genome: g, rank, rankPower, level, ...(isBasic ? { budgetMult: BASIC_BUDGET } : {}) });
   if (grown) return grown;
   let next: SkillDef = isBasic ? { ...skill } : unbound(skill);
   if (skill.tier === 'signature' && !isBasic) {
@@ -399,7 +401,7 @@ export function forgeJob(input: ForgeInput, ideas?: SkillIdea[] | null): ForgeOu
   const { primary } = motifsFor(g);
 
   const kit = artKitFor(g);
-  if (kit) return forgeArts(kit, input, j, deeds, previous, seed);
+  if (kit && j >= (kit.from ?? 0)) return forgeArts(kit, input, j, deeds, previous, seed);
 
   // 1) choose ideas: AI ideas first (coerced to the plan), procedural for the rest
   const picks: Pick[] = ideas?.length ? assignIdeas(plan, ideas, input.rank, ultimatesOwned) : plan.map((role) => ({ role }));
@@ -500,9 +502,9 @@ export function renewSkills(genome: NameGenome, skills: readonly SkillDef[], at:
   const kit = artKitFor(genome);
   const own = (s: SkillDef): boolean => s.id.startsWith(`${genome.canonical}:`);
   // a kit whose moves were rewritten or reordered since this character learned them
-  const moved = (s: SkillDef): boolean => !!kit && own(s) && s.kind !== 'passive' && !s.id.endsWith(':basic') && !kit.jobs[s.jobIndex]?.some((m) => m.name === s.name);
+  const moved = (s: SkillDef): boolean => !!kit && own(s) && s.kind !== 'passive' && !s.id.endsWith(':basic') && s.jobIndex >= (kit.from ?? 0) && !kit.jobs[s.jobIndex]?.some((m) => m.name === s.name);
   if (!skills.some((s) => (s.gen ?? 1) < SKILL_GEN || moved(s))) return undefined;
-  if (kit) {
+  if (kit && !kit.from) {
     const out: SkillDef[] = [];
     if (skills.some((s) => s.id.endsWith(':basic'))) out.push(basicAttackFor(genome, at.level, at.rank, at.rankPower));
     for (let j = 0; j <= Math.max(0, Math.min(5, at.jobIndex)); j++) out.push(...artsOfJob(kit, genome, j, at, out.filter((s) => s.kind === 'ultimate').length));

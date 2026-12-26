@@ -16,14 +16,21 @@ import type { ArtKit, ArtMove, ArtTrait } from './kit';
 import { ANIME_KITS } from './kits-anime';
 import { MORE_KITS } from './kits-more';
 import { WORLD_KITS } from './kits-world';
+import { kitOfPath } from './plan';
 
 export const ART_KITS: readonly ArtKit[] = [...ANIME_KITS, ...WORLD_KITS, ...MORE_KITS];
 
 const BY_NAME = new Map<string, ArtKit>();
 for (const k of ART_KITS) for (const n of k.names) BY_NAME.set(n, k);
 
-/** The kit of a name: the character itself, however it is decorated ("xXZoroXx", "Zoro_99", "Roronoa Zoro"). */
-export function artKitFor(g: Pick<NameGenome, 'canonical' | 'display'>): ArtKit | undefined {
+/** What a character fights with: the path the AI wrote for them, else the kit of a character we know, else undefined. */
+export function artKitFor(g: Pick<NameGenome, 'canonical' | 'display' | 'arts'>): ArtKit | undefined {
+  const known = knownKitFor(g);
+  return g.arts ? kitOfPath(g, g.arts, known) : known;
+}
+
+/** The hand-written kit of a name: the character itself, however it is decorated ("xXZoroXx", "Zoro_99", "Roronoa Zoro"). */
+export function knownKitFor(g: Pick<NameGenome, 'canonical' | 'display'>): ArtKit | undefined {
   const plain = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '');
   for (const s of [plain(g.canonical), plain(g.display ?? '')]) {
     const bare = s.replace(/^[0-9]+|[0-9]+$/g, '');

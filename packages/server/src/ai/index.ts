@@ -19,19 +19,19 @@
 // (default 4), FATE_AI=off to force offline.
 // ============================================================================
 import type {
-  AiDirector, ConceptEntry, DeedVector, EventContext, EventDecision, ForgeInput, LookDesign, QuestContext, QuestDraft, Rank, SkillIdea,
+  AiDirector, ArtAsk, ArtPath, ConceptEntry, DeedVector, EventContext, EventDecision, ForgeInput, LookDesign, QuestContext, QuestDraft, Rank, SkillIdea,
 } from '@fate/shared';
 import { sanitizeDesign } from '@fate/name-engine';
-import { artKitFor, planJob } from '@fate/skill-forge';
+import { artKitFor, knownKitFor, pathExample, planJob, readArtPath } from '@fate/skill-forge';
 import { RANK_CLASS_NAME, RANK_ULTIMATES, hash64 } from '@fate/shared';
 import type { KeyValueStore } from '../core/system';
 import { AiGate, LruCache, memoryKv, withDeadline, type AiKv, type AiPriority } from './limits';
 import {
-  CONCEPT_SCHEMA, DESIGN_LOOK_BRIEF, LOOK_DESIGN_SCHEMA, DIRECT_EVENT_BRIEF, EVENT_DECISION_SCHEMA, IDEATE_SKILLS_BRIEF, JUDGE_NAME_BRIEF, NPC_LINE_BRIEF,
+  ART_PATH_SCHEMA, CONCEPT_SCHEMA, DESIGN_ARTS_BRIEF, DESIGN_LOOK_BRIEF, LOOK_DESIGN_SCHEMA, DIRECT_EVENT_BRIEF, EVENT_DECISION_SCHEMA, IDEATE_SKILLS_BRIEF, JUDGE_NAME_BRIEF, NPC_LINE_BRIEF,
   NPC_LINE_SCHEMA, QUEST_DRAFT_SCHEMA, SKILL_IDEAS_SCHEMA, WRITE_QUEST_BRIEF,
 } from './prompts';
 import {
-  sanitizeConcept, sanitizeEventDecision, sanitizeNpcLine, sanitizeQuestDraft, sanitizeSkillIdeas,
+  anyPorn, sanitizeConcept, sanitizeEventDecision, sanitizeNpcLine, sanitizeQuestDraft, sanitizeSkillIdeas,
 } from './sanitize';
 import {
   PICK_RIVALS_BRIEF, RELATE_NAMES_BRIEF, RELATIONS_SCHEMA, RIVALS_SCHEMA, sanitizeRelations, sanitizeRivals,
@@ -45,7 +45,7 @@ export type { LlmTransport, JsonRequest, ModelTier } from './transport';
 export { resolveProviders, transportFromEnv, createChainTransport, PROVIDER_PRESETS, type ProviderName } from './providers';
 export { isPornographic } from './moderation';
 
-export type AiMethod = 'judgeName' | 'ideateSkills' | 'directEvent' | 'writeQuest' | 'npcLine' | 'designLook' | 'relateNames' | 'pickRivals';
+export type AiMethod = 'designArts' | 'judgeName' | 'ideateSkills' | 'directEvent' | 'writeQuest' | 'npcLine' | 'designLook' | 'relateNames' | 'pickRivals';
 
 interface MethodSpec {
   tier: ModelTier;
@@ -67,16 +67,18 @@ const SPECS: Record<AiMethod, MethodSpec> = {
   // background work nobody waits for; the legend system stores the answers itself
   relateNames: { tier: 'smart', timeoutMs: 20_000, retries: 1, priority: 'low', maxTokens: 3200, ttlMs: 3600_000, persist: false },
   pickRivals: { tier: 'smart', timeoutMs: 20_000, retries: 1, priority: 'low', maxTokens: 900, ttlMs: 3600_000, persist: false },
+  // the whole path of a character in one answer, on the model with the larger free quota; waits in the background
+  designArts: { tier: 'fast', timeoutMs: 25_000, retries: 1, priority: 'normal', maxTokens: 5000, ttlMs: 24 * 3600_000, persist: true },
   designLook: { tier: 'fast', timeoutMs: 3900, retries: 0, priority: 'high', maxTokens: 900, ttlMs: 24 * 3600_000, persist: true },
 };
 
 const BRIEF: Record<AiMethod, string> = {
   judgeName: JUDGE_NAME_BRIEF, ideateSkills: IDEATE_SKILLS_BRIEF, directEvent: DIRECT_EVENT_BRIEF,
-  writeQuest: WRITE_QUEST_BRIEF, npcLine: NPC_LINE_BRIEF, designLook: DESIGN_LOOK_BRIEF, relateNames: RELATE_NAMES_BRIEF, pickRivals: PICK_RIVALS_BRIEF,
+  writeQuest: WRITE_QUEST_BRIEF, npcLine: NPC_LINE_BRIEF, designLook: DESIGN_LOOK_BRIEF, designArts: DESIGN_ARTS_BRIEF, relateNames: RELATE_NAMES_BRIEF, pickRivals: PICK_RIVALS_BRIEF,
 };
 const SCHEMA: Record<AiMethod, Record<string, unknown>> = {
   judgeName: CONCEPT_SCHEMA, ideateSkills: SKILL_IDEAS_SCHEMA, directEvent: EVENT_DECISION_SCHEMA,
-  writeQuest: QUEST_DRAFT_SCHEMA, npcLine: NPC_LINE_SCHEMA, designLook: LOOK_DESIGN_SCHEMA, relateNames: RELATIONS_SCHEMA, pickRivals: RIVALS_SCHEMA,
+  writeQuest: QUEST_DRAFT_SCHEMA, npcLine: NPC_LINE_SCHEMA, designLook: LOOK_DESIGN_SCHEMA, designArts: ART_PATH_SCHEMA, relateNames: RELATIONS_SCHEMA, pickRivals: RIVALS_SCHEMA,
 };
 
 export interface AiStats {
@@ -234,7 +236,8 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
 
     ideateSkills(input: ForgeInput): Promise<SkillIdea[] | null> {
       const g = input.genome;
-      if (artKitFor(g)) return Promise.resolve(null); // their moves are already written
+      const kit = artKitFor(g);
+      if (kit && input.jobIndex >= (kit.from ?? 0)) return Promise.resolve(null); // their moves are already written
       const prevUlts = input.previousSkills.filter((s) => s.kind === 'ultimate').length;
       const maxUltimates = input.jobIndex >= 2 ? Math.max(0, RANK_ULTIMATES[input.rank] - prevUlts) : 0;
       const payload = {
@@ -248,6 +251,21 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
         count: planJob(input.jobIndex, input.rank, prevUlts).length,
       };
       return run('ideateSkills', `${g.canonical}:${input.jobIndex}:${input.rank}`, payload, (raw) => sanitizeSkillIdeas(raw, { maxUltimates }));
+    },
+
+    designArts(ask: ArtAsk): Promise<ArtPath | null> {
+      const g = ask.genome, known = knownKitFor(g);
+      const payload = {
+        name: g.display, concept: g.concept, tags: g.tags.slice(0, 8), elements: g.elements, archetype: g.archetype, temperament: g.temperament,
+        look: { weapon: g.appearance.weapon, colours: [g.palette.primary, g.palette.accent] },
+        next: ask.nextJob + 1,
+        ...(ask.held.length ? { holds: ask.held.slice(-14) } : {}),
+        ...(ask.deeds ? { deeds: topDeeds(ask.deeds) } : {}),
+        ...(known ? { reference: pathExample(known) } : {}),
+      };
+      // the newborn's path belongs to the name; a later one also to how this character has played
+      const key = ask.nextJob ? `${g.canonical}:${ask.nextJob}:${topDeeds(ask.deeds ?? ({} as DeedVector)).join('+')}` : g.canonical;
+      return run('designArts', key, payload, (raw) => (anyPorn(raw) ? null : readStoredPath(raw) ?? readArtPath(raw, g.display)));
     },
 
     directEvent(ctx: EventContext): Promise<EventDecision | null> {
@@ -307,6 +325,12 @@ export function maxTierFor(ctx: EventContext): EventDecision['tier'] {
   const order: EventDecision['tier'][] = ['local', 'regional', 'global', 'mythic'];
   if (hint && order.includes(hint) && order.indexOf(hint) < order.indexOf(tier)) tier = hint;
   return tier;
+}
+
+/** A path read before comes back from the store in its final shape. */
+function readStoredPath(raw: unknown): ArtPath | null {
+  const p = raw as Partial<ArtPath> | null;
+  return p && Array.isArray(p.titles) && Array.isArray(p.jobs) && Array.isArray(p.jobs[0]) && typeof p.color === 'string' && p.color.includes('/') ? (p as ArtPath) : null;
 }
 
 function topDeeds(d: DeedVector): string[] {

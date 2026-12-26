@@ -4,6 +4,7 @@
 // pluggable systems, and routing of client messages.
 // ============================================================================
 import { placeOnHotbar } from './hotbar';
+import { ArtWriter, ART_WAIT_MS } from './arts';
 import { leavingOut } from '../ai/without';
 import { isEurope } from '../net/europe';
 import { performance } from 'node:perf_hooks';
@@ -91,6 +92,7 @@ export class Game {
   readonly accounts: Accounts;
   readonly ai: AiDirector;
   readonly progression: Progression;
+  readonly arts: ArtWriter;
   readonly items: Inventory;
   readonly ctx: SystemContext;
   readonly adapters: Adapters;
@@ -137,6 +139,7 @@ export class Game {
     this.ai = leavingOut(this.adapters.createAi(this.store), this.noAi);
     this.itemIndex = new Map(this.adapters.items.map((i) => [i.id, i]));
     this.progression = new Progression(this);
+    this.arts = new ArtWriter(this);
     this.items = new Inventory(this);
     this.host = this.createHost();
     for (const m of MAPS) this.maps.set(m.id, new MapInstance(m, this.host));
@@ -202,6 +205,7 @@ export class Game {
     this.timers.push(setInterval(() => this.tick(), 1000 / SERVER_TICK_HZ));
     this.timers.push(setInterval(() => this.broadcastSnapshots(), 1000 / SNAPSHOT_HZ));
     this.timers.push(setInterval(() => this.saveAll(), 10_000));
+    this.timers.push(setInterval(() => { for (const p of this.online.values()) this.arts.nudge(p.char); }, 60_000));
   }
 
   stop(): void {
@@ -701,6 +705,8 @@ export class Game {
       const genome = this.ai.online
         ? await names.analyzeNameWithAi(v.display, this.ai, NAME_AI_TIMEOUT_MS)
         : names.analyzeName(v.display);
+      const path = this.ai.online && this.ai.designArts ? await withTimeout(this.ai.designArts({ genome, nextJob: 0, held: [] }), ART_WAIT_MS) : null;
+      if (path) genome.arts = path;
       if (!this.accounts.claimName(v.canonical, 'pending', this.now())) { this.err(s, 'name_taken', 'Someone wrote that name a heartbeat before you.'); return; }
 
       const charId = `c_${randomBytes(8).toString('hex')}`;
@@ -716,6 +722,7 @@ export class Game {
         id: charId, genome, rank, job: out.job, skills: [...out.newSkills, ...out.upgradedSkills], mapId: startMapFor(rank),
         startingItems: starting, titles, now: this.now(),
       });
+      if (!path) char.pathPending = true;
       for (const [id, qty] of [['potion_hp_s', 20], ['potion_mp_s', 10], ['scroll_return', 1]] as const) this.items.give(char, id, qty);
       const weaponId = `wpn_${genome.appearance.weapon}_t1`;
       if (genome.appearance.weapon !== 'none' && this.itemDef(weaponId)) {
@@ -780,7 +787,7 @@ export class Game {
    * Skills stored by an older forge: known characters receive the moves made for them, everyone else's
    * attacks stop waiting. Rank, level and jobs are untouched, and the bar keeps every slot that still fits.
    */
-  private renewSkills(char: CharacterState): boolean {
+  renewSkills(char: CharacterState): boolean {
     const next = this.adapters.forge.renewSkills?.(char.genome, char.skills, {
       rank: char.job?.rankAtAdvancement ?? char.rank, rankPower: char.genome.rankPower, level: char.job?.level ?? char.level, jobIndex: char.job?.index ?? 0,
     });
@@ -854,6 +861,7 @@ export class Game {
     this.placeOnMap(p, mapId, spawn.x, spawn.y, null);
     p.respawnShieldUntil = this.now() + 3000;
     this.hook('onPlayerJoin', (sys) => sys.onPlayerJoin?.(p));
+    this.arts.nudge(char);
   }
 
   // ==========================================================================
