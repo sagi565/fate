@@ -3,6 +3,8 @@ import { BASE_JUMP, GRAVITY, findLanding, supportAt, type MapDef, type Platform 
 import { MAPS, MAP_INDEX } from '../src/content/maps';
 import { MOBS, MOB_MAP, BOSS_SCRIPTS } from '../src/content/mobs';
 import { FALLBACK_ITEMS } from '../src/core/adapters/fallbackItems';
+import { ITEM_MAP } from '../src/content/items';
+import { THEMED_DROP_MOBS } from '../src/content/themed-drops';
 
 const JUMP = (BASE_JUMP * BASE_JUMP) / (2 * GRAVITY) - 6; // safe reachable height
 
@@ -103,7 +105,17 @@ describe('world content', () => {
   it('shop and drop item ids follow the conventions', () => {
     const ids = new Set(FALLBACK_ITEMS.map((i) => i.id));
     for (const m of MAPS) for (const n of m.npcs) for (const id of n.shopItems ?? []) expect(ids.has(id), id).toBe(true);
-    const conv = /^(potion_(hp|mp)_[sml]|elixir|scroll_return|wpn_[a-z]+_t[1-5]|arm_[a-z]+_t[1-5]|arm_accessory_[a-z_]+|mat_[a-z_]+)$/;
-    for (const mob of MOBS) for (const d of mob.drops) expect(conv.test(d.itemId), d.itemId).toBe(true);
+    for (const mob of MOBS) for (const d of mob.drops) expect(ITEM_MAP.has(d.itemId), `${mob.id}: ${d.itemId}`).toBe(true);
+  });
+
+  it('themed drops name real creatures that are near the level of what they carry', () => {
+    for (const id of THEMED_DROP_MOBS) {
+      const mob = MOB_MAP.get(id);
+      expect(mob, id).toBeDefined();
+      for (const d of mob!.drops) {
+        const item = ITEM_MAP.get(d.itemId)!;
+        if (item.kind === 'equip') expect(item.levelReq - mob!.level, `${id}: ${d.itemId}`).toBeLessThanOrEqual(22);
+      }
+    }
   });
 });

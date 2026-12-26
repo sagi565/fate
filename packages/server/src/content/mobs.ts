@@ -8,6 +8,7 @@ import type { MobDef } from '@fate/shared';
 import { mob, st, bite, shot, slam, charge, call, d, POTS_LOW, POTS_MID, POTS_HIGH } from './mobKit';
 import { WILD_MOBS, WILD_BOSS_SCRIPTS } from './mobs-wild';
 import { ARCANE_MOBS, ARCANE_BOSS_SCRIPTS } from './mobs-arcane';
+import { withThemedDrops } from './themed-drops';
 
 export { mobHp, mobAtk, mobDef, mobXp } from './mobKit';
 
@@ -138,8 +139,8 @@ export const MOBS: MobDef[] = [
       charge('slash', 360, 160, [st('bleed', 4000, 0.6)]),
       call('clone', 'melee', 3, 110),
     ], drops: [d('mat_throne_gold', 0.3), d('mat_court_silk', 1), d('wpn_scythe_t5', 0.08), d('arm_helmet_t5', 0.08), d('elixir', 1)] }),
-  ...WILD_MOBS,
-  ...ARCANE_MOBS,
+  ...WILD_MOBS.map(withThemedDrops),
+  ...ARCANE_MOBS.map(withThemedDrops),
 ];
 
 /** Boss scripting beyond MobDef: phase adds and enrage. */
