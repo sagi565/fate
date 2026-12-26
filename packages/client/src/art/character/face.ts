@@ -31,7 +31,7 @@ export function drawFace(c: Ctx) {
   const patch = mark === 'eyepatch';
   const seed = c.o.seed;
   // generic per-name variety (never per-name tables): lash count, lid weight, highlight shape, eye height
-  const lashN = (seed >>> 11) % 4;               // 0..3 little lashes at the outer corner
+  const lashN = st.gender === 'female' ? 2 + (seed >>> 11) % 2 : st.gender === 'male' ? 0 : (seed >>> 11) % 4;               // 0..3 little lashes at the outer corner
   const lidW = 0.42 + ((seed >>> 13) % 3) * 0.08; // upper lash line weight
   const hiStyle = (seed >>> 15) % 3;              // 0 oval + dot, 1 two ovals, 2 oval + sparkle
   const tallK = 1 + (((seed >>> 17) % 5) - 2) * 0.035;

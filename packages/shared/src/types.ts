@@ -4,6 +4,7 @@
 // Additive changes (new optional fields, new union members) are fine.
 // ============================================================================
 
+import type { BackItem, Cut, Eyewear, HeadVariant3, LookDesign, Pattern, Prop } from './look';
 export type Rank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S';
 export const RANKS: Rank[] = ['E', 'D', 'C', 'B', 'A', 'S'];
 
@@ -78,7 +79,8 @@ export interface AppearanceStyle {
     | 'circlet' | 'spiked' | 'laurel'                                       // headwear 'crown'
     | 'visor' | 'winged' | 'horned' | 'open'                               // headwear 'helmet'
     | 'curled' | 'antlers' | 'straight' | 'small'                         // headwear 'horns'
-    | 'cat' | 'fox' | 'wolf' | 'rabbit' | 'bear' | 'mouse';                  // headwear 'ears'
+    | 'cat' | 'fox' | 'wolf' | 'rabbit' | 'bear' | 'mouse'                   // headwear 'ears'
+    | HeadVariant3;                                                        // design v3, see look.ts
   sleeves: 'none' | 'short' | 'long' | 'torn';
   collar: 'none' | 'high' | 'v' | 'fur' | 'mantle' | 'round';
   trim?: string;            // hex: outfit trim / piping colour
@@ -89,6 +91,18 @@ export interface AppearanceStyle {
   stance: 'martial' | 'casual' | 'regal' | 'sneaky' | 'feral' | 'arcane' | 'athletic' | 'heavy' | 'swagger';
   /** Optional skin tone override for non-human names (beasts, spirits, golems): hex. */
   bodyTint?: string;
+  // ---- design v3 (all optional, see look.ts)
+  gender?: 'male' | 'female';
+  /** concrete garment drawn instead of the plain base outfit */
+  cut?: Cut;
+  pattern?: Pattern;
+  eyewear?: Eyewear;
+  back?: BackItem;
+  /** what the hand holds; `weapon` stays its combat class */
+  prop?: Prop;
+  hatTint?: string;         // hex
+  propTint?: string;        // hex
+  pantsTint?: string;       // hex
 }
 
 export interface NameScores {
@@ -122,6 +136,8 @@ export interface NameGenome {
   seed: string;           // hex 16 chars
   /** Version of the look designer that dressed this genome (missing = before design v2). Stored characters are restyled on load when older. */
   lookVersion?: number;
+  /** The Fate Director's own decision on how this name looks, kept so a restyle never loses it. */
+  design?: LookDesign;
 }
 
 export interface Stats {

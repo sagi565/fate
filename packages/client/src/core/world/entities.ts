@@ -254,7 +254,7 @@ export class PlayerEntity extends Actor {
 
   updatePlate(): void {
     const s = this.snap;
-    this.plate.set({ kind: this.isSelf ? 'self' : 'player', name: s.name, rank: s.rank, title: s.jobTitle, clan: s.clan, staff: s.staff, outlaw: s.outlaw });
+    this.plate.set({ kind: this.isSelf ? 'self' : 'player', name: s.name, rank: s.rank, title: s.jobTitle, clan: s.clan, court: s.courtTitle, staff: s.staff, outlaw: s.outlaw });
   }
 
   playAnim(state: BodyAnim): void {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HAIR_STYLES, type AppearanceStyle, type NameGenome } from '@fate/shared';
-import { LOOK_VERSION, analyzeName, restyleGenome } from '../src/index';
+import { BACK_ITEMS, CUTS, EARS3, EYEWEAR, HAIR_STYLES, HATS3, HELMETS3, PATTERNS, PROPS, type AppearanceStyle, type NameGenome } from '@fate/shared';
+import { LOOK_VERSION, analyzeName, analyzeNameWithAi, applyDesign, restyleGenome, sanitizeDesign } from '../src/index';
 import { LEXICON } from '../src/lexicon/index';
 
 const STYLE_VALUES: { [K in keyof AppearanceStyle]?: readonly string[] } = {
@@ -11,7 +11,9 @@ const STYLE_VALUES: { [K in keyof AppearanceStyle]?: readonly string[] } = {
   headVariant: [
     'cloth-band', 'plate-band', 'sweatband', 'bandana', 'wizard', 'top', 'cap', 'beret', 'tricorn', 'witch', 'wide', 'beanie', 'chef', 'fedora',
     'circlet', 'spiked', 'laurel', 'visor', 'winged', 'horned', 'open', 'curled', 'antlers', 'straight', 'small', 'cat', 'fox', 'wolf', 'rabbit', 'bear', 'mouse',
+    ...HATS3, ...HELMETS3, ...EARS3,
   ],
+  gender: ['male', 'female'], cut: CUTS, pattern: PATTERNS, eyewear: EYEWEAR, back: BACK_ITEMS, prop: PROPS,
   sleeves: ['none', 'short', 'long', 'torn'],
   collar: ['none', 'high', 'v', 'fur', 'mantle', 'round'],
   emblem: ['none', 'circle', 'star', 'bolt', 'leaf', 'flame', 'wave', 'number', 'sigil', 'crest'],
@@ -29,7 +31,7 @@ function checkStyle(s: AppearanceStyle | undefined, who: string): void {
     const v = (s as unknown as Record<string, unknown>)[k];
     if (v !== undefined) expect(allowed, `${who}.${k}=${String(v)}`).toContain(v);
   }
-  for (const k of ['eyeColor', 'trim', 'hairTint', 'bodyTint'] as const) if (s![k] !== undefined) expect(s![k], `${who}.${k}`).toMatch(HEX);
+  for (const k of ['eyeColor', 'trim', 'hairTint', 'bodyTint', 'hatTint', 'propTint', 'pantsTint'] as const) if (s![k] !== undefined) expect(s![k], `${who}.${k}`).toMatch(HEX);
 }
 
 const ORDINARY = ['Bob', 'Kevin', 'Sarah', 'Brenda', 'Michael', 'Jessica', 'Tom', 'Emily', 'David', 'Laura', 'Chris', 'Anna', 'Mark', 'Lisa',
@@ -178,17 +180,64 @@ describe('restyleGenome', () => {
     expect(goku.style?.headVariant).toBeUndefined();
   });
 
-  it('keeps the stored palette and fills only missing colours', () => {
+  it('repaints old colours and keeps the look the AI chose', () => {
     const old = legacy('Goku');
-    const odd = { ...old, palette: { ...old.palette, primary: '#123456', glow: undefined as unknown as string } };
-    const r = restyleGenome(odd);
-    expect(r.palette.primary).toBe('#123456');
-    expect(r.palette.glow).toBe(analyzeName('Goku').palette.glow);
+    expect(restyleGenome({ ...old, palette: { ...old.palette, primary: '#123456' } }).palette).toEqual(analyzeName('Goku').palette);
+    const ai = applyDesign(analyzeName('Zorblax'), { gender: 'female', outfit: 'raincoat', primary: '#12AB56', hat: 'propeller', holds: 'umbrella' });
+    const again = restyleGenome({ ...ai, lookVersion: 1 });
+    expect(again).toEqual(ai);
+    expect(again.palette.primary).toBe('#12ab56');
+    expect(again.appearance.style).toMatchObject({ gender: 'female', cut: 'raincoat', headVariant: 'propeller', prop: 'umbrella' });
+  });
+
+  it('dresses a name the AI judged the same way after a reload', async () => {
+    const g = await analyzeNameWithAi('Quorvashill', async () => ({ C: 60, A: 60, P: 50, tier: 5, elements: ['fire'], archetype: 'mage', tags: ['magic', 'fire'], concept: 'a fire mage', words: 1, real: true }));
+    expect(g.flags).toContain('ai');
+    expect(restyleGenome(g, { force: true })).toEqual(g);
   });
 
   it('is a no-op for current genomes', () => {
     const g = analyzeName('Naruto');
     expect(restyleGenome(g)).toBe(g);
     expect(restyleGenome(g, { force: true })).toEqual(g);
+  });
+});
+
+describe('names look like what they say', () => {
+  const st = (n: string) => analyzeName(n).appearance.style!;
+
+  it('jobs wear the uniform and hold the tool', () => {
+    expect(st('Driver')).toMatchObject({ cut: 'racing', headVariant: 'racing', prop: 'wheel' });
+    expect(st('Doctor')).toMatchObject({ cut: 'coat', eyewear: 'glasses', prop: 'clipboard' });
+    expect(st('Janitor')).toMatchObject({ cut: 'overalls', prop: 'mop' });
+    expect(st('Police').headVariant).toBe('police');
+  });
+
+  it('names decide between him and her', () => {
+    for (const n of ['Sarah', 'Maya', 'Noa', 'Princess', 'Elsa', 'Medusa', 'IceQueen', 'SwordGirl']) expect(st(n).gender, n).toBe('female');
+    for (const n of ['Kevin', 'Ofir', 'Greg', 'King', 'Thor', 'Goku', 'CoffeeMan', 'PizzaKing']) expect(st(n).gender, n).toBe('male');
+    for (const n of ['Princess', 'Maya', 'Witch', 'Nurse']) expect(st(n).facialHair, n).toBe('none');
+  });
+
+  it('two words show both words', () => {
+    const black = analyzeName('BlackDragon'), plain = analyzeName('Dragon');
+    expect(black.appearance).toMatchObject({ headwear: 'horns', accessory: 'wings' });
+    expect(black.appearance.style!.pattern).toBe('scales');
+    expect(black.palette.primary).not.toBe(plain.palette.primary);
+    expect(black.appearance.style!.bodyTint).not.toBe(plain.appearance.style!.bodyTint);
+    expect(st('RoboChef')).toMatchObject({ headVariant: 'chef', eyewear: 'visor' });
+    expect(st('PizzaKing')).toMatchObject({ headVariant: 'spiked', pattern: 'dots' });
+  });
+
+  it('skin follows where a name comes from and is always human', () => {
+    const lum = (h: string): number => [1, 3, 5].reduce((s, i) => s + parseInt(h.slice(i, i + 2), 16), 0);
+    expect(lum(analyzeName('Ingrid').palette.skin)).toBeGreaterThan(lum(analyzeName('Kwame').palette.skin) + 150);
+  });
+
+  it('drops anything the AI invents', () => {
+    expect(sanitizeDesign({ gender: 'robot', outfit: 'jetski', primary: 'red' })).toBeUndefined();
+    expect(sanitizeDesign('x')).toBeUndefined();
+    // a green "skin" is a creature's body; she wears no beard
+    expect(sanitizeDesign({ gender: 'female', skin: '#30C040', facialHair: 'full', hat: 'cowboy' })).toEqual({ gender: 'female', body: '#30c040', hat: 'cowboy' });
   });
 });

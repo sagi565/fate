@@ -7,3 +7,5 @@ export * from './rng';
 export * from './physics';
 export * from './wardrobe';
 export * from './legend';
+export * from './look';
+export * from './brand';

@@ -14,6 +14,8 @@ export interface LanInfo {
   online?: boolean;
   /** This version of the app knows an official online world. */
   hasOnline?: boolean;
+  /** Characters made before the online world are saved on this PC. */
+  hasOwnWorld?: boolean;
   pcName: string;
   /** This PC's addresses a friend can type (hosting only). */
   addresses: string[];
@@ -24,7 +26,10 @@ export interface LanInfo {
 interface LanBridge {
   info(): Promise<LanInfo>;
   join(address: string): Promise<{ ok: boolean; error?: string }>;
+  /** Back to the default: the online world, or this PC's own when there is none. */
   leave(): Promise<{ ok: boolean }>;
+  /** Play in this PC's own world (missing in older apps). */
+  ownWorld?(): Promise<{ ok: boolean }>;
   allowFirewall(): Promise<boolean>;
 }
 

@@ -8,6 +8,7 @@ import type { V2 } from '../ctx';
 import { along, rpoly, rad, starPts, lockPts, flow, streamer } from '../ctx';
 import type { GCtx } from './body';
 import { gem } from './body';
+import { drawWearProp } from '../wear';
 
 /** Polygon in weapon space with points given as [u, v] pairs, scaled. */
 function wp(c: GCtx, u0: number, pts: number[], s = 1): number[] {
@@ -58,6 +59,7 @@ function glint(c: GCtx, x: number, y: number, s: number) {
 }
 
 export function drawGearWeapon(c: GCtx) {
+  if (drawWearProp(c)) return;
   const { r, S, kit, app, pose, gk } = c;
   const id = kit.id, M = gk.m, gear = gk.gear;
   const g = c.G.wpn;

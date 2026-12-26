@@ -30,7 +30,7 @@ describe('stored characters are restyled on load', () => {
     expect(g.appearance.style).toBeDefined();
     expect(g.appearance.headwear).toBe('none');
     expect(g.appearance.style?.headVariant).not.toBe('plate-band');
-    for (const k of ['birthRank', 'rankPower', 'scores', 'elements', 'archetype', 'tags', 'palette', 'seed', 'flags'] as const) expect(g[k]).toEqual(goku[k]);
+    for (const k of ['birthRank', 'rankPower', 'scores', 'elements', 'archetype', 'tags', 'seed', 'flags'] as const) expect(g[k]).toEqual(goku[k]);
     // current genomes are left exactly as they were
     expect(store.get<CharacterState>('characters', 'c_naruto')!.genome).toBe(fresh);
   });

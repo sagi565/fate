@@ -1,5 +1,5 @@
 // Name rules: letters A–Z only, 3–16 characters, nothing blocked except pornography.
-import type { NameValidation } from '@fate/shared';
+import { GAME_NAME, type NameValidation } from '@fate/shared';
 import { EXPLICIT_SUBSTRINGS, EXPLICIT_WORDS } from './lexicon/index';
 import { segmentName } from './segment';
 
@@ -55,7 +55,7 @@ export function validateName(raw: string): NameValidation {
     return { ok: false, canonical, display, error: 'length', message: `Names are ${NAME_MIN} to ${NAME_MAX} letters long.` };
   }
   if (hasExplicitSubstring(display) || hasExplicitWord(display)) {
-    return { ok: false, canonical, display, error: 'porn', message: 'That name is not allowed in Fate.' };
+    return { ok: false, canonical, display, error: 'porn', message: `That name is not allowed in ${GAME_NAME}.` };
   }
   return { ok: true, canonical, display };
 }

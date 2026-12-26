@@ -6,6 +6,7 @@
 // the portrait painter, so both always agree.
 // ---------------------------------------------------------------------------
 import type { Appearance, AppearanceStyle, Palette } from '@fate/shared';
+import { HATS3, HELMETS3, EARS3 } from '@fate/shared';
 import { rng } from '../core/rng';
 
 export type FullStyle = AppearanceStyle & Required<Pick<AppearanceStyle, 'brows' | 'mark' | 'facialHair' | 'sleeves' | 'collar' | 'emblem' | 'wrists' | 'feet' | 'stance'>>;
@@ -21,12 +22,15 @@ export const HEAD_VARIANTS: Partial<Record<Appearance['headwear'], readonly Head
   ears: ['cat', 'fox', 'wolf', 'rabbit', 'bear', 'mouse'],
 };
 
+/** Design v3 variants: drawn when asked for, never picked by default. */
+const WEAR: Partial<Record<Appearance['headwear'], readonly string[]>> = { hat: HATS3, helmet: HELMETS3, ears: EARS3 };
+
 /** The headVariant to draw for this look: the stored one if it fits the headwear slot, else a stable default. */
 export function headVariantOf(app: Appearance, seed: number): HeadVariant | undefined {
   const list = HEAD_VARIANTS[app.headwear];
   if (!list) return undefined;
   const v = app.style?.headVariant;
-  if (v && list.includes(v)) return v;
+  if (v && (list.includes(v) || WEAR[app.headwear]?.includes(v))) return v;
   if (app.headwear === 'hat' && app.outfit === 'robe') return seed % 3 === 0 ? 'witch' : 'wizard';
   if (app.headwear === 'hat' && app.outfit === 'apron') return 'chef';
   if (app.headwear === 'headband') return 'cloth-band'; // the metal plate only when asked for

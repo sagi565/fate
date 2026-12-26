@@ -1,4 +1,4 @@
-// Draws the Fate app icon — a golden rune "F" emblem on a dark sigil disc — as SVG,
+// Draws the app icon — a golden rune "G" under a small crown on a dark sigil disc — as SVG,
 // rasterises it with headless Chrome (Playwright) and writes:
 //   build/icon.svg   source
 //   build/icon.png   512×512 (Linux, window icon)
@@ -12,9 +12,8 @@ import { fileURLToPath } from 'node:url';
 const out = join(dirname(fileURLToPath(import.meta.url)), '../build');
 mkdirSync(out, { recursive: true });
 
-// 256-unit canvas. The rune is a stylised Elder-Futhark-flavoured F: a tall stave with two
-// rising, tapering branches, cut by a small diamond — readable down to 16 px.
-const RUNE = 'M 98 46 L 118 40 L 118 214 L 98 206 Z M 112 60 L 176 34 L 186 52 L 112 88 Z M 112 108 L 168 82 L 176 100 L 112 134 Z';
+// 256-unit canvas. An angular rune G with a three-point crown and a small diamond — readable down to 16 px.
+const RUNE = 'M 182 104 L 152 84 L 104 84 L 72 116 L 72 176 L 104 208 L 156 208 L 186 178 L 186 136 L 148 136 L 148 156 L 164 156 L 164 170 L 148 186 L 112 186 L 94 168 L 94 124 L 112 106 L 146 106 L 168 122 Z M 88 72 L 80 36 L 108 52 L 128 28 L 148 52 L 176 36 L 168 72 Z';
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <defs>
     <radialGradient id="disc" cx="50%" cy="38%" r="70%">
@@ -57,14 +56,14 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <g filter="url(#glow)">
     <path id="rune" fill="#5a3108" stroke="#5a3108" stroke-width="6" stroke-linejoin="round" d="${RUNE}"/>
     <path fill="url(#gold)" d="${RUNE}"/>
-    <path fill="#fff6cf" stroke="#5a3108" stroke-width="2" d="M 156 146 L 168 160 L 156 174 L 144 160 Z"/>
+    <path fill="#fff6cf" stroke="#5a3108" stroke-width="2" d="M 128 128 L 141 145 L 128 162 L 115 145 Z"/>
   </g>
 </svg>`;
 writeFileSync(join(out, 'icon.svg'), svg);
 
 const sizes = [16, 24, 32, 48, 64, 128, 256, 512];
 const executablePath = existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined;
-const browser = await chromium.launch({ executablePath });
+const browser = await chromium.launch(process.platform === 'win32' ? { channel: 'chrome' } : { executablePath });
 const page = await browser.newPage();
 const pngs = new Map();
 for (const size of sizes) {

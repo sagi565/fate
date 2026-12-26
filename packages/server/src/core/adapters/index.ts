@@ -56,7 +56,7 @@ export interface Adapters {
 const OFFLINE_AI: AiDirector = {
   online: false,
   judgeName: async () => null, ideateSkills: async () => null, directEvent: async () => null,
-  writeQuest: async () => null, npcLine: async () => null,
+  writeQuest: async () => null, npcLine: async () => null, designLook: async () => null,
 };
 
 /** Load every external module once (call at startup). */
@@ -70,6 +70,7 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
   const neAnalyze = fnOf<(d: string) => NameGenome>(ne.mod, 'analyzeName');
   const neAnalyzeAi = fnOf<(d: string, judge: (word: string) => Promise<unknown>) => Promise<NameGenome>>(ne.mod, 'analyzeNameWithAi');
   const neOmen = fnOf<(g: NameGenome) => string>(ne.mod, 'omenFor');
+  const neDesign = fnOf<(g: NameGenome, design: unknown) => NameGenome>(ne.mod, 'applyDesign');
   const neRestyle = fnOf<(g: NameGenome) => NameGenome>(ne.mod, 'restyleGenome');
   if (neValidate && neAnalyze) status.nameEngine = neAnalyzeAi ? 'live+ai' : 'live';
   const analyzeName = (d: string): NameGenome => {
@@ -84,8 +85,15 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
     analyzeName,
     analyzeNameWithAi: async (d, ai, timeoutMs) => {
       if (neAnalyzeAi && ai.online) {
-        const g = await withTimeout(neAnalyzeAi(d, (word) => ai.judgeName(word)), timeoutMs);
-        if (g) return g;
+        // The judge scores unknown words while the designer decides how every new name looks.
+        const known = analyzeName(d);
+        const [judged, design] = await Promise.all([
+          withTimeout(neAnalyzeAi(d, (word) => ai.judgeName(word)), timeoutMs),
+          ai.designLook ? withTimeout(ai.designLook(d, { concept: known.concept, tags: known.tags, archetype: known.archetype }), timeoutMs) : null,
+        ]);
+        const g = judged ?? known;
+        if (design && neDesign) { try { return neDesign(g, design); } catch (e) { warn('applyDesign threw, keeping the offline look', e); } }
+        return g;
       }
       return analyzeName(d);
     },

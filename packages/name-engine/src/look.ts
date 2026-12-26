@@ -13,10 +13,12 @@ import {
   HAIR_STYLES, Rng, type Appearance, type AppearanceStyle, type Archetype, type Element, type HairStyleId,
   type NameGenome, type Palette, type Rank,
 } from '@fate/shared';
+import { EARS3, HATS3, HELMETS3 } from '@fate/shared';
+import { ARCH_CUT, hintOf } from './dress';
 import type { LookHint } from './lexicon/dsl';
 
 /** Bump when the look designer changes enough that stored characters should be restyled. */
-export const LOOK_VERSION = 2;
+export const LOOK_VERSION = 3;
 
 type Temperament = NameGenome['temperament'];
 type Look = Partial<Appearance>;
@@ -36,6 +38,11 @@ export interface LookContext {
   seed: string;
   /** Lexicon looks of the name's words, strongest (main) first. */
   looks: LookHint[];
+  /** Everyday clothes, used after the tag rules and before the archetype tables. */
+  base?: LookHint;
+  gender: 'male' | 'female';
+  /** The looks already describe a whole costume. */
+  dressed?: boolean;
 }
 
 interface Ctx extends LookContext {
@@ -405,16 +412,26 @@ function variantFor(hw: Headwear, c: Ctx, rng: Rng): HeadVariant | undefined {
 /** Does an explicit variant belong to the chosen headwear? */
 const VARIANTS_OF: Partial<Record<Headwear, HeadVariant[]>> = {
   headband: ['cloth-band', 'plate-band', 'sweatband', 'bandana'],
-  hat: ['wizard', 'top', 'cap', 'beret', 'tricorn', 'witch', 'wide', 'beanie', 'chef', 'fedora'],
+  hat: ['wizard', 'top', 'cap', 'beret', 'tricorn', 'witch', 'wide', 'beanie', 'chef', 'fedora', ...HATS3],
   crown: ['circlet', 'spiked', 'laurel'],
-  helmet: ['visor', 'winged', 'horned', 'open'],
+  helmet: ['visor', 'winged', 'horned', 'open', ...HELMETS3],
   horns: ['curled', 'antlers', 'straight', 'small'],
-  ears: ['cat', 'fox', 'wolf', 'rabbit', 'bear', 'mouse'],
+  ears: ['cat', 'fox', 'wolf', 'rabbit', 'bear', 'mouse', ...EARS3],
 };
 
 // ---------------------------------------------------------------------------
 // the designer
 // ---------------------------------------------------------------------------
+
+/** Put on what is still missing; a hat brings its own shape and colour, a tool its own picture. */
+function wear(look: Look, sty: Style, l: LookHint): void {
+  const st = { ...(l.style ?? {}) } as Record<string, unknown>;
+  if (look.headwear !== undefined) { delete st.headVariant; delete st.hatTint; }
+  if (look.weapon !== undefined) { delete st.prop; delete st.propTint; }
+  if (look.outfit !== undefined) { delete st.cut; delete st.pattern; delete st.pantsTint; }
+  for (const [k, v] of Object.entries(l.appearance)) set(look, k as keyof Look, v);
+  for (const [k, v] of Object.entries(st)) set(sty, k as keyof Style, v);
+}
 
 export function designLook(input: LookContext): Appearance {
   const tagSet = new Set(input.tags);
@@ -424,7 +441,7 @@ export function designLook(input: LookContext): Appearance {
     weak: input.rank === 'E' || input.rank === 'D',
     strong: input.rank === 'S' || input.rank === 'A',
     icon: input.flags.includes('icon'),
-    designed: input.looks.some((l) => Object.keys(l.style ?? {}).length > 0),
+    designed: !!input.dressed || input.looks.some((l) => Object.keys(l.style ?? {}).length > 0),
   };
   const rng = new Rng(`look|${input.seed}`);
   const d = ARCH[c.archetype] ?? ARCH.ordinary;
@@ -432,9 +449,10 @@ export function designLook(input: LookContext): Appearance {
   // 1) explicit lexicon looks, strongest word first
   const look: Look = {};
   const sty: Style = {};
-  for (const l of c.looks) {
-    for (const [k, v] of Object.entries(l.appearance)) set(look, k as keyof Look, v);
-    for (const [k, v] of Object.entries(l.style ?? {})) set(sty, k as keyof Style, v);
+  for (const l of c.looks) wear(look, sty, l);
+  if (c.dressed) {
+    set(look, 'headwear', 'none');
+    set(look, 'accessory', c.strong && rng.chance(0.6) ? 'cape' : 'none');
   }
   const explicitHeadwear = look.headwear !== undefined;
   const explicitAura = look.auraStyle !== undefined;
@@ -449,12 +467,20 @@ export function designLook(input: LookContext): Appearance {
     if (r.hair) set(look, 'hairStyle', HS(r.hair));
   }
 
-  // 3) archetype defaults
+  // 3) everyday clothes, then a real cut the archetype may wear
+  if (c.base) wear(look, sty, c.base);
+  if (look.outfit === undefined) {
+    const cuts = ARCH_CUT[c.archetype]?.[c.gender === 'female' ? 'f' : 'm'];
+    const cut = cuts && rng.weighted(cuts.map(([item, w]) => ({ item, w })));
+    if (cut) wear(look, sty, hintOf({ outfit: cut }));
+  }
+
+  // 4) archetype defaults
   const app: Appearance = {
     bodyType: look.bodyType ?? wpick(rng, d.b),
     hairStyle: look.hairStyle ?? HS(pickHair(c, d, rng)),
     eyeStyle: look.eyeStyle ?? rng.int(0, 5),
-    outfit: look.outfit ?? wpick(rng, d.o),
+    outfit: look.outfit ?? wpick(rng, c.gender === 'male' ? { ...d.o, dress: 0 } : d.o),
     headwear: look.headwear ?? wpick(rng, d.hw),
     accessory: look.accessory ?? wpick(rng, d.ac),
     weapon: look.weapon ?? wpick(rng, d.w),
@@ -473,6 +499,9 @@ export function designLook(input: LookContext): Appearance {
   return app;
 }
 
+const HER_HAIR: Weights<HairStyleId> = { bald: 0, buzz: 0.02, mohawk: 0.1, mane: 0.1, topknot: 0.3, slick: 0.2, short: 0.25, spiky: 0.2, undercut: 0.3, long: 2.2, waves: 2.4, ponytail: 2, bob: 2, braid: 2, bun: 1.6, pigtails: 1.3, twintails: 1.2, hime: 1.6 };
+const HIS_HAIR: Weights<HairStyleId> = { pigtails: 0, twintails: 0, hime: 0.05, bob: 0.08, bun: 0.15, long: 0.25, waves: 0.3, braid: 0.02, ponytail: 0.2 };
+
 function pickHair(c: Ctx, d: ArchLook, rng: Rng): HairStyleId {
   const w: Weights<HairStyleId> = { ...d.hair };
   for (const h of TEMPER_HAIR[c.temperament]) w[h] = (w[h] ?? 0) + 0.8;
@@ -480,6 +509,8 @@ function pickHair(c: Ctx, d: ArchLook, rng: Rng): HairStyleId {
   for (const h of HAIR_STYLES) w[h] = (w[h] ?? 0) + 0.15;
   // The flame-like silhouette is a powered-up look: rare below the top ranks.
   if (!c.strong) w.flare = (w.flare ?? 0) * 0.15;
+  const by = c.gender === 'female' ? HER_HAIR : HIS_HAIR;
+  for (const h of HAIR_STYLES) w[h] = (w[h] ?? 0) * (by[h] ?? 1);
   if (c.weak) { w.bald = (w.bald ?? 0) * 0.5; w.mane = (w.mane ?? 0) * 0.4; }
   return wpick(rng, w);
 }
@@ -544,7 +575,7 @@ function designStyle(app: Appearance, sty: Style, c: Ctx, d: ArchLook, rng: Rng)
   if (c.weak) markW.none = (markW.none ?? 0) + 4;
   const mark = sty.mark ?? (c.designed || c.icon ? 'none' : wpick(rng, markW));
 
-  const facialHair = sty.facialHair ?? (creature || app.bodyType === 'small' || !rng.chance(d.beard)
+  const facialHair = c.gender === 'female' ? 'none' : sty.facialHair ?? (creature || app.bodyType === 'small' || !rng.chance(d.beard)
     ? 'none'
     : wpick(rng, c.archetype === 'sage' || c.archetype === 'warlord' ? { full: 3, goatee: 1, mustache: 1 } : { stubble: 3, goatee: 1, full: 1, mustache: 1 }));
 
@@ -608,6 +639,14 @@ function designStyle(app: Appearance, sty: Style, c: Ctx, d: ArchLook, rng: Rng)
     feet,
     stance,
   };
+  out.gender = c.gender;
+  if (sty.cut) out.cut = sty.cut;
+  if (sty.pattern && (sty.pattern as string) !== 'none') out.pattern = sty.pattern;
+  if (sty.eyewear && (sty.eyewear as string) !== 'none') out.eyewear = sty.eyewear;
+  if (sty.back && (sty.back as string) !== 'none') out.back = sty.back;
+  if (sty.prop && app.weapon !== 'none') { out.prop = sty.prop; if (okHex(sty.propTint)) out.propTint = sty.propTint; }
+  if ((headVariant || app.headwear === 'hood') && okHex(sty.hatTint)) out.hatTint = sty.hatTint;
+  if (okHex(sty.pantsTint)) out.pantsTint = sty.pantsTint;
   if (headVariant) out.headVariant = headVariant;
   if (hairTint) out.hairTint = hairTint;
   if (bodyTint) out.bodyTint = bodyTint;

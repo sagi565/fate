@@ -113,6 +113,7 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
     { id: 'stats', label: 'Character', glyph: 'shield', key: 'J' }, { id: 'inventory', label: 'Inventory', glyph: 'bag', key: 'I' },
     { id: 'skills', label: 'Skills', glyph: 'book', key: 'K' }, { id: 'quests', label: 'Quests', glyph: 'scroll', key: 'L' },
     { id: 'party', label: 'Party', glyph: 'heart', key: 'P' }, { id: 'clan', label: 'Clan', glyph: 'crown', key: 'G' },
+    { id: 'court', label: 'Court', glyph: 'helmet', key: 'U' }, { id: 'rivals', label: 'Fated Rivals', glyph: 'sword', key: 'V' }, { id: 'card', label: 'Fate Card', glyph: 'card', key: 'C' },
     { id: 'map', label: 'World Map', glyph: 'eye', key: 'M' }, { id: 'settings', label: 'Settings', glyph: 'gear', key: 'O' },
   ];
   const dockBtns = new Map<WinId, HTMLElement>();

@@ -58,6 +58,8 @@ export interface PlateInfo {
   title?: string;
   clan?: string;
   level?: number;
+  /** Seat at a Sovereign's court ("Blade of Zeus"), shown on its own line. */
+  court?: string;
   staff?: boolean;
   outlaw?: boolean;
   /** Overrides the rank color (NPCs, mobs). */
@@ -88,7 +90,7 @@ export class Nameplate {
     const prev = this.info;
     this.info = info;
     if (prev && prev.name === info.name && prev.rank === info.rank && prev.title === info.title && prev.clan === info.clan
-      && prev.level === info.level && prev.staff === info.staff && prev.outlaw === info.outlaw && prev.color === info.color) return;
+      && prev.level === info.level && prev.staff === info.staff && prev.outlaw === info.outlaw && prev.court === info.court && prev.color === info.color) return;
 
     // rank hues are tuned for badges/frames; on the dark capsule the text needs a lifted tint
     const lift = info.rank === 'S' ? 0 : info.rank === 'A' ? 0.15 : 0.42;
@@ -112,7 +114,7 @@ export class Nameplate {
       this.badge.destroy(); this.badge = null;
     }
 
-    const subText = [info.title, info.clan ? `‹${info.clan}›` : ''].filter(Boolean).join(' · ') + (info.staff ? ' ✦ STAFF' : '');
+    const subText = (info.court ? `♛ ${info.court}\n` : '') + ([info.title, info.clan ? `‹${info.clan}›` : ''].filter(Boolean).join(' · ') + (info.staff ? ' ✦ STAFF' : '')).trim();
     if (subText) {
       if (!this.sub) {
         this.sub = this.scene.add.text(0, 0, '', {
@@ -122,12 +124,15 @@ export class Nameplate {
         })
           .setOrigin(0.5, 0.5).setDepth(DEPTH_PLATE + 1).setResolution(textResolution()).setAlpha(0.92);
       }
-      this.sub.setText(subText).setColor(info.staff ? '#7fe0ff' : '#d8d0ea');
+      this.sub.setAlign('center').setText(subText).setColor(info.staff ? '#7fe0ff' : '#d8d0ea');
     } else if (this.sub) {
       this.sub.destroy(); this.sub = null;
     }
     this.layout();
   }
+
+  /** The sub line, twice as tall when a court seat sits above the title. */
+  private get subH(): number { return !this.sub ? 0 : this.info?.court && (this.info.title || this.info.clan || this.info.staff) ? SUB_H * 2 : SUB_H; }
 
   private layout(): void {
     if (!this.info) return;
@@ -170,7 +175,7 @@ export class Nameplate {
   get footprint(): { w: number; h: number } {
     if (!this.info || !this.visible) return { w: 0, h: 0 };
     const subW = this.sub ? Math.ceil(this.sub.width) : 0;
-    return { w: Math.max(this.width, subW) + 4, h: FEET_GAP + PLATE_H + (this.sub ? SUB_H : 0) + 1 };
+    return { w: Math.max(this.width, subW) + 4, h: FEET_GAP + PLATE_H + this.subH + 1 };
   }
 
   /** Position under the feet (plus a stacking offset). Call every frame. */
@@ -189,7 +194,7 @@ export class Nameplate {
     let cx = left + 4.5;
     if (this.badge) { this.badge.setPosition(snap(cx - 1), snap(y + (PLATE_H - this.badge.displayHeight) / 2)); cx += this.badge.displayWidth + 1.5; }
     this.name.setPosition(snap(cx), snap(y + PLATE_H / 2 + 0.2));
-    this.sub?.setPosition(x, snap(y + PLATE_H + SUB_H / 2 + 0.3));
+    this.sub?.setPosition(x, snap(y + PLATE_H + this.subH / 2 + 0.3));
 
     if (this.info.rank === 'S') {
       // Slow glint sweeping the gold name.

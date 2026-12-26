@@ -6,6 +6,7 @@ import type {
   AdvancementReview, DeedLedger, DeedVector, JobInstance, NameGenome, Rank, SkillDef, SkillKind, SkillStyleHint,
 } from './types';
 import type { NameRelation } from './legend';
+import type { LookDesign } from './look';
 
 // ---- @fate/name-engine ------------------------------------------------------
 export interface NameValidation {
@@ -94,6 +95,8 @@ export interface AiDirector {
   readonly online: boolean;
   /** Unknown word / name: AI judges classicness, aura, power, tags, elements, archetype, concept. */
   judgeName(display: string): Promise<Partial<ConceptEntry> | null>;
+  /** Decide how a name looks: gender, skin, hair, clothes, props, colours. Asked for every new name. */
+  designLook?(display: string, hint: { concept: string; tags: string[]; archetype: string }): Promise<LookDesign | null>;
   /** Invent 3-5 skill ideas for an advancement (free text -> compiled by skill-forge). */
   ideateSkills(input: ForgeInput): Promise<SkillIdea[] | null>;
   /** Decide whether / what world event happens given who is on a map right now. */

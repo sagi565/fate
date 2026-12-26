@@ -1,6 +1,7 @@
 // ============================================================================
 // Shared building blocks: buttons, bars, chips, slots and rich tooltips.
 // ============================================================================
+import { GAME_NAME } from '@fate/shared';
 import type { ItemDef, InventoryEntry, Rank, SkillDef, Element, CharacterState } from '@fate/shared';
 import { h, cx, setVar, text, type Child } from './dom';
 import type { Ctx, UiSfx } from './ctx';
@@ -67,7 +68,7 @@ export function plainChip(label: Child, color?: string, cls?: string): HTMLEleme
 
 export function nameSpan(name: string, rank?: Rank, staff?: boolean): HTMLElement {
   return h('span', { class: cx('f-name', rank && `rk-${rank}`), style: rank ? { '--rc': RANK_COLORS[rank] } : undefined },
-    staff ? h('span', { class: 'f-staff', title: 'Verified Fate staff' }, '✓') : null, name);
+    staff ? h('span', { class: 'f-staff', title: `Verified ${GAME_NAME} staff` }, '✓') : null, name);
 }
 
 export function glyphCoin(): HTMLElement { return glyphImg('coin', '#f2c94c', 'f-glyph-sm f-coin'); }

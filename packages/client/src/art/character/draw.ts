@@ -14,10 +14,12 @@ import { Pose } from './pose';
 import { rng } from '../core/rng';
 import { Ctx, Skel, DrawOpts, Side, V2, rad, arc, starPts, withHead, flow, panel, streamer, crease } from './ctx';
 import { drawHair, drawHairBack } from './hair';
-import { drawFace } from './face';
+import { drawFace, FACE } from './face';
 import { drawHeadwear, capsHair } from './headwear';
 import { gearKitOf } from './gear/mats';
 import { GCtx, drawGearBackPiece, drawGearTailsBack, drawGearShoulder, drawGearChest, drawGearForearm, drawGearLeg, drawGearHead, drawGearSparkles, hemPts, band } from './gear/body';
+import { drawCutTorso, drawWearBack, drawWearBall, drawWearEyes, patternCol, spritePen } from './wear';
+import { CUT_SPEC, drawPattern } from '../wear/garments';
 import { drawGearWeapon, drawGearKnuckles } from './gear/weapons';
 
 export type { DrawOpts } from './ctx';
@@ -114,7 +116,7 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
     hs: app.hairStyle, capped: capsHair(app, st.headVariant), gk,
   };
 
-  if (!back) { drawGearBackPiece(ctx); drawBackAccessory(ctx); }
+  if (!back) { drawGearBackPiece(ctx); drawBackAccessory(ctx); drawWearBack(ctx); }
   if (!back) withHead(ctx, () => drawHairBack(ctx));
   if (!back) {
     drawWeapon(ctx, 'behind');
@@ -147,11 +149,12 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
   withHead(ctx, () => {
     drawHead(ctx);
     drawHair(ctx);
+    drawWearEyes(ctx, { n: FACE.eyeN as [number, number], f: FACE.eyeF as [number, number] });
     drawHeadwear(ctx);
     drawGearHead(ctx);
     if (!back) drawMask(ctx);
   });
-  if (back) { drawBackAccessory(ctx); drawGearBackPiece(ctx); }
+  if (back) { drawWearBack(ctx); drawBackAccessory(ctx); drawGearBackPiece(ctx); }
   if (!back) {
     if (!S.armFBehind && !armLow) { drawArm(ctx, 'F'); drawGearForearm(ctx, 'F'); drawFrontShoulder(ctx); }
     if (!armLow) drawWeapon(ctx, 'front');
@@ -179,6 +182,7 @@ function drawFrontShoulder(c: GCtx) {
 /** Sleeve cloth per outfit. */
 function clothOf(c: Ctx): number {
   const id = c.kit.id;
+  if (c.st.cut) { const a = CUT_SPEC[c.st.cut].arm; return a ? id[a] : id.prim; }
   switch (c.app.outfit) {
     case 'armor': return id.sec;
     case 'cloak': return id.sec;
@@ -208,7 +212,7 @@ function drawArm(c: Ctx, side: Side) {
   const e = side === 'F' ? S.eF : S.eB;
   const h = side === 'F' ? S.hF : S.hB;
   const m = sleeveMats(c);
-  const L = kit.body.limb;
+  const L = kit.body.limb + (c.st.cut && c.st.sleeves === 'long' ? Math.min(1, CUT_SPEC[c.st.cut].puff ?? 0) * 0.55 : 0);
   const bias = side === 'B' ? -0.14 : 0.06;
   const broad = c.app.bodyType === 'broad' || c.st.stance === 'heavy';
   r.capsule(s[0], s[1], e[0], e[1], L + 0.25 + (m.up === kit.id.skin && broad ? 0.2 : 0), L, m.up, { g, bias });
@@ -295,7 +299,13 @@ function drawLeg(c: Ctx, side: Side) {
   const bias = side === 'B' ? -0.16 : 0;
   let thigh = id.pants, shin = id.pants;
   let tw = L + 0.35, sw = L + 0.1;
-  switch (app.outfit) {
+  const spec = st.cut ? CUT_SPEC[st.cut] : undefined;
+  if (spec) {
+    const m = { pants: id.pants, match: id.prim, bare: id.skin, tights: id.primDark, shorts: id.skin }[spec.legs];
+    thigh = shin = m;
+    if (spec.legs === 'bare') { tw -= 0.3; sw -= 0.35; }
+    const p = Math.min(1, spec.puff ?? 0) * 0.55; tw += p; sw += p;
+  } else switch (app.outfit) {
     case 'gi': thigh = shin = id.prim; tw += 0.5; sw += 0.5; break;
     case 'armor': shin = id.pants; break;
     case 'dress': thigh = shin = id.skin; tw -= 0.3; sw -= 0.4; break;
@@ -370,6 +380,11 @@ function drawTorso(c: Ctx) {
   ];
   const fold = (x0: number, y0: number, x1: number, y1: number, m: number) => crease(r, x0, y0, x1, y1, m);
   r.capsule(S.hx - 0.5, n - 2, 0.5, n + 1, 1.7, 1.9, id.skin, { g, bias: -0.25 });
+  if (st.cut) {
+    drawCutTorso(c as GCtx, torsoPts);
+    if (!c.back && st.emblem !== 'none' && ['tee', 'hoodie', 'bodysuit', 'tank', 'sweater', 'costume'].includes(st.cut)) drawEmblem(c, st.emblem, 1.5, n + (st.cut === 'tee' || st.cut === 'sweater' ? 4.6 : 4.2));
+    return;
+  }
   r.poly([-hi - 0.3, hp - 1.5, hi + 0.3, hp - 1.5, hi + 0.6, hp + 2.2, -hi - 0.6, hp + 2.2], app.outfit === 'dress' ? id.prim : app.outfit === 'gi' ? id.prim : app.outfit === 'jersey' ? id.sec : id.pants, { g });
 
   const sway = pose.sway, lift = pose.lift;
@@ -529,6 +544,7 @@ function drawTorso(c: Ctx) {
       break;
     }
   }
+  if (st.pattern) drawPattern(spritePen(c as GCtx, { x: 1.7, y: n + 0.4, g }), st.pattern, 'prim', patternCol(c as GCtx), 'acc');
   if (app.accessory === 'belt') {
     r.rect(-ws - 0.7, hp - 2.6, ws * 2 + 1.4, 1.7, id.leather, { g: c.G.neck, line: 0 });
     r.rect(1.2, hp - 2.8, 2, 2, id.gold, { g: c.G.neck, line: 0 });
@@ -587,6 +603,7 @@ function drawEmblem(c: Ctx, kind: string, x: number, y: number) {
 
 /** Collar layer (style.collar), skipped where the outfit already has its own neckline. */
 function drawCollar(c: Ctx) {
+  if (c.st.cut && c.st.collar !== 'fur') return;
   const { r, S, kit, app, st } = c;
   if (c.back && st.collar !== 'fur' && st.collar !== 'mantle') return;
   const id = kit.id, n = S.neckY, g = c.G.neck, B = kit.body;
@@ -738,6 +755,19 @@ function drawBackAccessory(c: GCtx) {
       const flap = Math.sin((pose.sway + pose.y) * 1.3) * 1.5 + pose.lift * 0.7;
       const m = dark ? id.ink : id.white;
       const bx = -2, by = n + 3;
+      if (app.headwear === 'horns' || c.st.pattern === 'scales' || c.st.headVariant === 'mouse') {
+        // leathery wings: a bony arm, webbed skin with a scalloped edge
+        const skin = c.st.bodyTint ? id.skin : id.prim, web = id.sec;
+        for (const [ox, oy, b] of [[0, 0, -0.2], [3, -1, 0]] as const) {
+          const x0 = bx + ox, y0 = by + oy, ex = x0 - 7, ey = y0 - 11 - flap, T: V2[] = [[x0 - 17, y0 - 6 - flap], [x0 - 14.5, y0 + 1 - flap * 0.6], [x0 - 9, y0 + 6 - flap * 0.3]];
+          const g2 = r.newGroup();
+          r.poly([x0, y0, ex, ey, T[0][0], T[0][1], x0 - 13.6, y0 - 3.6 - flap * 0.7, T[1][0], T[1][1], x0 - 10, y0 + 1.6 - flap * 0.3, T[2][0], T[2][1], x0 - 4.5, y0 + 3.6, x0, y0 + 6], web, { g: g2, bias: b });
+          for (const t of T) r.capsule(ex, ey, t[0], t[1], 0.8, 0.4, skin, { g: g2, bias: b });
+          r.capsule(x0, y0 + 1, ex, ey, 1.5, 1, skin, { g: g2, bias: b });
+          r.capsule(ex, ey, ex + 0.6, ey - 2.6, 0.9, 0.2, id.white, { g: g2 });
+        }
+        break;
+      }
       for (const k of [0, 1]) {
         const ox = k ? 3 : 0, oy = k ? -1 : 0, b = k ? 0 : -0.15;
         const tipX = bx - 13 - ox * 0.3, tipY = by - 10 - flap + oy;
@@ -875,6 +905,7 @@ function drawEffects(c: Ctx) {
 }
 
 function drawBall(c: Ctx, x: number, y: number, spin: number) {
+  if (drawWearBall(c as GCtx, x, y, spin)) return;
   const { r, kit } = c;
   const g = c.G.fx;
   r.ellipse(x, y, 3.3, 3.3, kit.id.white, { g, line: -1 });

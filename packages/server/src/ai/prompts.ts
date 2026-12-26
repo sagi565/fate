@@ -8,6 +8,7 @@
 // ============================================================================
 
 import { SKILL_CASTS, SKILL_IMPACTS, SKILL_MOTIONS, SKILL_POSES, SKILL_TRAILS } from '@fate/shared';
+import { DESIGN_COLORS, DESIGN_VOCAB } from '@fate/name-engine';
 import { SKILL_IDEA_SCHEMA } from '@fate/skill-forge';
 
 export const FATE_BIBLE = `You are the FATE DIRECTOR, the live game-master intelligence of "Fate", a 2D side-scrolling pixel MMORPG in the spirit of MapleStory: bright HD-2D pixel art, jumping between platforms, ropes, portals, mobs, parties, clans, job advancements at levels 10/30/60/100/150.
@@ -48,6 +49,18 @@ Score it 0-100 on three axes:
 Also give: tier 1-10 (10 = gods and world icons), 1-2 elements, one archetype, 3-8 lowercase concept tags that skills can be built from (e.g. ["football","ball","speed","icon"]), a short concept phrase ("football legend"), and icon=true only for world-famous people or characters. Fame is not approval: rate how known a name is, not whether its owner was good.
 - words: how many separate words the name fuses. One word, one real name or one surname is 1. "BlackDragon" 2, "MayaCohen" 2, "StrongGodSun" 3.
 - real: true if this exact spelling is a real word, a real name of any culture, or a known person, character, brand or place, or is clearly made of such words. false for misspellings ("Narutoo") and invented words.`;
+
+export const DESIGN_LOOK_BRIEF = `TASK: design how a character called "name" LOOKS. A stranger who sees only the picture should be able to guess the name.
+You get the name and a rough guess of its concept (the guess may be wrong: trust your own knowledge of the name).
+- gender: decide it. A person's name follows how the name is really used in its culture; a known character or person follows them; a word follows what it suggests; otherwise choose what feels natural. Always "male" or "female".
+- skin: a natural human skin tone (#rrggbb) that fits where the name or person comes from (Yuki light, Ingrid very fair, Kwame deep brown, Priya warm brown, Noa olive). Only for non-human beings (robot, zombie, slime, dragon, animal, plant monster) leave skin "" and give "body", the colour of the whole body.
+- Famous characters and people: use THEIR real colours, hair, outfit and signature item, as close as the vocabulary allows.
+- Jobs wear the real uniform and hold the real tool (Driver: racing suit, racing helmet, wheel. Doctor: white coat, glasses, clipboard).
+- Things, food, animals, nature: the clothes take the colours and surface of the thing, and the hat, prop or pattern shows it (Banana: yellow costume, peel hat. Volcano: dark rock, lava cracks, flame hair. Bee: hoops, insect wings).
+- TWO-WORD names must show BOTH words at once: the last noun is what they are, the other word changes colours, material, body or gear (BlackDragon: horns, wings and scales, all black with red eyes. PizzaKing: crown and robe in pizza colours holding pizza. IceQueen: crown, gown and hair of ice).
+- Ordinary first names: real everyday clothes with a little personality and a clear colour scheme. Vary them; no armour.
+- Colours: primary is the main cloth, secondary the second one, accent and trim small details, pants the trousers. Make them contrast, stay true to the subject and never muddy.
+Choose the closest value from each list. Use "none" for things the character should not have, and "" only when you truly have no preference.`;
 
 // The mechanics vocabulary is the Skill Forge compiler's OWN contract (skill-forge/src/schema.ts),
 // so every phrase the model writes is one the compiler understands ("summons" + "shoots seeds at
@@ -110,6 +123,17 @@ export const CONCEPT_SCHEMA = {
 
 // Style values are closed vocabularies ("" = let the forge decide). Strict structured outputs need every key.
 const styleEnum = (vals: readonly string[]) => ({ type: 'string', enum: ['', ...vals] }) as const;
+const DESIGN_KEYS = [...Object.keys(DESIGN_VOCAB), ...DESIGN_COLORS];
+export const LOOK_DESIGN_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: DESIGN_KEYS,
+  properties: Object.fromEntries([
+    ...Object.entries(DESIGN_VOCAB).map(([k, v]) => [k, styleEnum(v)] as const),
+    ...DESIGN_COLORS.map((k) => [k, str] as const),
+  ]),
+} as const;
+
 const STYLE_SCHEMA = {
   type: 'object',
   additionalProperties: false,

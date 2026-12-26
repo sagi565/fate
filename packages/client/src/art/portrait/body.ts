@@ -1,4 +1,6 @@
 // Shoulders, outfit, collar, emblem, accessories and weapon hints (portrait units).
+import { CUT_SPEC } from '../wear/garments';
+import { paintCut, paintWearBack, paintWearProp } from './wear';
 import type { Model } from './model';
 import { Painter, Ctx2, V, spline, ellipse, lock, tone, Tone, css, mix, linGrad, radGrad, glowDot, twinkle } from './paint';
 import { RGB } from '../core/color';
@@ -73,7 +75,8 @@ export function paintBodyBack(P: Painter, M: Model) {
   const a = M.app;
   if (a.accessory === 'wings') paintWings(P, M);
   if (a.accessory === 'tail') paintTail(P, M);
-  paintWeaponBack(P, M);
+  if (M.st.back) paintWearBack(P, M);
+  if (!M.st.prop) paintWeaponBack(P, M);
   if (a.accessory === 'cape') {
     const C = M.sec;
     const W = M.shoulder;
@@ -89,7 +92,7 @@ export function paintBodyBack(P: Painter, M: Model) {
 }
 
 function paintWings(P: Painter, M: Model) {
-  const bat = M.look.elements.some((e) => e === 'dark' || e === 'void') || M.head === 'horns';
+  const bat = M.look.elements.some((e) => e === 'dark' || e === 'void') || M.head === 'horns' || M.app.style?.pattern === 'scales';
   const T = bat ? tone(mix(M.prim.deep, [40, 20, 50], 0.5)) : tone(mix([244, 242, 250], M.glow, 0.25), 0.8);
   const wing = (side: 1 | -1) => {
     const bx = CX + side * (M.shoulder * 0.55), by = 82;
@@ -161,6 +164,18 @@ export function paintTorso(P: Painter, M: Model) {
   const st = M.st;
   const W = M.shoulder;
   const S = M.skin;
+  if (st.cut) {
+    const T = torsoPath(M), spec = CUT_SPEC[st.cut], arm = spec.arm === 'sec' ? M.sec : spec.arm ? tone(mix(M.sec.base, [244, 238, 226], 0.78)) : M.prim;
+    const bareArm = st.sleeves === 'none' || st.sleeves === 'torn' || st.cut === 'tank' || st.cut === 'sundress' || st.cut === 'toga';
+    P.part([T], css(M.prim.base), M.prim.ink, (s) => fabricShade(s, M, M.prim));
+    paintCut(P, M, T);
+    if (bareArm || arm !== M.prim) {
+      const C = bareArm ? S : arm;
+      for (const sd of [-1, 1]) { const bx = sd < 0 ? CX - W : CX + W * 0.9; P.x.save(); P.x.clip(T); P.part([spline([[bx - sd * 10, 79], [bx - sd * 9, 124, 0], [bx + sd * 6, 124, 0], [bx + sd * 6, 79, 0]])], css(C.base), C.ink, (s) => fabricShade(s, M, C), { lw: 0.6 }); P.x.restore(); }
+    } else paintSleeveHems(P, M, false);
+    if (st.emblem !== 'none' && ['tee', 'hoodie', 'bodysuit', 'tank', 'sweater', 'costume'].includes(st.cut)) paintEmblem(P, M, CX + 1, 97, 4);
+    return;
+  }
   const bare = st.sleeves === 'none' || st.sleeves === 'torn' || o === 'vest' && st.sleeves !== 'long';
   const main = o === 'armor' ? tone(mix(M.metal.base, M.prim.base, 0.35), 1.2) : o === 'fur' ? tone(mix(M.sec.base, [180, 150, 120], 0.3)) : M.prim;
   // undershirt / skin silhouette first
@@ -267,6 +282,7 @@ export function paintTorso(P: Painter, M: Model) {
       });
     }
   }
+  if (st.pattern) paintCut(P, M, garment);
   paintSleeveHems(P, M, bare);
   // emblem
   const cen = o === 'jersey' || o === 'armor' || o === 'cloak' ? [CX + 1.5, 95, 4.2] : o === 'gi' ? [CX - W * 0.48, 93, 3.8] : [CX - W * 0.45, 94, 3.4];
@@ -285,6 +301,7 @@ export function paintCollar(P: Painter, M: Model) {
   const o = M.app.outfit;
   const W = M.shoulder;
   const C = o === 'armor' ? tone(mix(M.metal.base, M.prim.base, 0.4), 1.2) : M.prim;
+  if (st.cut && st.collar !== 'fur') return;
   switch (st.collar) {
     case 'high': {
       P.part([spline([[CX - 10.5, 79], [CX - 10, 69.5], [CX - 3, 72], [CX + 7, 71.5], [CX + 13, 68.6], [CX + 13.5, 78.4], [CX + 2, 81.5]])], css(C.base), C.ink, (s) => {
@@ -376,6 +393,7 @@ export function paintCollar(P: Painter, M: Model) {
 
 // ------------------------------------------------------------- foreground weapon hints
 export function paintForeground(P: Painter, M: Model) {
+  if (paintWearProp(P, M)) return;
   const w = M.app.weapon;
   const S = M.skin;
   const wr = M.st.wrists;

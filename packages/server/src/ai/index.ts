@@ -19,13 +19,14 @@
 // (default 4), FATE_AI=off to force offline.
 // ============================================================================
 import type {
-  AiDirector, ConceptEntry, DeedVector, EventContext, EventDecision, ForgeInput, QuestContext, QuestDraft, Rank, SkillIdea,
+  AiDirector, ConceptEntry, DeedVector, EventContext, EventDecision, ForgeInput, LookDesign, QuestContext, QuestDraft, Rank, SkillIdea,
 } from '@fate/shared';
+import { sanitizeDesign } from '@fate/name-engine';
 import { RANK_CLASS_NAME, RANK_ULTIMATES, hash64 } from '@fate/shared';
 import type { KeyValueStore } from '../core/system';
 import { AiGate, LruCache, memoryKv, withDeadline, type AiKv, type AiPriority } from './limits';
 import {
-  CONCEPT_SCHEMA, DIRECT_EVENT_BRIEF, EVENT_DECISION_SCHEMA, IDEATE_SKILLS_BRIEF, JUDGE_NAME_BRIEF, NPC_LINE_BRIEF,
+  CONCEPT_SCHEMA, DESIGN_LOOK_BRIEF, LOOK_DESIGN_SCHEMA, DIRECT_EVENT_BRIEF, EVENT_DECISION_SCHEMA, IDEATE_SKILLS_BRIEF, JUDGE_NAME_BRIEF, NPC_LINE_BRIEF,
   NPC_LINE_SCHEMA, QUEST_DRAFT_SCHEMA, SKILL_IDEAS_SCHEMA, WRITE_QUEST_BRIEF,
 } from './prompts';
 import {
@@ -43,7 +44,7 @@ export type { LlmTransport, JsonRequest, ModelTier } from './transport';
 export { resolveProviders, transportFromEnv, createChainTransport, PROVIDER_PRESETS, type ProviderName } from './providers';
 export { isPornographic } from './moderation';
 
-export type AiMethod = 'judgeName' | 'ideateSkills' | 'directEvent' | 'writeQuest' | 'npcLine' | 'relateNames' | 'pickRivals';
+export type AiMethod = 'judgeName' | 'ideateSkills' | 'directEvent' | 'writeQuest' | 'npcLine' | 'designLook' | 'relateNames' | 'pickRivals';
 
 interface MethodSpec {
   tier: ModelTier;
@@ -65,15 +66,16 @@ const SPECS: Record<AiMethod, MethodSpec> = {
   // background work nobody waits for; the legend system stores the answers itself
   relateNames: { tier: 'smart', timeoutMs: 20_000, retries: 1, priority: 'low', maxTokens: 3200, ttlMs: 3600_000, persist: false },
   pickRivals: { tier: 'smart', timeoutMs: 20_000, retries: 1, priority: 'low', maxTokens: 900, ttlMs: 3600_000, persist: false },
+  designLook: { tier: 'fast', timeoutMs: 3900, retries: 0, priority: 'high', maxTokens: 900, ttlMs: 24 * 3600_000, persist: true },
 };
 
 const BRIEF: Record<AiMethod, string> = {
   judgeName: JUDGE_NAME_BRIEF, ideateSkills: IDEATE_SKILLS_BRIEF, directEvent: DIRECT_EVENT_BRIEF,
-  writeQuest: WRITE_QUEST_BRIEF, npcLine: NPC_LINE_BRIEF, relateNames: RELATE_NAMES_BRIEF, pickRivals: PICK_RIVALS_BRIEF,
+  writeQuest: WRITE_QUEST_BRIEF, npcLine: NPC_LINE_BRIEF, designLook: DESIGN_LOOK_BRIEF, relateNames: RELATE_NAMES_BRIEF, pickRivals: PICK_RIVALS_BRIEF,
 };
 const SCHEMA: Record<AiMethod, Record<string, unknown>> = {
   judgeName: CONCEPT_SCHEMA, ideateSkills: SKILL_IDEAS_SCHEMA, directEvent: EVENT_DECISION_SCHEMA,
-  writeQuest: QUEST_DRAFT_SCHEMA, npcLine: NPC_LINE_SCHEMA, relateNames: RELATIONS_SCHEMA, pickRivals: RIVALS_SCHEMA,
+  writeQuest: QUEST_DRAFT_SCHEMA, npcLine: NPC_LINE_SCHEMA, designLook: LOOK_DESIGN_SCHEMA, relateNames: RELATIONS_SCHEMA, pickRivals: RIVALS_SCHEMA,
 };
 
 export interface AiStats {
@@ -221,6 +223,12 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
       const word = display.trim();
       if (!word) return Promise.resolve(null);
       return run('judgeName', `whole:${word.toLowerCase()}`, { name: word }, (raw) => sanitizeConcept(raw, word));
+    },
+
+    designLook(display: string, hint: { concept: string; tags: string[]; archetype: string }): Promise<LookDesign | null> {
+      const word = display.trim();
+      if (!word) return Promise.resolve(null);
+      return run('designLook', word.toLowerCase(), { name: word, concept: hint.concept, tags: hint.tags.slice(0, 8), archetype: hint.archetype }, (raw) => sanitizeDesign(raw) ?? null);
     },
 
     ideateSkills(input: ForgeInput): Promise<SkillIdea[] | null> {

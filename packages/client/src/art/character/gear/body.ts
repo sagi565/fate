@@ -460,7 +460,7 @@ export function drawGearChest(c: GCtx): V2 | null {
   const sh = B.sh, ws = B.waist, hi = B.hip;
   const sw = pose.sway, lf = pose.lift;
   let emblemOverride: V2 | null = null;
-  if (c.back) return null;
+  if (c.back || c.st.cut) return null;
 
   // ---- front skirt / tassets / tabard (over the thighs)
   const flareSkirt = gear.tails === 'short' || (gear.tails === 'long' && gear.tier >= 4) || gear.tails === 'split';

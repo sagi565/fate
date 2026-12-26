@@ -5,7 +5,7 @@
 // Reached from the title (Begin) and from anywhere in the world (H / dock).
 // ============================================================================
 import type { CharacterSummary, Rank } from '@fate/shared';
-import { RANK_INDEX } from '@fate/shared';
+import { GAME_NAME, RANK_INDEX } from '@fate/shared';
 import type { ClientState } from '../../contracts';
 import { h, Scope, cx, replace, text, toggle } from '../core/dom';
 import type { Ctx } from '../core/ctx';
@@ -56,7 +56,7 @@ export function homeScreen(ctx: Ctx): ScreenComp {
   const left = h('span', { class: 'f-hm-left' });
   const top = h('div', { class: 'f-hm-top' },
     h('div', { class: 'f-hm-brand' },
-      h('div', { class: 'f-hm-logo' }, 'FATE'),
+      h('div', { class: 'f-hm-logo' }, GAME_NAME.toUpperCase()),
       h('div', { class: 'f-hm-brand-sep' }),
       h('div', { class: 'f-hm-brand-text' }, h('div', { class: 'f-hm-kicker' }, 'The Hall of Names'), h('div', { class: 'f-hm-sub' }, 'Every name you have claimed. Choose who walks today.'))),
     h('div', { class: 'f-hm-meta' }, count, left));
