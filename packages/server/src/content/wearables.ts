@@ -49,7 +49,7 @@ export const ACCESSORY_SPECS: AccessorySpec[] = [
   { id: 'brass_butterfly', name: 'Brass Butterfly', tier: 4, shares: { agi: 6, fte: 3, def: 3 }, description: 'Wind it up and it lands on whoever is about to lie.' },
   { id: 'bottled_lightning', name: 'Bottled Lightning', tier: 4, shares: { agi: 4, matk: 6, mp: 2 }, description: 'The cork is not decorative. Please leave the cork.' },
   { id: 'thunder_bell', name: 'Thunder Bell', tier: 4, shares: { vit: 4, hp: 4, agi: 4 }, description: 'Ring it once and count. The mountain always answers.' },
-  { id: 'choirglass_earrings', name: 'Choirglass Earrings', tier: 4, shares: { mnd: 7, mp: 3, matk: 2 }, description: 'Two crystals tuned a hair apart, so they are never quite silent.' },
+  { id: 'choirglass_earrings', name: 'Choirglass Earrings', tier: 4, shares: { mnd: 7, mp: 2, matk: 2 }, description: 'Two crystals tuned a hair apart, so they are never quite silent.' },
   { id: 'key_to_no_door', name: 'Key to No Door', tier: 4, shares: { mnd: 5, def: 4, hp: 2 }, description: 'The manor has one hundred and nine locks. It fits none of them.' },
 
   // ---- tier 5: Astral Observatory ----------------------------------------------------
@@ -62,7 +62,7 @@ export const ACCESSORY_SPECS: AccessorySpec[] = [
   // ---- boss trophies -----------------------------------------------------------------
   { id: 'barnacle_band', name: 'Barnacle Band', tier: 3, trophy: true, shares: { def: 5, hp: 3, pow: 4 },
     description: 'Pried from the Barnacle King’s smallest claw. It has already begun to grow onto your finger.' },
-  { id: 'tidesong_pearl', name: 'Tidesong Pearl', tier: 3, trophy: true, shares: { mnd: 5, hp: 4, mp: 3 },
+  { id: 'tidesong_pearl', name: 'Tidesong Pearl', tier: 3, trophy: true, shares: { mnd: 5, hp: 4, mp: 2 },
     description: 'Nerissa sang one note for three centuries. This is what the note became.' },
   { id: 'widows_locket', name: "Widow's Locket", tier: 4, trophy: true, shares: { matk: 5, fte: 5, mp: 2 },
     description: 'The portrait inside changes each night. It is always someone who trusted her.' },
@@ -91,12 +91,12 @@ export interface GearSpec { id: string; name: string; tier: Tier; slot: ArmorSlo
 export const THEMED_ARMOR: GearSpec[] = [
   { id: 'arm_helmet_harvest_cowl', name: 'Harvest Cowl', slot: 'helmet', tier: 2, shares: { def: 5, fte: 2, hp: 4 }, description: 'Dyed with walnut and the last warm day of the year.' },
   { id: 'arm_helmet_diver', name: "Pearl Diver's Helm", slot: 'helmet', tier: 3, shares: { def: 5, vit: 2, hp: 3, mp: 2 }, description: 'Copper, one window, and a very long breath.' },
-  { id: 'arm_helmet_gravewarden', name: "Gravewarden's Hood", slot: 'helmet', tier: 3, shares: { def: 6, matk: 2, mp: 4 }, description: 'Grave silk lets you hear footsteps that stopped long ago.' },
+  { id: 'arm_helmet_gravewarden', name: "Gravewarden's Hood", slot: 'helmet', tier: 3, shares: { def: 6, matk: 2, mp: 2 }, description: 'Grave silk lets you hear footsteps that stopped long ago.' },
   { id: 'arm_helmet_pressure', name: 'Pressure Helm', slot: 'helmet', tier: 4, shares: { def: 6, pow: 3, hp: 3 }, description: 'The gauge on the brow rises with your temper.' },
   { id: 'arm_helmet_stargazer', name: 'Stargazer Diadem', slot: 'helmet', tier: 5, shares: { def: 5, mnd: 4, fte: 1, mp: 4 }, description: 'A thin silver arc with a gap left open for the right star.' },
 
   { id: 'arm_armor_fieldhand', name: "Fieldhand's Longcoat", slot: 'armor', tier: 2, shares: { def: 6, agi: 1, hp: 4 }, description: 'Russet wool, deep pockets, and a smell of apples.' },
-  { id: 'arm_armor_coralmail', name: 'Coralmail', slot: 'armor', tier: 3, shares: { def: 5, mnd: 1, hp: 4, mp: 2 }, description: 'Temple divers grew it, link by patient link.' },
+  { id: 'arm_armor_coralmail', name: 'Coralmail', slot: 'armor', tier: 3, shares: { def: 5, mnd: 1, hp: 5 }, description: 'Temple divers grew it, link by patient link.' },
   { id: 'arm_armor_boilerplate', name: 'Boilerplate', slot: 'armor', tier: 4, shares: { def: 7, pow: 1, hp: 4 }, description: 'Rated for forty atmospheres and one bad day.' },
   { id: 'arm_armor_astral', name: 'Mantle of the Ninth House', slot: 'armor', tier: 5, shares: { def: 5, mnd: 1, hp: 4, mp: 3 }, description: 'The constellations on the lining are correct. For tomorrow.' },
 

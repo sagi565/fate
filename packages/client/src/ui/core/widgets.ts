@@ -5,7 +5,7 @@ import type { ItemDef, InventoryEntry, Rank, SkillDef, Element, CharacterState }
 import { h, cx, setVar, text, type Child } from './dom';
 import type { Ctx, UiSfx } from './ctx';
 import {
-  RANK_COLORS, RANK_CLASS_NAME, RARITY_COLORS, ELEMENT_COLORS, SLOT_LABEL, cap, componentLine, fmtNum, fmtSecs, elementLabel, archetypeLabel,
+  RANK_COLORS, RANK_CLASS_NAME, RARITY_COLORS, ELEMENT_COLORS, SLOT_LABEL, WARDROBE_LABEL, cap, componentLine, fmtNum, fmtSecs, elementLabel, archetypeLabel,
 } from './format';
 import { elementIcon, glyphImg, skillIcon } from './icons';
 
@@ -100,7 +100,7 @@ export function itemTip(ctx: Ctx, def: ItemDef, entry?: InventoryEntry, extra?: 
   const me = ctx.s().me;
   const lvlBad = me ? me.level < def.levelReq : false;
   const rankBad = me && def.rankReq ? rankBelow(me.rank, def.rankReq) : false;
-  const kindLine = def.kind === 'equip' ? SLOT_LABEL[def.slot ?? ''] ?? 'Equipment' : cap(def.kind);
+  const kindLine = def.kind === 'equip' ? SLOT_LABEL[def.slot ?? ''] ?? 'Equipment' : def.look ? `Cosmetic, ${WARDROBE_LABEL[def.look.slot].toLowerCase()}` : cap(def.kind);
   return h('div', { class: 'f-tipc', style: { '--rar': RARITY_COLORS[def.rarity] } },
     h('div', { class: 'f-tip-head' },
       h('img', { class: 'f-tip-icon', src: ctx.itemIcon(def.id), alt: '' }),

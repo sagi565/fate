@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { RANKS, RANK_DAMAGE_BASE, RANK_INDEX, type Archetype, type ItemDef, type ItemSlot, type NameGenome, type Rank, type Stats } from '@fate/shared';
 import { ITEMS, WEAPON_KINDS, getItem } from '../src/content/items';
-import { statBudget, type StatName } from '../src/content/budget';
+import { statBudget, statCost, type StatName } from '../src/content/budget';
 import { ACCESSORY_SPECS, REGALIA_ACCESSORIES, THEMED_ARMOR, THEMED_WEAPONS } from '../src/content/wearables';
 import { autoAllocate, computeDerived, initialStats, isMagicUser } from '../src/core/character';
 
@@ -36,8 +36,8 @@ describe('item budget', () => {
     expect(alternatives.length).toBe(ACCESSORY_SPECS.length + THEMED_ARMOR.length + THEMED_WEAPONS.length);
     for (const i of alternatives) {
       const budget = statBudget(standardOf(i)!.stats);
-      expect(statBudget(i.stats), i.id).toBeLessThanOrEqual(budget + 1e-6);
-      expect(statBudget(i.stats), i.id).toBeGreaterThanOrEqual(budget * 0.93 - 0.5);
+      expect(statCost(i.stats), i.id).toBeLessThanOrEqual(budget + 1e-6);
+      expect(statCost(i.stats), i.id).toBeGreaterThanOrEqual(budget * 0.93 - 0.5);
     }
   });
 
@@ -79,9 +79,10 @@ describe('ranks stay in order whatever they wear', () => {
   const SLOTS: ItemSlot[] = ['weapon', 'armor', 'helmet', 'gloves', 'boots', 'accessory'];
   const before = equip.filter((i) => isStandard(i) || ['arm_helmet_sovereign', 'arm_accessory_signet', 'arm_armor_knight_tabard', 'wpn_sword_regalia'].includes(i.id));
 
-  type Metric = 'offence' | 'bulk';
+  type Metric = 'offence' | 'bulk' | 'mana';
   function score(metric: Metric, g: NameGenome, rank: Rank, level: number, stats: Stats, equipment: ItemDef[]): number {
     const d = computeDerived({ level, rank, rankPower: g.rankPower, stats, genome: g, equipment, buffs: [] });
+    if (metric === 'mana') return d.maxMp;
     return metric === 'offence'
       ? (isMagicUser(g) ? d.matk : d.atk) * (RANK_DAMAGE_BASE[rank] + 0.05 * (g.rankPower / 100)) * (1 + d.critChance * (d.critMult - 1))
       : d.maxHp * (1 + d.def / 300);
@@ -106,7 +107,7 @@ describe('ranks stay in order whatever they wear', () => {
       for (const level of [10, 30, 60, 100, 150]) {
         const stats = initialStats(g);
         for (let l = 2; l <= level; l++) autoAllocate(g, stats, l);
-        for (let r = 0; r + 1 < RANKS.length; r++) for (const metric of ['offence', 'bulk'] as const) {
+        for (let r = 0; r + 1 < RANKS.length; r++) for (const metric of ['offence', 'bulk', 'mana'] as const) {
           const low = best(metric, equip, g, RANKS[r], level, stats), high = best(metric, before, g, RANKS[r + 1], level, stats);
           expect(low, `${metric} ${RANKS[r]} vs ${RANKS[r + 1]} at ${level}`).toBeLessThan(high);
         }

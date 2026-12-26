@@ -11,6 +11,7 @@ import { tagRes } from './core/res';
 const ICON_RES = 4;
 import { hexToRgb, mix, ramp, RGB, rgba } from './core/color';
 import { hashStr, rng } from './core/rng';
+import { Brush, MOTIFS, POTION_TINT, THEMES, themeRgb } from './icon-motifs';
 
 const RARITY: Record<string, string> = { common: '#8a93a6', uncommon: '#5ec46a', rare: '#4aa0ff', epic: '#b070ff', legendary: '#ffb030' };
 const TIER_METAL: RGB[] = [[150, 120, 90], [176, 186, 204], [150, 200, 230], [240, 196, 80], [210, 120, 255]];
@@ -42,25 +43,28 @@ export function renderIcon(item: ItemDef): HTMLCanvasElement {
   const seed = hashStr(item.id + item.name);
   const R = rng(seed);
   const M = (c: RGB | string, o: { spec?: boolean; emissive?: boolean; contrast?: number; alpha?: number } = {}) => r.addMat({ ramp: ramp(c, o.contrast ?? 1), ...o });
-  const metal = M(TIER_METAL[tier - 1], { spec: true, contrast: 1.25 });
+  const theme = THEMES[item.id] ?? {};
+  const metal = M(themeRgb(theme.metal, TIER_METAL[tier - 1]), { spec: true, contrast: 1.25, emissive: theme.glow });
   const m = {
-    metal, gold: M('#eab84a', { spec: true }), wood: M('#9a6a3e'), leather: M('#7a4e34'), cloth: M(mix(rar, [120, 100, 120], 0.35)),
+    metal, gold: M(theme.gold ?? '#eab84a', { spec: true }), wood: M(theme.wood ?? '#9a6a3e'), leather: M(theme.leather ?? '#7a4e34'), cloth: M(theme.cloth ?? mix(rar, [120, 100, 120], 0.35)),
     glass: M('#d8ecff', { spec: true, alpha: 0.9 }), white: M('#f2eee4', { contrast: 0.7 }), ink: M('#2a2030'),
-    gem: M(rar, { spec: true, emissive: tier >= 4 }), red: M('#e04848', { spec: true }), blue: M('#4a7af0', { spec: true }),
+    gem: M(theme.gem ?? rar, { spec: true, emissive: tier >= 4 }), red: M('#e04848', { spec: true }), blue: M('#4a7af0', { spec: true }),
     purple: M('#b060f0', { spec: true }), green: M('#5ac060', { spec: true }), paper: M('#ecdcb0'), yellow: M('#f8d040', { spec: true }),
   };
   const s = `${item.id} ${item.name} ${item.icon}`.toLowerCase();
   const raw = { raw: true } as const;
 
-  if (item.kind === 'consumable') {
+  const motif = MOTIFS[item.id];
+  if (motif) motif(new Brush(r));
+  else if (item.kind === 'consumable') {
     if (/scroll/.test(s)) {
       r.rect(9, 8, 14, 16, m.paper, raw);
       r.capsule(8, 8, 24, 8, 2.2, 2.2, m.paper, raw); r.capsule(8, 24, 24, 24, 2.2, 2.2, m.paper, raw);
       for (let i = 0; i < 3; i++) r.capsule(11.4, 12.6 + i * 3, 20.4 - i * 2, 12.6 + i * 3, 0.42, 0.42, m.ink, { raw: true, line: -1, level: 2 });
       r.ellipse(16, 21, 2, 2, m.red, raw);
     } else {
-      const liquid = /mp|mana/.test(s) ? m.blue : /elixir/.test(s) ? m.purple : m.red;
-      const big = /_l\b|large|_l$/.test(item.id) ? 1.15 : /_m\b|_m$/.test(item.id) ? 1.0 : 0.88;
+      const liquid = POTION_TINT[item.id] ? M(POTION_TINT[item.id], { spec: true }) : /mp|mana/.test(s) ? m.blue : /elixir/.test(s) ? m.purple : m.red;
+      const big = /_xl$/.test(item.id) ? 1.24 : /_l\b|large|_l$/.test(item.id) ? 1.15 : /_m\b|_m$/.test(item.id) ? 1.0 : 0.88;
       const B = 8 * big, cy = 28 - B;
       r.rect(13, cy - B - 1.6, 6, B * 0.4 + 3.6, m.glass, raw);
       r.ellipse(16, cy, B, B, m.glass, raw);
@@ -149,6 +153,7 @@ export function renderIcon(item: ItemDef): HTMLCanvasElement {
         break;
     }
   }
+  if (!motif) theme.mark?.(new Brush(r));
   const art = r.resolve({ rim: mix(rar, [255, 255, 255], 0.5), rimStrength: 0.35 });
   // rounded gem-cut frame + soft rarity backdrop
   const out = tagRes(makeCanvas(S * Q, S * Q), Q);

@@ -1,5 +1,6 @@
 // Mock Store for the UI gallery: in-memory state + a tiny fake server for interactions.
 import type { Store, ClientState, Toast } from '../../contracts';
+import { parseWardrobeSlot } from '@fate/shared';
 import type { S2C, C2S, Rank } from '@fate/shared';
 import { characterFor, ITEM_DEFS, PERSONAS } from './data';
 
@@ -53,9 +54,16 @@ function fakeServer(store: MockStore, msg: C2S): void {
     case 'allocateStat': if (me && me.freeStatPoints > 0) { const n = Math.min(msg.amount, me.freeStatPoints); store.set({ me: { ...me, stats: { ...me.stats, [msg.stat]: me.stats[msg.stat] + n }, freeStatPoints: me.freeStatPoints - n } }); } break;
     case 'equip': if (me) {
       const e = me.inventory.find((x) => x.uid === msg.uid); const d = e && s.itemDefs[e.itemId];
-      if (e && d?.slot) { const old = me.equipment[d.slot]; store.set({ me: { ...me, equipment: { ...me.equipment, [d.slot]: e }, inventory: [...me.inventory.filter((x) => x.uid !== e.uid), ...(old ? [old] : [])] } }); }
+      if (e && d?.look) {
+        const old = me.wardrobe?.[d.look.slot];
+        store.set({ me: { ...me, wardrobe: { ...me.wardrobe, [d.look.slot]: e }, inventory: [...me.inventory.filter((x) => x.uid !== e.uid), ...(old ? [old] : [])] } });
+      } else if (e && d?.slot) { const old = me.equipment[d.slot]; store.set({ me: { ...me, equipment: { ...me.equipment, [d.slot]: e }, inventory: [...me.inventory.filter((x) => x.uid !== e.uid), ...(old ? [old] : [])] } }); }
     } break;
-    case 'unequip': if (me) { const k = msg.slot as keyof typeof me.equipment; const old = me.equipment[k]; if (old) { const eq = { ...me.equipment }; delete eq[k]; store.set({ me: { ...me, equipment: eq, inventory: [...me.inventory, old] } }); } } break;
+    case 'unequip': if (me) {
+      const worn = parseWardrobeSlot(msg.slot), old = worn && me.wardrobe?.[worn];
+      if (worn) { if (old) store.set({ me: { ...me, wardrobe: { ...me.wardrobe, [worn]: undefined }, inventory: [...me.inventory, old] } }); break; }
+    }
+    if (me) { const k = msg.slot as keyof typeof me.equipment; const old = me.equipment[k]; if (old) { const eq = { ...me.equipment }; delete eq[k]; store.set({ me: { ...me, equipment: eq, inventory: [...me.inventory, old] } }); } } break;
     case 'useItem': if (me) {
       const e = me.inventory.find((x) => x.uid === msg.uid); const d = e && s.itemDefs[e.itemId];
       if (e && d) store.set({ me: { ...me, hp: Math.min(me.derived.maxHp, me.hp + (d.effect?.hp ?? 0)), mp: Math.min(me.derived.maxMp, me.mp + (d.effect?.mp ?? 0)), inventory: me.inventory.map((x) => (x.uid === e.uid ? { ...x, qty: x.qty - 1 } : x)).filter((x) => x.qty > 0) } });

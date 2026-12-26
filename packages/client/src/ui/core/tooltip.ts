@@ -6,6 +6,7 @@ export function installTooltip(root: HTMLElement, layer: HTMLElement): () => voi
   layer.appendChild(box);
   let host: TipHost | null = null;
   let timer = 0;
+  let watch = 0;
   let mx = 0, my = 0;
 
   const place = () => {
@@ -23,8 +24,11 @@ export function installTooltip(root: HTMLElement, layer: HTMLElement): () => voi
     replace(box, content);
     box.classList.add('on');
     place();
+    // a used item re-renders its grid and a window can close by key: no mouse event says the host is gone
+    clearInterval(watch);
+    watch = window.setInterval(() => { if (!host || host.getClientRects().length === 0) hide(); }, 200);
   };
-  const hide = () => { clearTimeout(timer); host = null; box.classList.remove('on'); };
+  const hide = () => { clearTimeout(timer); clearInterval(watch); host = null; box.classList.remove('on'); };
 
   const over = (e: MouseEvent) => {
     let t = e.target as HTMLElement | null;

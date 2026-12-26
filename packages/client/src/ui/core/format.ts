@@ -2,7 +2,7 @@
 // Presentation metadata: rank / rarity / element colors and human formatting.
 // ============================================================================
 import { RANK_COLORS, RANK_CLASS_NAME, RANK_INDEX } from '@fate/shared';
-import type { Rank, Element, Archetype, ItemRarity, SkillRarity, EffectComponent, StatusId, SkillDef, ItemDef } from '@fate/shared';
+import type { Rank, Element, Archetype, ItemRarity, SkillRarity, EffectComponent, StatusId, SkillDef, ItemDef, WardrobeSlot } from '@fate/shared';
 
 export { RANK_COLORS, RANK_CLASS_NAME };
 
@@ -130,6 +130,7 @@ export function skillPrimaryVisual(s: Pick<SkillDef, 'components'>): string {
 }
 
 export const SLOT_LABEL: Record<string, string> = { weapon: 'Weapon', armor: 'Armor', helmet: 'Helmet', gloves: 'Gloves', boots: 'Boots', accessory: 'Accessory' };
+export const WARDROBE_LABEL: Record<WardrobeSlot, string> = { head: 'Head', adorn: 'Adornment', aura: 'Aura', dye: 'Dye' };
 
 export function itemCategory(d: ItemDef): 'equip' | 'use' | 'etc' {
   return d.kind === 'equip' || d.kind === 'cosmetic' ? 'equip' : d.kind === 'consumable' ? 'use' : 'etc';

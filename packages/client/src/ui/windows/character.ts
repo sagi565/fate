@@ -80,7 +80,7 @@ export const characterWindow: WinDef = {
     return {
       update(s, prev, force) {
         if (!s.me) return;
-        if (force || s.me.equipment !== prev.me?.equipment || s.me.rank !== prev.me?.rank || s.me.level !== prev.me?.level || s.me.job !== prev.me?.job) renderDoll(s);
+        if (force || s.me.equipment !== prev.me?.equipment || s.me.genome !== prev.me?.genome || s.me.rank !== prev.me?.rank || s.me.level !== prev.me?.level || s.me.job !== prev.me?.job) renderDoll(s);
         if (force || s.me.stats !== prev.me?.stats || s.me.derived !== prev.me?.derived || s.me.freeStatPoints !== prev.me?.freeStatPoints || s.me.glyph !== prev.me?.glyph || s.me.rank !== prev.me?.rank) renderRight(s);
       },
     };
