@@ -321,7 +321,7 @@
 .f-logo-rule i { width: 70rem; height: 1px; background: linear-gradient(90deg, transparent, var(--gold-3)); }
 .f-logo-rule i:last-child { transform: scaleX(-1); }
 .f-tagline { font-family: var(--f-title); font-weight: 700; font-size: 11rem; color: #eadfc6; letter-spacing: 2.5rem; text-shadow: 0 1rem 4rem #07060c, 0 0 2rem rgba(7,6,12,.8); animation: f-rise .8s var(--ease-out) 1.2s both; }
-.f-title-actions { margin-top: 26rem; animation: f-rise .8s var(--ease-out) 1.6s both; }
+.f-title-actions { display: flex; flex-direction: column; align-items: center; margin-top: 26rem; animation: f-rise .8s var(--ease-out) 1.6s both; }
 .f-title-start { height: 24rem; padding: 0 18rem; font-size: 9rem; letter-spacing: 1.5rem; border-radius: 99rem; }
 .f-title-hint { margin-top: 10rem; font-size: 7rem; color: var(--text-faint); animation: f-rise .8s var(--ease-out) 1.9s both, f-pulse-op 2.4s ease-in-out 2.7s infinite; }
 @keyframes f-pulse-op { 50% { opacity: .45; } }

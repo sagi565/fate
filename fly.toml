@@ -34,4 +34,4 @@ kill_timeout = '15s'          # time to save everyone on a deploy
 
 [[vm]]
   size = 'shared-cpu-1x'
-  memory = '1gb'
+  memory = '512mb'            # the server uses about 200 MB with 200 players
