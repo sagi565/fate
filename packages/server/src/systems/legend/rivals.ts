@@ -27,7 +27,7 @@ import type { LegendHub, LegendPart } from './part';
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 /** Hours of the week (from Monday 00:00 UTC) at which the duel is held: Saturday and Sunday evening. */
-export const FATED_DAMAGE = 0.25;
+export const FATED_DAMAGE = 0.4;
 export const SLOTS = [5 * DAY + 18 * HOUR, 5 * DAY + 20 * HOUR, 6 * DAY + 16 * HOUR, 6 * DAY + 18 * HOUR, 6 * DAY + 20 * HOUR];
 export const HEADS_UP_MS = 10 * MINUTE;
 export const GATHER_MS = MINUTE;
