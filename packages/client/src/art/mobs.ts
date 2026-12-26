@@ -18,7 +18,7 @@ function hueToward(c: RGB, target: RGB, t: number): RGB {
   return hslToRgb(h + d * t, s + (ts - s) * t * 0.5, l + (tl - l) * t * 0.25);
 }
 import { rng, hashStr } from './core/rng';
-import { WILD_SHAPES, WILD_SIZE, WILD_PAL } from './mobs-wild';
+import { WILD_SHAPES, WILD_SIZE, WILD_PAL, WILD_PAD, WILD_TALL } from './mobs-wild';
 import { ARCANE_SHAPES, ARCANE_SIZE, ARCANE_PAL } from './mobs-arcane';
 
 export type MobShape = MobDef['look']['shape'];
@@ -52,6 +52,8 @@ export interface MP { t: number; frame: number; anim: MobAnim; sq: number; lunge
 export interface MobKit {
   r: Raster; s: number; boss: boolean; rand: ReturnType<typeof rng>;
   m: Record<string, number>; shape: MobShape; elem: string; seed: number;
+  /** mob.id: lets a rig give each creature its own features */
+  id: string;
 }
 
 export interface MobSheet {
@@ -59,11 +61,29 @@ export interface MobSheet {
   anims: Record<MobAnim, { start: number; count: number; fps: number; loop: boolean }>;
 }
 
-export function mobFrameSize(mob: MobDef): [number, number] {
+/**
+ * Empty margin around the resting body, [each side, above] in local units: room for lunges, raised
+ * arms, wing beats and stretch. Only the frame grows; the feet stay 3 units above its bottom edge.
+ */
+const PAD: Partial<Record<MobShape, [number, number]>> = {
+  dragon: [6, -2], knight: [12, 6], plant: [8, 6],
+  ...WILD_PAD,
+};
+const DEFAULT_PAD: [number, number] = [6, 6];
+
+function mobScale(mob: MobDef): number { return Math.max(0.6, Math.min(4, mob.look.size || 1)) * (mob.boss ? 1.15 : 1); }
+
+/** Size of the resting body (world units), without the animation margin: HP bars, shadows, hit effects. */
+export function mobBodySize(mob: MobDef): [number, number] {
   const [bw, bh] = BASE_SIZE[mob.look.shape] ?? [40, 40];
-  const s = Math.max(0.6, Math.min(4, mob.look.size || 1)) * (mob.boss ? 1.15 : 1);
-  const w = Math.min(256, Math.ceil(bw * s + 8)), h = Math.min(192, Math.ceil(bh * s + 8));
-  return [w + (w % 2), h + (h % 2)];
+  const s = mobScale(mob);
+  return [Math.ceil(bw * s + 8), Math.ceil((WILD_TALL[mob.id] ?? bh) * s + 8)];
+}
+
+export function mobFrameSize(mob: MobDef): [number, number] {
+  const [bw, bh] = BASE_SIZE[mob.look.shape] ?? [40, 40], [px, py] = PAD[mob.look.shape] ?? DEFAULT_PAD;
+  const s = mobScale(mob), r4 = (v: number) => Math.ceil(v / 4) * 4; // whole texels at quarter resolutions
+  return [r4((bw + 2 * px) * s + 8), r4((bh + py) * s + 8)];
 }
 
 function makeMats(r: Raster, mob: MobDef): Record<string, number> {
@@ -135,7 +155,7 @@ export function planMobSheet(mob: MobDef) {
   const total = MOB_ANIMS.reduce((a, k) => a + COUNTS[k], 0);
   // big bosses: keep the sheet under ~4k texels and ~40 MB
   let K = artRes();
-  while (K > 2 && fw * fh * total * K * K * 4 > 40e6) K--;
+  while (K > 2 && fw * fh * total * K * K * 4 > 40e6) K -= 0.25;
   const cols = Math.max(1, Math.min(6, Math.floor(4096 / (fw * K))));
   const rows = Math.ceil(total / cols);
   const anims = {} as MobSheet['anims'];
@@ -163,9 +183,9 @@ export function buildMobSheet(mob: MobDef): MobSheet {
 function renderMobFrame(mob: MobDef, fw: number, fh: number, P: MP, res = artRes()): HTMLCanvasElement {
   const r = new Raster(fw, fh, res);
   const m = makeMats(r, mob);
-  const s = Math.max(0.6, Math.min(4, mob.look.size || 1)) * (mob.boss ? 1.15 : 1);
+  const s = mobScale(mob);
   const seed = hashStr(mob.id + mob.look.shape);
-  const K: MobKit = { r, s, boss: mob.boss, rand: rng(seed), m, shape: mob.look.shape, elem: mob.element, seed };
+  const K: MobKit = { r, s, boss: mob.boss, rand: rng(seed), m, shape: mob.look.shape, elem: mob.element, seed, id: mob.id };
   const sq = P.sq;
   r.setT({ ox: fw / 2 + P.lunge * 3 * s, oy: fh - 3, sx: s * (1 + sq), sy: s * (1 - sq), shear: P.lunge * 0.12 });
   const fn = SHAPES[mob.look.shape] ?? SHAPES.slime;
