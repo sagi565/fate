@@ -26,6 +26,8 @@ export interface Account {
   lastPlayed?: Record<string, number>;
   creations: { day: string; count: number };
   staff?: boolean;
+  /** last seen where the AI may not be used (see Game.noAi) */
+  noAi?: boolean;
   /** sha256 of the login code (the code itself is never stored) */
   loginCodeHash?: string;
 }
@@ -91,6 +93,8 @@ export class Accounts {
     const chars = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
     return chars.length === 16 ? this.byLoginCode.get(hashCode(chars)) : undefined;
   }
+
+  all(): Iterable<Account> { return this.byToken.values(); }
 
   save(a: Account): void { this.store.set('accounts', a.id, a); }
 

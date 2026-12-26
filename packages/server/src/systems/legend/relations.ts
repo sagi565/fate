@@ -53,7 +53,7 @@ export class Relations {
   /** The AI's answer (asked once per pair, ever); the offline answer when it cannot be had. */
   async judge(a: NameMeaning, b: NameMeaning): Promise<JudgedRelation> {
     const now = this.peek(a, b);
-    if (now.source === 'ai' || a.canonical === b.canonical || !this.ctx.ai?.online || !this.ctx.ai.relateNames) return now;
+    if (now.source === 'ai' || a.canonical === b.canonical || !this.ctx.ai?.online || !this.ctx.ai.relateNames || this.leftOut(a) || this.leftOut(b)) return now;
     const [x, y] = order(a, b);
     const key = relationKey(x, y);
     let job = this.inflight.get(key);
@@ -93,13 +93,25 @@ export class Relations {
     if (askAi && this.ctx.ai?.online && this.ctx.ai.pickRivals && this.spend()) {
       try {
         const picks = await this.ctx.ai.pickRivals(uniq.slice(0, 60).map(hint), recent);
-        if (picks?.length) return picks.map((p) => ({ ...p, source: 'ai' as const })).sort((x, y) => y.rivalry - x.rivalry);
+        if (picks?.length) {
+          const judged = picks.map((p) => ({ ...p, source: 'ai' as const }));
+          // Whoever the AI is not used for still gets rivals, by the tags.
+          const rest = this.byTags(uniq, (a, b) => this.leftOut(a) || this.leftOut(b));
+          return [...judged, ...rest].sort((x, y) => y.rivalry - x.rivalry);
+        }
       } catch (err) { this.ctx.log('legend', 'pickRivals failed', err); }
     }
-    const pool = uniq.slice(0, 200);
+    return this.byTags(uniq);
+  }
+
+  private leftOut(n: NameMeaning): boolean { return this.ctx.ai?.leavesOut?.(hint(n).name) ?? false; }
+
+  private byTags(names: readonly NameMeaning[], wanted: (a: NameMeaning, b: NameMeaning) => boolean = () => true): (RivalPick & { source: 'ai' | 'offline' })[] {
+    const pool = names.slice(0, 200);
     const out: (RivalPick & { source: 'ai' | 'offline' })[] = [];
     for (let i = 0; i < pool.length; i++) {
       for (let j = i + 1; j < pool.length; j++) {
+        if (!wanted(pool[i]!, pool[j]!)) continue;
         const r = this.peek(pool[i]!, pool[j]!);
         if (r.rivalry > 0) out.push({ a: r.a, b: r.b, rivalry: r.rivalry, title: r.rivalTitle, story: r.story, source: r.source });
       }

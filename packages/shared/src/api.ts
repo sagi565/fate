@@ -93,6 +93,8 @@ export type { AdvancementReview, DeedLedger, DeedVector };
 // moderated (pornography only), and cached so the world stays consistent.
 export interface AiDirector {
   readonly online: boolean;
+  /** Players the AI is not used for, by name (their pairs, quests and skills follow the game's own rules). */
+  leavesOut?(name: string): boolean;
   /** Unknown word / name: AI judges classicness, aura, power, tags, elements, archetype, concept. */
   judgeName(display: string): Promise<Partial<ConceptEntry> | null>;
   /** Decide how a name looks: gender, skin, hair, clothes, props, colours. Asked for every new name. */
