@@ -48,7 +48,7 @@ if (adapters) ok(`adapters ${adapters}`);
 if (existsSync(clientDir)) {
   const res = await fetch(`http://127.0.0.1:${port}/`);
   const html = await res.text();
-  if (res.ok && html.includes('<title>Fate</title>')) ok('client index.html served'); else fail(`client not served (${res.status})`);
+  if (res.ok && html.includes('id="game"')) ok('client index.html served'); else fail(`client not served (${res.status})`);
 } else console.log('- client build missing, skipped HTTP check');
 
 await new Promise((resolve) => {

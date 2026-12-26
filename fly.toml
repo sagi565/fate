@@ -1,6 +1,6 @@
 # The online world on Fly.io. See docs/online.md. Secrets (GEMINI_API_KEY …) are set with
 # `fly secrets set`, never here: this repository is public.
-app = 'fate-online'
+app = 'godname'
 primary_region = 'fra'
 kill_signal = 'SIGTERM'
 kill_timeout = '15s'          # time to save everyone on a deploy
