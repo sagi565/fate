@@ -34,6 +34,10 @@ export interface ConceptEntry {
   tags: string[];
   concept: string;
   icon?: boolean;
+  /** AI judgements of a whole name: how many separate words it fuses (1 for one word or one real name) */
+  words?: number;
+  /** AI judgements: this exact spelling is a real word, name, person or character (not a misspelling) */
+  real?: boolean;
 }
 
 // ---- @fate/skill-forge ------------------------------------------------------

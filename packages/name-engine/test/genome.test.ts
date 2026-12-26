@@ -165,7 +165,7 @@ describe('analyzeNameWithAi', () => {
     const j = { C: 120, A: 99, P: 200, tier: 2, elements: ['lightning', 'banana'], archetype: 'striker', tags: ['Football!', 'speed'], concept: 'a lightning fast forward', icon: true } as unknown as Partial<ConceptEntry>;
     const a = await analyzeNameWithAi('Zorblaxio', judge(calls, j));
     const b = await analyzeNameWithAi('Zorblaxio', judge([], j));
-    expect(calls).toEqual(['zorblaxio']);
+    expect(calls).toEqual(['Zorblaxio']);
     expect(a).toEqual(b);
     expect(a.flags).toContain('ai');
     expect(a.scores.C).toBeLessThanOrEqual(AI_LIMITS.C);
@@ -184,9 +184,34 @@ describe('analyzeNameWithAi', () => {
     expect(await analyzeNameWithAi('Zorblaxio')).toEqual(base);
   });
 
-  it('judges only the unknown part of a compound', async () => {
+  it('always sends the whole name, never a piece', async () => {
     const calls: string[] = [];
-    await analyzeNameWithAi('ZorblaxWolf', judge(calls, { C: 70, A: 70, P: 50 }));
-    expect(calls).toEqual(['zorblax']);
+    const j = judge(calls, { C: 70, A: 70, P: 50, words: 2 });
+    for (const n of ['ZorblaxWolf', 'Hitler', 'silverman']) await analyzeNameWithAi(n, j);
+    expect(calls).toEqual(['ZorblaxWolf', 'Hitler', 'silverman']);
+  });
+
+  it('a judged pair still pays for its two words and stays under A', async () => {
+    const top = { C: 94, A: 94, P: 98, real: true };
+    const pair = await analyzeNameWithAi('ZorblaxWolf', judge([], { ...top, words: 2 }));
+    expect(pair.scores.words).toBe(2);
+    expect(pair.scores.fusion).toBeCloseTo(0.85, 4);
+    expect(pair.birthRank).toBe('B');
+    expect((await analyzeNameWithAi('ZorblaxWolf', judge([], { ...top, words: 1 }))).birthRank).toBe('S');
+  });
+
+  it('a misspelling stays an echo, a real name behind a split is recognised', async () => {
+    const high = { C: 90, A: 88, P: 70 };
+    expect(await analyzeNameWithAi('Narutoo', judge([], { ...high, real: false }))).toEqual(analyzeName('Narutoo'));
+    expect(await analyzeNameWithAi('blackdragon', judge([], { ...high, real: true, words: 2 }))).toEqual(analyzeName('blackdragon'));
+    expect((await analyzeNameWithAi('silverman', judge([], { ...high, real: true, words: 1 }))).flags).toContain('ai');
+  });
+
+  it('an invented word gets no dictionary quality from being judged', async () => {
+    const j = { C: 20, A: 20, P: 20 };
+    const fake = await analyzeNameWithAi('Zxcvb', judge([], { ...j, real: false }));
+    const real = await analyzeNameWithAi('Zxcvb', judge([], { ...j, real: true }));
+    expect(fake.birthRank).toBe('E');
+    expect(fake.scores.score).toBeLessThan(real.scores.score);
   });
 });

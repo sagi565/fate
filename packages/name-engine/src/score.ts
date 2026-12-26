@@ -114,7 +114,7 @@ function inventedValues(text: string): { C: number; A: number; P: number; Q: num
 function scoreSegment(seg: Segment): ScoredSegment & { pron?: number } {
   if (seg.entry) {
     const m = VIA_MOD[seg.via];
-    const q = tokenQuality(seg.text, seg.via === 'exact' || seg.via === 'ai' || seg.via === 'plural' || seg.via === 'derived');
+    const q = tokenQuality(seg.text, seg.via === 'exact' || (seg.via === 'ai' && seg.entry.real !== false) || seg.via === 'plural' || seg.via === 'derived');
     return { seg, entry: seg.entry, C: seg.entry.C * m.C, A: seg.entry.A * m.A, P: seg.entry.P * m.P, Q: q * m.Q };
   }
   const v = inventedValues(seg.text);
@@ -179,9 +179,10 @@ export function scoreSegments(segs: Segment[], canonical: string, displayCase: s
     content.push(inv);
   }
 
-  const words = content.length;
+  // a whole name judged by the AI is one segment that may stand for several words
+  const words = content.length === 1 ? content[0].entry?.words ?? 1 : content.length;
   const coherence = classify(content, connectors);
-  let k = COHERENCE_K[coherence] * PILE_K[Math.min(words, PILE_K.length - 1)];
+  let k = COHERENCE_K[coherence] * PILE_K[Math.min(content.length, PILE_K.length - 1)];
   // A leading article on a single word ("TheKing") reads as a borrowed title.
   if (words === 1 && connectors > 0) k *= 0.84;
   if (noise > 0) k *= Math.pow(0.86, noise);
@@ -192,7 +193,7 @@ export function scoreSegments(segs: Segment[], canonical: string, displayCase: s
   const second = <T extends ScoredSegment>(arr: T[], key: 'C' | 'A' | 'P'): number => (arr[1] ? arr[1][key] : 0);
 
   const lone = words === 1 && connectors === 0 && noise === 0 ? content[0] : undefined;
-  if (lone?.entry && (lone.seg.via === 'exact' || lone.seg.via === 'ai') && lone.entry.pos !== 'other' && lone.entry.kind !== 'blocked') {
+  if (lone?.entry && lone.seg.via === 'exact' && lone.entry.pos !== 'other' && lone.entry.kind !== 'blocked') {
     lone.C += claimLift(lone.C);
   }
 
