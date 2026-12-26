@@ -68,7 +68,7 @@ export const ARCANE_MOBS: MobDef[] = [
 ];
 
 export const ARCANE_BOSS_SCRIPTS: Record<string, BossScript> = {
-  lady_ravenmoor: { addMobId: 'widow_weaver', addCount: 2, enrageAfterMs: 10 * 60_000, phaseLines: ['"Uninvited, and underdressed. Do come in."', 'Lady Ravenmoor lifts her veil. Every curtain in the manor begins to move.', '"You will stay for supper. I insist."'] },
-  grand_regulator: { addMobId: 'cogling', addCount: 2, enrageAfterMs: 10 * 60_000, phaseLines: ['The Regulator raises its gavel. "The court of hours is in session."', '"Objection overruled. Your time is hereby forfeit."', 'The pendulum stops. The clock strikes thirteen.'] },
-  ninth_oracle: { addMobId: 'starborn_watcher', addCount: 2, enrageAfterMs: 10 * 60_000, phaseLines: ['The Oracle opens its eye, and eight skies go dark.', '"I have already seen how you fall. Shall I show you?"', 'The ninth star descends. It has your name on it.'] },
+  lady_ravenmoor: { addMobId: 'widow_weaver', addCount: 2, enrageAfterMs: 10 * 60_000, phaseLines: ['"You have torn the lace. My household will see to you."', 'Lady Ravenmoor lifts her veil. Every curtain in the manor begins to move.', '"You will stay for supper. I insist."'] },
+  grand_regulator: { addMobId: 'cogling', addCount: 2, enrageAfterMs: 10 * 60_000, phaseLines: ['The gavel falls. "Order! The court of hours will have order!"', '"Objection overruled. Your time is hereby forfeit."', 'The pendulum stops. The clock strikes thirteen.'] },
+  ninth_oracle: { addMobId: 'starborn_watcher', addCount: 2, enrageAfterMs: 10 * 60_000, phaseLines: ['The great eye opens wider, and eight skies go dark.', '"I have already seen how you fall. Shall I show you?"', 'The ninth star descends. It has your name on it.'] },
 };
