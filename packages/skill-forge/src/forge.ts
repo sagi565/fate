@@ -497,9 +497,11 @@ function forgeArts(kit: ArtKit, input: ForgeInput, j: number, deeds: DeedVector,
  * A known character gets its own kit for every job it already holds; anyone else keeps their skills, without the waiting.
  */
 export function renewSkills(genome: NameGenome, skills: readonly SkillDef[], at: { rank: Rank; rankPower: number; level: number; jobIndex: number }): SkillDef[] | undefined {
-  if (!skills.some((s) => (s.gen ?? 1) < SKILL_GEN)) return undefined;
   const kit = artKitFor(genome);
   const own = (s: SkillDef): boolean => s.id.startsWith(`${genome.canonical}:`);
+  // a kit whose moves were rewritten or reordered since this character learned them
+  const moved = (s: SkillDef): boolean => !!kit && own(s) && s.kind !== 'passive' && !s.id.endsWith(':basic') && !kit.jobs[s.jobIndex]?.some((m) => m.name === s.name);
+  if (!skills.some((s) => (s.gen ?? 1) < SKILL_GEN || moved(s))) return undefined;
   if (kit) {
     const out: SkillDef[] = [];
     if (skills.some((s) => s.id.endsWith(':basic'))) out.push(basicAttackFor(genome, at.level, at.rank, at.rankPower));

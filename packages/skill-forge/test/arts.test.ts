@@ -53,6 +53,14 @@ describe('personal arts', () => {
     expect(fresh[4]![0]).toMatchObject({ name: 'Nine-Blade Spirit', kind: 'ultimate' });
   });
 
+  it('everyone can move fast by the second job, within the same two moves', () => {
+    for (const k of ART_KITS) {
+      const { fresh } = path(k.names[0]!, 'A', 1);
+      expect(fresh.flat().some((s) => s.components.some((c) => c.type === 'dash')), k.names[0]).toBe(true);
+      for (const f of fresh) expect(f.length, k.names[0]).toBeLessThanOrEqual(3);
+    }
+  });
+
   it('knows the character behind a decorated name, and nobody else', () => {
     const kit = (display: string) => artKitFor({ display, canonical: display.toLowerCase() })?.names[0];
     expect(kit('RoronoaZoro')).toBe('zoro');
@@ -77,6 +85,14 @@ describe('renewSkills (stored characters)', () => {
     expect(next.map((s) => s.name)).toEqual(['Three-Blade Cut', 'Ogre Cross', 'Tiger Drop', 'Hundredweight Cannon', 'Dragon Whirl']);
     expect(next.every((s) => s.gen === SKILL_GEN)).toBe(true);
     expect(renewSkills(genome, next, { rank: 'A', rankPower: 50, level: 10, jobIndex: 1 })).toBeUndefined();
+  });
+  it('a kit that was reordered reaches those who learned the old order, and leaves everyone else alone', () => {
+    const at = { rank: 'A' as Rank, rankPower: 50, level: 10, jobIndex: 1 };
+    const { genome, skills } = path('Luffy', 'A', 1);
+    const before = skills.map((s) => (s.name === 'Slingshot Rocket' ? { ...s, name: 'Stretch Axe' } : s));
+    const next = renewSkills(genome, before, at)!;
+    expect(next.map((s) => [s.id, s.name])).toEqual(skills.map((s) => [s.id, s.name]));
+    for (const k of ART_KITS) { const p = path(k.names[0]!, 'S'); expect(renewSkills(p.genome, p.skills, { ...at, rank: 'S', level: 150, jobIndex: 5 }), k.names[0]).toBeUndefined(); }
   });
   it('anyone else keeps their skills; the attacks stop waiting', () => {
     const { genome, skills } = path('Kevin', 'C', 2);

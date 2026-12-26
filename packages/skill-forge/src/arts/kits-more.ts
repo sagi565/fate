@@ -22,9 +22,9 @@ Long Sword|cut|He came back in time with it.
 Shining Cut|flurry n7|Too fast to count, then a hand out, then fire.
 Burning Hands|megaball x0.9 e:fire|His arms draw a shape in the air first.
 Falling Blade|slam v:blade|Straight through the metal tyrant.
-Energy Volley|volley n6 e:light|From a boy who had to grow up fast.
-Finish Buster|megaball x1.2 e:light|Both hands overhead.
 Dash Cut|crossdash|Gone, with the coat still falling.
+Finish Buster|megaball x1.2 e:light|Both hands overhead.
+Energy Volley|volley n6 e:light|From a boy who had to grow up fast.
 Heat Dome|megabeam x1.3 e:light|Straight up, from below.
 Time Machine|blink|Hope! It says so on the side.
 Golden Rage|become x1.2 e:light c:ffd83a/ffffff|For the teacher he lost.
@@ -52,9 +52,9 @@ Small Knife|cut|He does not hunt rabbits with a cannon.
 Black Blade|greatcut x0.9|The great cross on his back.
 Bored Slash|flyslash x1.2|The fleet was fifty ships.
 Redirect|wall v:blade|He tapped the bullet aside.
-Hawk Eye|aura up:crit,atk|He sees where you will be.
-Glacier Cutter|flyslash x1.7 e:ice|The iceberg became two.
 Straight Thrust|iai|A scar on the back is a shame. So, the front.
+Glacier Cutter|flyslash x1.7 e:ice|The iceberg became two.
+Hawk Eye|aura up:crit,atk|He sees where you will be.
 Coffin Boat|crossdash|Candles and all.
 Wine and Silence|heal|A small table, a large castle.
 World's Strongest Slash|flyslash x2.4 n1|How far am I from him, he wondered.
@@ -97,10 +97,10 @@ Quick Kick|kick e:none|Hands on hips.
 Hundred Kicks|kickarc n8|One leg. A hundred feet.
 Palm Fireball|shot v:orb x1.6|Both palms, spirit out.
 Spinning Bird|tornado n6|Upside down.
-Head Stomp|slam e:none|One, two, three hops.
+Wall Jump|blink|The corner is not a trap for her.
 Flip Kick|uppercut e:none|Up and over.
 Rushing Palms|fistrain n6|Straight down the middle.
-Wall Jump|blink|The corner is not a trap for her.
+Head Stomp|slam e:none|One, two, three hops.
 Spiked Bracelet|bigfist e:metal|They weigh more than they look.
 Thousand Burst Kicks|kickarc n12 x1.8|The camera cannot keep up.
 Great Fireball|megaball|The slow one. Walk behind it.
@@ -112,8 +112,8 @@ Shy Kick|kick e:none|Oh no. Oh no. Oh, it worked.
 Flutter Jump Stomp|slam e:none|His legs run in the air.
 Green Fireball|lob v:fireball|It bounces straighter than his brother's.
 Vacuum|vortex e:wind|It ate a ghost.
-Flashlight|dome e:light s:stun|Boo yourself.
 Green Rocket|crossdash|Head first. Sometimes it explodes.
+Flashlight|dome e:light s:stun|Boo yourself.
 Super Mushroom|become x1.6|Even taller.
 Thunder Hand|orbthrust e:lightning|He practised this one.
 Jelly Double|pet v:clone|It walks through spikes.
@@ -141,7 +141,7 @@ Stolen Storm|vortex x1.7 e:lightning|She steals everything else, so.
 Pebble|shot v:rock|He has eight thousand followers.
 Exploding Star|lob v:ball e:fire|Gunpowder.
 Rotten Egg Star|lob v:food s:slow|It is the smell.
-Caltrops|spikes n2 e:metal|And run!
+Brave Retreat|blink e:wind|He is not running away. He is choosing a better spot.
 Fire Bird Star|dragon v:bird e:fire|He got a bigger slingshot.
 Triple Lead|volley n5 v:rock e:metal|Without looking.
 Five-Ton Hammer|greatcut v:hammer|It is a balloon. Do not tell anyone.
@@ -171,11 +171,11 @@ Hundred Twenty-Eight Palms|flurry n14 x1.7 v:fist|The full set.
 Thin Blade|cut|Do not call her short.
 First Dance: White Moon|skybolt e:ice|A circle, then a pillar.
 Next Dance: White Ripple|breath n4|Four taps on the ground.
-Binding Light|grasp e:light s:root|Six rods.
+Snow Step|crossdash|No footprints.
 Pale Fire|megaball x0.8 e:fire c:5a9aff/ffffff|Number thirty-three. She likes that one.
 Third Dance: White Sword|greatcut|It broke. It grew back.
 Rabbit Drawing|roar s:confuse|Any questions?
-Snow Step|crossdash|No footprints.
+Binding Light|grasp e:light s:root|Six rods.
 Frozen Ground|spikes n4|To the very edge.
 White Haze Punishment|dome x1.9 s:freeze|Stand very still. She must too.
 Ribbon of Snow|whip n3|Pretty.
@@ -187,9 +187,9 @@ Lick|cut v:clone s:shock|Ew.
 Shadow Ball|megaball x0.7|Straight from the belly.
 Shadow Punch|bigfist|From your own shadow.
 Lullaby Gaze|dome s:sleep|Look into the red eyes.
-Dream Bite|orbthrust s:bleed|Tasty.
-Spook|roar|BOO.
 Sink Into the Floor|blink|Only the grin was left.
+Spook|roar|BOO.
+Dream Bite|orbthrust s:bleed|Tasty.
 Poison Bomb|lob v:orb e:nature|Purple bubbles.
 Curse|grasp s:weaken|It costs him too.
 Giant Mouth|grasp x2.1|There is a whole other place in there.
@@ -217,7 +217,7 @@ Trident Jab|cut v:arrow|Three points.
 Thrown Trident|shot v:arrow x1.7|It swims back.
 Breaker|wave|No boats today.
 Whirlpool|vortex|Many captains know this one.
-Water Horses|pet n2 v:beast|He made the first horse from foam.
+Foam-Horse Chariot|tackle x1.2|White horses, white water, no brakes.
 Earth Shake|spikes n4 e:earth|His other job.
 Geyser|uppercut|From below.
 Sea Serpent|dragon|For a very insulting queen.

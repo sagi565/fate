@@ -30,9 +30,9 @@ Three Thousand Worlds|crossdash n3 x1.8 c:3fe08a/ffffff|Blades spinning like a m
 Rubber Jab|jab n2|It comes back. It always comes back.
 Stretch Pistol|bigfist|Pull back. Further. Let go.
 Rubber Gatling|fistrain n9|Like rain on a deck. Very hard rain.
-Stretch Axe|slam x1.1|A foot goes up past the mast, and then comes down.
-Rubber Bazooka|bigfist n2 x1.1|Both palms. Full recoil.
 Slingshot Rocket|tackle|Grab the mast, lean back, become the cannonball.
+Rubber Bazooka|bigfist n2 x1.1|Both palms. Full recoil.
+Stretch Axe|slam x1.1|A foot goes up past the mast, and then comes down.
 Whip Kick|kickarc n2 x1.3|A leg as long as the deck.
 Steam Jet Gatling|fistrain n12 x1.2 c:ff7a8a/ffffff|Blood pumping, skin steaming, fists you cannot see.
 Red Hawk Fist|bigfist x1.2 e:fire c:ff5a1a/ffe07a|A punch for a brother, on fire.
@@ -47,9 +47,9 @@ Table Kick|kick n2|Hands are for cooking.
 Shoulder Course|kickarc n3 e:none s:stun|A full course, starting with the shoulder.
 Mutton Shot|bigfist e:none s:stun x0.9|One straight kick, well done.
 Devil's Heel|slam c:ff5a1a/ffe27a|He spins until the shoe glows red.
-Party Table Spin|tornado n5 e:none|Upside down, legs out, everyone is served.
-Flame Mutton|kickarc n4 x1.2|The same course, over open fire.
 Sky Walk|blink e:wind|Kick the air. The air holds.
+Flame Mutton|kickarc n4 x1.2|The same course, over open fire.
+Party Table Spin|tornado n5 e:none|Upside down, legs out, everyone is served.
 Hell's Memory|crossdash x1.2 c:ff3a1a/ffd070|A memory from a very bad kitchen.
 Grill Shot|spikes n3|Grid marks, both sides.
 Blue-Flame Strike|kickarc n8 x1.6 c:3a8aff/e8f8ff|The flame turned blue. The kitchen is closed.
@@ -63,11 +63,11 @@ Ember Jab|jab n2|Tip of the hat, spark of the knuckle.
 Blazing Fist|bigfist|A fist of fire as tall as a ship.
 Fire Guns|gunfire n6|Two fingers. Ten little fires.
 Fire Pillar|spikes n3|The ground remembers it used to be a volcano.
-Firefly Glow|seeker n6|Tiny green lights. Do not touch them.
+Burning Dash|tackle|He is the fire. The fire is in a hurry.
 Heat Haze Wall|breath n5|A wall of fire, thrown.
 Cross Fire|flyslash|Two arms crossed, one burning cross.
 Flame Mirror|field|A ring of flame nobody walks through.
-Burning Dash|tackle|He is the fire. The fire is in a hurry.
+Firefly Glow|seeker n6|Tiny green lights. Do not touch them.
 Great Flame Emperor|megaball x1.3 c:ff7a1a/fff4c0|He holds up a second sun.
 Fire Dragon Fist|dragon|It leaves his arm with its mouth open.
 Last Sunrise|meteor x1.6|Thank you for loving me.
@@ -107,7 +107,7 @@ Flame Clouds|meteor e:fire|Clouds he walks on, until he does not.
 Great Halberd|cut|One tired swing. Eleven ships.
 Quake Fist|onepunch s:stun|He punches the air, and the air cracks.
 Halberd Sweep|tornado n2 x1.2|Make room.
-Sea Tremor|spikes n3 x1.2|The sea tilts.
+Tide-Splitting Charge|tackle x1.2|He walks forward, and the sea gets out of the way.
 Air Crack|flyslash s:stun|A crack in nothing at all, moving fast.
 Grab the Sky|grasp s:stun|He takes hold of the horizon and pulls.
 Tidal Wall|wave e:water|Two waves, one on each side.
@@ -139,9 +139,9 @@ Kunai Rush|jab n2|Kunai in the left. Fist in the right.
 Whirling Palm Sphere|orbthrust c:4ab8ff/e8faff|A storm folded into one palm.
 Shuriken Fan|volley n5 v:shuriken e:metal|Three stars, then two more for luck.
 Shadow Doubles|pet n3 v:clone|One of him was already too loud.
-Clone Uppercut Combo|fistrain n6 e:none|Kick, kick, kick, and one from above.
+Log Swap|blink e:wind|The blade hits wood. He is already behind you.
 Giant Palm Sphere|orbthrust x1.7 c:3aa8ff/ffffff|It got bigger. A lot bigger.
-Windmill Star|disc v:shuriken|A giant star, and one more hiding in its shadow.
+Clone Uppercut Combo|fistrain n6 e:none|Kick, kick, kick, and one from above.
 Gale Star Disc|disc x1.7 c:9ae8ff/ffffff|A sphere with four blades of wind, screaming.
 Red Fox Cloak|aura c:ff3a1a/ffb060|Something old and angry lends a hand.
 Fox Bomb|megaball x1.4 e:dark c:5a1a6a/ff7a4a|Black and white, squeezed until it hums.
@@ -154,9 +154,9 @@ Sphere Barrage|fistrain n12 x1.5 c:4ab8ff/ffffff|A thousand of him. A sphere in 
 Straight Blade|cut|No wasted motion.
 Thousand Birds|orbthrust x0.9 c:5ab0ff/ffffff|It sounds like a thousand birds, screaming in one hand.
 Great Fireball|megaball e:fire x0.8 c:ff6a1a/ffe88a|Every child of the clan learns this one.
-Lion Drop|slam e:none s:knockup|Kick them up. Follow. Come down heel first.
-Lightning Stream|dome|Lightning from every pore.
 Lightning Lance|iai|The blade ends. The lightning does not.
+Lightning Stream|dome|Lightning from every pore.
+Lion Drop|slam e:none s:knockup|Kick them up. Follow. Come down heel first.
 Phoenix Flowers|volley n7 e:fire v:fireball|Small fires with stars inside.
 Black Flame|grasp e:fire s:burn c:1a0a1a/9a3aff|It burns until there is nothing left to burn.
 Blade of Storm|flyslash|A cut that arrives with the thunder.
@@ -170,8 +170,8 @@ Kunai Slash|cut|He is reading while he does this.
 Lightning Cutter|orbthrust|He once cut a lightning bolt in half.
 Headhunter|spikes e:earth s:root|Surprise. From below.
 Water Dragon|dragon e:water c:3a9aff/d8f8ff|He copied it. It works better now.
-Ninja Hounds|pet n3 v:beast|Good dogs. Very good dogs.
 Twin Lightning Wolf|crossdash|A wolf made of lightning runs ahead of him.
+Ninja Hounds|pet n3 v:beast|Good dogs. Very good dogs.
 Mud Wall|wall|With little dogs carved on it.
 Purple Bolt|skybolt c:a05aff/f0e0ff|He gave away the eye. He kept the thunder.
 Warp Gaze|vortex e:void|A small hole in the world, exactly where you stand.
@@ -185,9 +185,9 @@ Kunai Flick|shot v:shuriken e:metal|His hands never moved.
 Crow Scatter|seeker n5 v:bird e:dark|He was crows the whole time.
 Great Fireball|megaball x0.8|Calm voice. Enormous fire.
 Eightfold Shuriken|volley n8 v:shuriken e:metal|Two collide. Eight arrive.
-Finger Point|grasp s:stun e:dark|You looked at his finger. It is already over.
-Black Flame|grasp s:burn c:140a14/ff3a3a|Fire the colour of nothing.
 Crow Step|blink e:dark|Feathers.
+Black Flame|grasp s:burn c:140a14/ff3a3a|Fire the colour of nothing.
+Finger Point|grasp s:stun e:dark|You looked at his finger. It is already over.
 Crimson Moon|dome s:stun,weaken e:dark c:c81a2a/ff9090|Three days, in one blink.
 Water Fangs|spikes e:water n3|Nobody saw the hand signs.
 Red Guardian|phantom n3 x1.7 c:ff4a1a/ffd0a0|Ribs, then arms, then a sword from an old song.
@@ -198,7 +198,7 @@ Sealing Blade|greatcut x1.6|What it cuts, sleeps forever.
   kit('madara madarauchiha', 'fire', 'b81a3a/ffb070', 'Riverside Boy, Clan Head, Fan of War, Ghost of the Clan, Master of the Moon, Dream of Eternity', `
 War Fan|cut e:wind|It is a fan. It is also a wall. It is also a club.
 Sea of Fire|breath n6 x1.2|It took a hundred ninja to put it out.
-Dance|flurry n6|He is fighting an army. The army is losing.
+War Dance|crossdash n3|One man against an army. The army is losing.
 Fan Return|flyslash e:wind|Thank you. Have it back.
 Fire Dragon Heads|dragon|One breath, many heads.
 Blue Ribs|phantom n2 c:3a7aff/d0e8ff|A skeleton of light stands around him.
@@ -229,14 +229,14 @@ Flash Sphere|orbthrust x1.8 e:wind c:ffd83a/ffffff|Sphere in hand, already there
 Sand Slap|whip n1|His arms stay crossed.
 Sand Coffin|grasp s:root|It closes slowly.
 Sand Shuriken|volley n6|A fistful of desert.
-Sand Shield|wall|It moves before he does.
+Sand Cloud|blink|He floats away on it.
 Sand Wave|wave|The desert gets up and walks.
 Desert Burial|grasp s:stun x1.4|And then it closes quickly.
 Iron-Hard Spear|bigfist|Hard sand, one long arm.
 Sand Hail|meteor|Boulders of packed sand.
 Third Eye|field|He watches from above.
 Great Desert Funeral|wave x1.8|A sea of sand. Then pressure.
-Sand Cloud|blink|He floats away on it.
+Sand Shield|wall|It moves before he does.
 One-Tailed Beast|phantom n4 x1.9|Something laughs inside the sand.
 Quicksand Pyramid|vortex x1.5|Seal it. Bury it. Forget it.
 +Mother's Sand|def,hp|It protects him even when he sleeps.`),
@@ -245,11 +245,11 @@ Straight Punch|jab n2 e:none|Five hundred of these before breakfast.
 Leaf Whirl|kickarc n3 e:wind|High kick, low kick, wind.
 Rising Kick|uppercut e:none|And up you go.
 Lotus Drop|slam e:none|Wrapped in bandages, head first.
-Leaf Storm|tornado n5 e:wind|The leaves are not a metaphor.
+Reverse Lotus|crossdash|Hit from every side while falling up.
 Drop the Weights|aura up:speed,atk|The ground cracked where they landed.
 Drunken Fist|flurry n7 v:fist e:none|He thought it was medicine.
 Morning Peacock|fistrain n12|Punches so fast they catch fire.
-Reverse Lotus|crossdash|Hit from every side while falling up.
+Leaf Storm|tornado n5 e:wind|The leaves are not a metaphor.
 Daytime Tiger|onepunch x1.3 c:4ab8ff/ffffff|Not energy. Just air, punched very hard.
 Gate of Steam|dome e:fire|Green steam, rising.
 Night of the Red Dragon|dragon x1.8 c:ff1a2a/ffd070|Space itself bends around the kick.
@@ -260,9 +260,9 @@ Evening Elephant|onepunch x1.7 c:ff3a3a/ffffff|One step. Two steps. Five.
 Quick Combo|jab n3 e:none|He is smiling the whole time.
 Turtle Wave|megabeam c:4ab8ff/ffffff|Cupped hands. A deep breath. A long, long shout.
 Afterimage Rush|fistrain n7 e:none|Which one hit you? All of them.
-Energy Volley|volley n7 c:ffe060/ffffff|Left, right, left, right, smoke.
-Meteor Kick Combo|kickarc n4 e:none|Up. Up. Then very much down.
 Two-Finger Step|blink|Two fingers to the forehead. Gone.
+Meteor Kick Combo|kickarc n4 e:none|Up. Up. Then very much down.
+Energy Volley|volley n7 c:ffe060/ffffff|Left, right, left, right, smoke.
 Red Fist Surge|aura c:ff2a2a/ffb0a0|Three times. No, four times!
 Dragon Fist|dragon c:ffc83a/ffffe0|The punch had a dragon in it.
 Warp Wave|megabeam x1.3 c:3aa8ff/ffffff|The wave was over there. He is over here.
@@ -291,10 +291,10 @@ Purple Ego|fistrain n14 x1.3 c:a02aff/ffc0ff|The more it hurts, the harder he hi
 Long-Arm Jab|whip n1 e:none|His arm is longer than you think.
 Drill Beam|megabeam x0.8 c:ffd83a/c060ff|Two fingers. One spiral. It goes all the way through.
 Stretch Grab|bigfist e:none|Back here.
-Scatter Shot|seeker n8 c:ffe860/ffffff|They all missed. They are all behind you.
+Cape Rush|tackle|The cape arrives first. The fist does not wait for it.
 Demon Wave|breath n5 c:ffe060/ffffff|No warning.
 Giant Growth|become x1.7|Look up.
-Eye Beams|gunfire n2 c:ff4a4a/ffffff|Blink.
+Scatter Shot|seeker n8 c:ffe860/ffffff|They all missed. They are all behind you.
 Regrow|heal|It was only an arm.
 Hell's Cage|dome|Nowhere left to stand.
 Light Grenade|megaball x1.4 c:d8ff5a/ffffff|Both hands. All of it.
@@ -307,11 +307,11 @@ Tail Whip|whip n1 e:none|How dare you.
 Finger Beam|gunfire n5 c:ff4ac0/ffffff|He points. That is all.
 Death Saucer|disc n2 c:e05aff/ffffff|It follows. Politely.
 Eye Flash|shot n2|You bored him.
-Mind Grip|grasp s:stun|Up you go. Pop.
+Nova Strike|crossdash c:ff80ff/ffffff|A purple star with a smile.
 Next Shape|become x1.4|You should feel honoured.
 Finger Barrage|gunfire n10|He is laughing now.
 Tail Throw|slam e:none|Into the planet.
-Nova Strike|crossdash c:ff80ff/ffffff|A purple star with a smile.
+Mind Grip|grasp s:stun|Up you go. Pop.
 Planet Breaker|megaball x2 e:fire c:ff7a1a/fff0a0|The planet has five minutes.
 Prison Ball|grasp x1.3 s:root|Kick it. It explodes.
 Golden Tyrant|become x1.2 c:ffd03a/ffffff|He trained. For the first time ever. For four months.
@@ -459,7 +459,7 @@ Flick|cut|You are not worth a fist.
 Dismantle|flyslash n2|The building slid apart.
 Cleave|grasp s:bleed|Exactly as much as you need.
 Web of Cuts|spikes n4|The ground is lines now.
-King's Kick|kickarc n2|Bow.
+King's Stride|crossdash n3|He never runs. You are simply cut by the time he arrives.
 Palm on the Chest|orbthrust|Stay still.
 Rapid Dismantle|flyslash n4 x0.9|Dodge. Go on.
 Fire Arrow|megabeam e:fire c:ff5a1a/ffe08a|Open.
@@ -474,9 +474,9 @@ Heavy Jab|jab n2|Fifty metres in three seconds.
 Divergent Fist|bigfist x0.8 n2|You get hit. Then you get hit.
 Drop Kick|kickarc n2|Both feet.
 Black Flash|onepunch e:lightning c:14101a/ff2a3a|A spark, black as ink.
-Manhole Throw|disc e:metal|He was improvising.
-Rapid Knuckles|fistrain n8|He does not stop when it hurts.
 Flying Knee|tackle|Straight through the door.
+Rapid Knuckles|fistrain n8|He does not stop when it hurts.
+Manhole Throw|disc e:metal|He was improvising.
 Brother's Clap|blink|Clap. Switched.
 Ground Breaker|slam x1.2|The street lost.
 Four Black Flashes|fistrain n8 x1.6 e:lightning c:14101a/ff2a3a|In a row.
@@ -548,9 +548,9 @@ United Slam|slam x2|One for everyone.
 Fire Jab|jab n2|He is all fired up.
 Fire Dragon's Roar|breath n6|He breathed in first. That was the warning.
 Fire Dragon's Knuckle|bigfist|Iron would have been softer.
-Fire Dragon's Talon|kickarc n2|Heels like torches.
-Fire Dragon's Wing Sweep|tornado n3|Both arms, wide open.
 Fire Dragon's Horn|tackle|Head first. As usual.
+Fire Dragon's Wing Sweep|tornado n3|Both arms, wide open.
+Fire Dragon's Talon|kickarc n2|Heels like torches.
 Eat the Fire|heal|Tasty.
 Lightning-Flame Roar|megabeam e:lightning c:ffb03a/ffffff|It gave him a stomach ache.
 Crimson Lotus Blades|flurry n9|Claws of flame, a whole storm of them.
@@ -564,7 +564,7 @@ Fishing Rod|whip n1|Hook, line, and you.
 Rock|onepunch x0.8 c:ffc83a/ffffff|First comes...
 Scissors|flyslash x0.9 c:ffe060/ffffff|A blade between two fingers.
 Paper|shot v:orb x1.2|An open hand, and something leaves it.
-Stone Flip|spikes n2 e:earth|He lifted the whole tile.
+Forest Sprint|tackle|Raised by trees. Faster than anything between them.
 Wild Rush|fistrain n6|He thinks this is fun.
 Forest Senses|aura up:crit,speed|He smelled you an hour ago.
 Charged Rock|onepunch x1.2 c:ffb02a/ffffff|He told you it was coming.
@@ -579,10 +579,10 @@ Claw Hand|cut v:claw|His nails were not like that before.
 Lightning Palm|orbthrust|Just a little shock.
 Rhythm Echo|flurry n6 v:claw|Seven of him are walking around you.
 Yo-Yo Smash|boomerang v:hammer|Fifty kilos each.
-Lightning From Above|skybolt|Look up.
+Speed of Lightning|crossdash|The body moves before the thought.
 Snake Awakens|whip n4|His arm bends in places arms do not.
 Whirlwind|tornado n4|Godspeed, by choice.
-Speed of Lightning|crossdash|The body moves before the thought.
+Lightning From Above|skybolt|Look up.
 Recharge|heal|A wall socket. Really.
 Godspeed|flurry n12 x1.5 v:fist|He reacts before you decide.
 Twin Yo-Yos|boomerang n2 v:hammer x1.2|Both hands now.
@@ -609,9 +609,9 @@ Iron Slab|cut|Too big to be called a sword.
 Great Swing|greatcut|Horse and rider.
 Crossbow Arm|gunfire n6 v:arrow|The left hand clicks.
 Cannon Arm|shot e:fire v:fireball x1.8|The left hand also has a cannon in it.
-Sweeping Slab|tornado n3 x1.2|Stand back. Further.
-Hundred-Man Fight|flurry n6|He counted, later.
 Charge|crossdash|Too angry to stop.
+Hundred-Man Fight|flurry n6|He counted, later.
+Sweeping Slab|tornado n3 x1.2|Stand back. Further.
 Throwing Knives|volley n5 v:blade|One in the eye.
 Grit|heal|Elf dust. It stings.
 Armour of the Beast|become c:14101a/ff2a2a|The helmet has teeth.
@@ -623,11 +623,11 @@ Struggle|flurry n12 x1.6|Endure. Contend.
 Spirit Jab|jab n3|He did not take his hands out of his pockets.
 Spirit Barrage|fistrain n12|The shouting is part of it.
 Star Finger|megabeam x0.6 c:9a6aff/ffffff|One finger, suddenly very long.
-Good Grief|roar s:stun|Give him a break.
+Spirit Rush|crossdash|He walked toward you anyway.
 Spirit Catch|grasp s:stun|It can catch a bullet.
 Ground Pound|slam|He asked you to be quiet.
 Pocket Bearings|gunfire n6 e:metal|A flick and a small steel ball.
-Spirit Rush|crossdash|He walked toward you anyway.
+Good Grief|roar s:stun|Give him a break.
 Reversed Punch|bigfist x1.2|You sent the bill. He is paying it.
 Stopped Seconds|timestop c:7a4aff/ffffff|Two seconds are enough.
 Longer Barrage|fistrain n14 x1.4|Through the wall, the street, and the next wall.
@@ -639,11 +639,11 @@ Useless Jab|jab n3|Pointless.
 Useless Barrage|fistrain n12|Useless, useless, useless!
 Knife Fan|volley n7 v:blade e:metal|He has more. He always has more.
 Stolen Blood|orbthrust e:dark s:bleed c:d81a3a/ffc0c0|How many breads have you eaten?
-Eye Jets|megabeam x0.6 e:water|Pressurised. Disgusting.
+Vampire's Step|blink|You blinked. He did not.
 Freezing Touch|grasp e:ice s:freeze|Cold hands.
 Oh, You Are Approaching|dome s:weaken|Come as close as you like.
 Knives in the Pause|seeker n10 v:blade e:metal|They were not there a second ago.
-Vampire's Feast|heal|It fits this body well.
+Eye Jets|megabeam x0.6 e:water|Pressurised. Disgusting.
 The World|timestop x1.2|Time belongs to him alone.
 Golden Kick|kickarc n4 x1.3|Off the lamp post.
 Road Roller|meteor x1.4 e:metal|Out of nowhere. A road roller.

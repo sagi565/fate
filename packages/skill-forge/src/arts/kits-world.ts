@@ -23,8 +23,8 @@ Claw Swipe|cut v:claw e:none|The tail flame flickers.
 Flamethrower|breath n6|He opens his mouth, and the forest is warmer.
 Dragon Claw|flurry n4 v:claw|Green light on the claws.
 Wing Cut|flyslash e:wind|One beat of the wings.
-Fire Spin|vortex e:fire|A ring you cannot leave.
 Flame Charge|crossdash|Nose down, wings back.
+Fire Spin|vortex e:fire|A ring you cannot leave.
 Sky Drop|slam|He picks you up. That is the first half.
 Fire Blast|megaball x1.1|A burning star with five points.
 Dragon Dance|aura up:atk,speed|He is showing off.
@@ -54,10 +54,10 @@ Hammer Tap|cut v:hammer e:none|From the barrel days.
 Stomp|slam e:none x0.9|Always on the head.
 Bouncing Fire|lob v:fireball|Boing. Boing. Hot.
 Coin Punch|uppercut e:metal|Ding!
-Shell Kick|ricochet v:rock e:none|Watch out, it comes back.
+Pipe Trip|blink e:none|In one, out another.
 Cape Spin|tornado n3 e:wind|He bought it with a feather.
 Super Mushroom|become x1.5|He grows. The music does not stop.
-Pipe Trip|blink e:none|In one, out another.
+Shell Kick|ricochet v:rock e:none|Watch out, it comes back.
 Giant Hammer|greatcut v:hammer e:none|Bigger than he is.
 Fire Finale|breath n8 x1.4|Two arms, two spirals.
 Block Wall|wall|One of them has a coin.
@@ -98,14 +98,14 @@ Chains of Olympus|whip n5 x1.7|Everything within reach.
 Sword Cut|cut|Hyah!
 Spin Attack|tornado n3|Hold it. Hold it. Now.
 Boomerang|boomerang v:blade e:wind|It brings back apples.
-Bombs|lob v:ball e:fire|Next to the cracked wall.
+Rolling Cut|crossdash|He rolls everywhere. Everywhere.
 Bow Shot|megabeam x0.6|Right in the eye.
 Hook Chain|whip n1 e:metal|It is always in the third dungeon.
 Mirror Shield|wall v:shield|Back to you.
 Jump Slash|slam v:blade|From the rock.
 Potion|heal|Red. In a bottle.
 Sword of Sealing|flyslash n3 x1.3|At full hearts, the blade sings.
-Rolling Cut|crossdash|He rolls everywhere. Everywhere.
+Bombs|lob v:ball e:fire|Next to the cracked wall.
 Light Arrow|megabeam x1.8|For the final eye.
 Fairy Fountain|dome x1.5|A small bell, and pink light.
 +Pots|crit,regen|He will be back for the vase.`),
@@ -266,7 +266,7 @@ Red Blade|cut|Breath in. Breath out.
 Unseen Choke|grasp s:stun,silence|He finds your lack of faith disturbing.
 Blade Throw|boomerang x1.3|It hums all the way back.
 Force Shove|onepunch e:void c:9ab0ff/ffffff|You are in the way.
-Heavy Overhead|greatcut|No anger. Just weight.
+Relentless Lunge|crossdash|He only ever walks. Then, once, he does not.
 Pull|vortex|Come here.
 Hallway Walk|flurry n6|The lights went out. Then one came on.
 Crushed Metal|meteor e:metal v:rock x0.9|He took the wall with him.
@@ -296,8 +296,8 @@ Staff Tap|cut v:staff|Never late.
 Light of the Staff|megabeam x0.8|Look to the east.
 Firework Dragon|dragon e:fire|The hobbits built it. Sort of.
 Bridge Breaker|slam|The staff meets the stone.
-Blinding Flash|dome s:blind|Fools!
 Old Sword|crossdash e:metal c:9ad8ff/ffffff|It glows when they are near.
+Blinding Flash|dome s:blind|Fools!
 Smoke Ring Ship|vortex e:spirit|It sailed right through.
 Lightning on the Peak|skybolt e:lightning|He fought it for ten days.
 Great Eagles|pet n2 v:bird|Why not sooner? Do not ask.
@@ -325,9 +325,9 @@ Palace of Ice|spikes n8 x2|One stamp of the foot.
 Claw Swipe|cut v:claw e:none|A district.
 Atomic Breath|megabeam x1.2|The spines light up first. Run then.
 Tail Sweep|kickarc n1 x1.5 e:none|Slowly, then all at once.
-Stomp|slam x1.3 e:earth|A footprint with a street in it.
+City Rampage|tackle x1.4|Buildings are a kind of grass.
 Roar|roar x1.3|You know this sound.
-Bite|orbthrust e:none s:bleed|He was hungry.
+Stomp|slam x1.3 e:earth|A footprint with a street in it.
 Tidal Rise|wave e:water|He stood up in the bay.
 Nuclear Pulse|dome x1.3|From every scale.
 Reactor Heal|heal|It eats radiation.
@@ -355,10 +355,10 @@ Thousand Staffs|flurry n12 x1.5 v:staff|Every hair has one.
 Spark Flick|shot v:bolt|He was bored.
 Thrown Bolt|megabeam x0.9|The one-eyed smiths made it.
 Judgment|skybolt|From a clear sky.
-Eagle|pet v:bird|It sees everything. It tells him.
+Swan Step|blink|You did not see a swan.
 Chain of Heaven|ricochet x1.2|Everyone who laughed.
 Storm Mantle|dome|Do not come closer.
-Swan Step|blink|You did not see a swan.
+Eagle|pet v:bird|It sees everything. It tells him.
 Cloud Fist|bigfist x1.4|A cloud with knuckles.
 Aegis|wall v:shield|Even gods look away.
 Wrath of Olympus|skybolt x2.3|Not one bolt. All of them.
@@ -370,9 +370,9 @@ Titan Fall|meteor x1.7|He did this to his own father.
 Spear Jab|cut|He needed only one eye.
 Spear That Never Misses|dragon v:arrow x0.8|It has already hit you.
 Two Ravens|pet n2 v:bird b:shooter a:feather|Thought and Memory.
-Rune of Binding|grasp s:root|Nine nights on a tree for this.
-Rune Storm|seeker n7|Each one is a word.
 Eight-Legged Charge|crossdash|The hooves do not touch the ground.
+Rune Storm|seeker n7|Each one is a word.
+Rune of Binding|grasp s:root|Nine nights on a tree for this.
 Wolves|pet n2 v:beast|He gives them his dinner.
 Hanged Man's Sight|aura up:crit,mana|One eye for a drink of water.
 Cold Wind of the Hunt|flyslash n3 e:wind|Stay indoors tonight.
