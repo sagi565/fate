@@ -52,6 +52,8 @@ export interface MP { t: number; frame: number; anim: MobAnim; sq: number; lunge
 export interface MobKit {
   r: Raster; s: number; boss: boolean; rand: ReturnType<typeof rng>;
   m: Record<string, number>; shape: MobShape; elem: string; seed: number;
+  /** mob.id, so mobs sharing a rig can carry their own gear. */
+  id: string;
 }
 
 export interface MobSheet {
@@ -165,7 +167,7 @@ function renderMobFrame(mob: MobDef, fw: number, fh: number, P: MP, res = artRes
   const m = makeMats(r, mob);
   const s = Math.max(0.6, Math.min(4, mob.look.size || 1)) * (mob.boss ? 1.15 : 1);
   const seed = hashStr(mob.id + mob.look.shape);
-  const K: MobKit = { r, s, boss: mob.boss, rand: rng(seed), m, shape: mob.look.shape, elem: mob.element, seed };
+  const K: MobKit = { r, s, boss: mob.boss, rand: rng(seed), m, shape: mob.look.shape, elem: mob.element, seed, id: mob.id };
   const sq = P.sq;
   r.setT({ ox: fw / 2 + P.lunge * 3 * s, oy: fh - 3, sx: s * (1 + sq), sy: s * (1 - sq), shear: P.lunge * 0.12 });
   const fn = SHAPES[mob.look.shape] ?? SHAPES.slime;
