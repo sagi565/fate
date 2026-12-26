@@ -130,6 +130,11 @@ With the client dev server running:
 - <http://localhost:5173/ui-gallery.html> — every screen and window against a mock store (T8)
 - <http://localhost:5173/fx-gallery.html> — skill VFX, damage numbers, moments (T9)
 
+## Online world
+
+One shared world on an internet server that every copy of the game joins: hosting, deploys, settings
+and backups are in [docs/online.md](docs/online.md).
+
 ## Desktop app (Windows EXE)
 
 `packages/desktop` wraps the game in an Electron app: one double-click starts a private game
@@ -178,7 +183,7 @@ built client from `fate://app/` (a stable origin, so your login token survives r
 
 | Option | Command line | Environment | settings.json |
 |---|---|---|---|
-| Join a remote server instead of the embedded one (`play.example.com`, `ws://10.0.0.5:2567`, `wss://…/ws`) | `--server=<url>` (`--local` forces embedded) | `FATE_SERVER_URL` | `serverUrl` |
+| Join another server (`play.example.com`, `ws://10.0.0.5:2567`, `wss://…/ws`). Default: the online world when `packages/desktop/src/online.ts` names one, else the embedded server; `local` = embedded | `--server=<url>` (`--local` forces embedded) | `FATE_SERVER_URL` | `serverUrl` |
 | Live AI director in the embedded server ([free options](#ai-free-options)) | — | `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `FATE_OLLAMA_URL`, `FATE_AI_PROVIDER(S)`, `ANTHROPIC_API_KEY` | same names as top-level keys (`anthropicApiKey` still works) |
 | Save folder | `--data-dir=<path>` | `FATE_DATA_DIR` | `dataDir` |
 | Dev chat commands | `--dev` | `FATE_DEV=1` | `devCommands` |

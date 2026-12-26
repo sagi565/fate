@@ -48,6 +48,22 @@ describe('resolveLaunchConfig', () => {
   });
 });
 
+describe('online world', () => {
+  const at = (argv: string[], settings = {}) => resolveLaunchConfig(argv, {}, settings, '/d', 'fate.example');
+  it('is where every copy of the game goes by default', () => {
+    expect(at([])).toMatchObject({ remoteUrl: 'wss://fate.example/ws', online: true });
+    expect(at([], { serverUrl: '' })).toMatchObject({ remoteUrl: 'wss://fate.example/ws', online: true });
+  });
+  it('gives way to an explicit choice', () => {
+    expect(at([], { serverUrl: 'ws://192.168.1.5:2567/ws' })).toMatchObject({ remoteUrl: 'ws://192.168.1.5:2567/ws', online: false });
+    expect(at(['--local'])).toMatchObject({ remoteUrl: null, online: false });
+    expect(at([], { serverUrl: 'local' })).toMatchObject({ remoteUrl: null, online: false });
+  });
+  it('without an official server falls back to the embedded one', () => {
+    expect(resolveLaunchConfig([], {}, {}, '/d', '')).toMatchObject({ remoteUrl: null, online: false });
+  });
+});
+
 describe('AI provider settings', () => {
   it('reads free-provider keys from settings.json and lets the environment win', () => {
     const settings = parseSettings(JSON.stringify({

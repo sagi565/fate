@@ -12,6 +12,8 @@ import {
 import type { GameSystem, KeyValueStore, OnlinePlayer, SystemContext } from './system';
 import type { Adapters } from './adapters';
 import { Accounts, type Account } from './accounts';
+import { Frame } from './frame';
+import { KeyedLimit } from './limits';
 import { Progression, canAdvance } from './progression';
 import { Inventory } from './inventory';
 import { createCharacterState, bumpDeed, STAT_KEYS, emptyLedger } from './character';
@@ -31,8 +33,12 @@ export interface Session {
   account?: Account;
   player?: Player;
   creating: boolean;
+  /** the client reads packed snapshots and compressed frames */
+  packed?: boolean;
   send(msg: S2C): void;
-  sendRaw(raw: string): void;
+  sendFrame(frame: Frame): void;
+  /** the connection cannot keep up: leave this snapshot out */
+  congested?(): boolean;
   close(code?: number, reason?: string): void;
 }
 
@@ -46,18 +52,23 @@ export interface GameOptions {
   /** new characters per account per UTC day; 0/undefined = unlimited */
   creationsPerDay?: number;
   now?: () => number;
+  /** identifies the web client this server ships (see `welcome`) */
+  build?: string;
 }
 
 /** Messages the core always handles itself (never routed to systems). */
 const CORE_ONLY: ReadonlySet<C2S['t']> = new Set<C2S['t']>([
   'hello', 'checkName', 'createCharacter', 'login', 'input', 'cast', 'basicAttack', 'usePortal', 'respawn', 'ping',
-  'advanceJob', 'allocateStat', 'setHotbar', 'npcInteract',
+  'makeLoginCode', 'useLoginCode', 'advanceJob', 'allocateStat', 'setHotbar', 'npcInteract',
 ]);
 const NAME_AI_TIMEOUT_MS = 4000;
 const NPC_LINE_TIMEOUT_MS = 1500;
 /** How often each player collects the next drop they are standing near. */
 const AUTO_PICKUP_MS = 100;
 const BAG_FULL_NOTICE_MS = 10_000;
+/** Per IP address; generous enough for a whole classroom behind one router. */
+const NEW_NAMES_PER_HOUR_PER_IP = 60;
+const LOGIN_CODE_TRIES_PER_10_MIN_PER_IP = 10;
 
 /** Optional extra wiring a social system may expose (T4). */
 interface SocialHooks {
@@ -81,6 +92,9 @@ export class Game {
   readonly adapters: Adapters;
   readonly store: KeyValueStore & { flush?(): void };
   readonly dev: boolean;
+  private readonly build: string | undefined;
+  private readonly newNames = new KeyedLimit(NEW_NAMES_PER_HOUR_PER_IP, 3600_000);
+  private readonly codeTries = new KeyedLimit(LOGIN_CODE_TRIES_PER_10_MIN_PER_IP, 600_000);
   systems: GameSystem[] = [];
   private social: SocialHooks | null = null;
 
@@ -101,6 +115,7 @@ export class Game {
     this.adapters = opts.adapters;
     this.logFn = opts.log;
     this.dev = opts.dev ?? false;
+    this.build = opts.build;
     this.clock = opts.now ?? Date.now;
     this.accounts = new Accounts(this.store, opts.staffTokens ?? [], opts.creationsPerDay ?? 0);
     this.ai = this.adapters.createAi(this.store);
@@ -254,8 +269,21 @@ export class Game {
   private broadcastSnapshots(): void {
     for (const inst of this.maps.values()) {
       if (inst.players.size === 0) continue;
-      const raw = encode(inst.snapshot());
-      for (const p of inst.players.values()) this.sessionOf.get(p.id)?.sendRaw(raw);
+      const snap = inst.snapshot();
+      let plain: Frame | null = null;
+      let packed: Frame | null = null;
+      for (const p of inst.players.values()) {
+        const s = this.sessionOf.get(p.id);
+        if (!s) continue;
+        if (s.congested?.()) { inst.fullSnapshotDue = true; continue; } // it may miss a card: resend them all
+        if (s.packed) {
+          if (!packed) {
+            packed = new Frame(JSON.stringify(inst.packer.pack(snap, inst.fullSnapshotDue)));
+            inst.fullSnapshotDue = false;
+          }
+          s.sendFrame(packed);
+        } else s.sendFrame(plain ??= new Frame(encode(snap)));
+      }
     }
   }
 
@@ -270,13 +298,13 @@ export class Game {
   broadcastMap(mapId: string, msg: S2C): void {
     const inst = this.maps.get(mapId);
     if (!inst || inst.players.size === 0) return;
-    const raw = encode(msg);
-    for (const p of inst.players.values()) this.sessionOf.get(p.id)?.sendRaw(raw);
+    const frame = new Frame(encode(msg));
+    for (const p of inst.players.values()) this.sessionOf.get(p.id)?.sendFrame(frame);
   }
 
   broadcastAll(msg: S2C): void {
-    const raw = encode(msg);
-    for (const p of this.online.values()) this.sessionOf.get(p.id)?.sendRaw(raw);
+    const frame = new Frame(encode(msg));
+    for (const p of this.online.values()) this.sessionOf.get(p.id)?.sendFrame(frame);
   }
 
   notify(p: Player, kind: Extract<S2C, { t: 'notify' }>['kind'], text: string): void { p.send({ t: 'notify', kind, text }); }
@@ -527,6 +555,8 @@ export class Game {
         case 'login': return this.onLogin(s, msg.token, msg.charId);
         case 'listCharacters': return this.sendRoster(s);
         case 'goHome': return this.onGoHome(s);
+        case 'makeLoginCode': return this.onMakeLoginCode(s);
+        case 'useLoginCode': return this.onUseLoginCode(s, msg.code);
         default: break;
       }
       const p = s.player;
@@ -544,7 +574,23 @@ export class Game {
   private onHello(s: Session, msg: Extract<C2S, { t: 'hello' }>): void {
     const acc = this.accounts.byTokenValue(msg.token);
     if (acc) s.account = acc;
-    s.send({ t: 'welcome', serverTime: this.now(), version: SERVER_VERSION });
+    s.packed = msg.packed === true;
+    s.send({ t: 'welcome', serverTime: this.now(), version: SERVER_VERSION, ...(this.build ? { build: this.build } : {}) });
+  }
+
+  private onMakeLoginCode(s: Session): void {
+    if (!s.account) { this.err(s, 'login_code', 'Create a character first.'); return; }
+    s.send({ t: 'loginCode', code: this.accounts.makeLoginCode(s.account) });
+  }
+
+  private onUseLoginCode(s: Session, code: unknown): void {
+    if (s.player) { this.err(s, 'login_code', 'Leave the world first.'); return; }
+    if (!this.codeTries.take(s.ip, this.now())) { this.err(s, 'login_code', 'Too many tries. Wait ten minutes.'); return; }
+    const account = this.accounts.byLoginCodeValue(code);
+    if (!account) { this.err(s, 'login_code', 'That code opens no door. Check it and try again.'); return; }
+    s.account = account;
+    s.send({ t: 'account', token: account.token });
+    this.sendRoster(s);
   }
 
   private onCheckName(s: Session, raw: unknown): void {
@@ -578,6 +624,8 @@ export class Game {
         return;
       }
       if (!this.accounts.nameAvailability(v.canonical, now).available) { this.err(s, 'name_taken', 'That name is already written in the Book of Fate.'); return; }
+
+      if (!this.dev && !this.newNames.take(s.ip, now)) { this.err(s, 'create_limit', 'Too many new names from your network. Try again in an hour.'); return; }
 
       const genome = this.ai.online
         ? await names.analyzeNameWithAi(v.display, this.ai, NAME_AI_TIMEOUT_MS)

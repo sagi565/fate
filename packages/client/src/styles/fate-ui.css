@@ -1099,3 +1099,9 @@
 .f-adv-card.rar-legendary, .f-adv-card.rar-mythic { box-shadow: inset 0 1rem 0 var(--rar), 0 0 16rem color-mix(in srgb, var(--rar), transparent 60%); }
 .f-adv .f-rv-skip { opacity: 1; }
 .f-adv.s-done .f-rv-skip { opacity: 0; }
+
+/* Login code (settings + title screen) */
+.f-code { font-family: var(--f-label); letter-spacing: .4rem; color: var(--gold); user-select: text; }
+.f-code-hint { font-size: 6rem; line-height: 1.45; color: var(--text-faint); margin-top: 2.5rem; }
+.f-code-entry { display: flex; justify-content: center; align-items: center; gap: 3rem; margin-top: 7rem; animation: f-rise .8s var(--ease-out) 1.8s both; }
+.f-code-input { width: 120rem; height: 13rem; font-size: 7rem; text-align: center; text-transform: uppercase; }
