@@ -40,6 +40,7 @@ export interface ShapeOpts {
   clipAny?: boolean;     // only paint over existing pixels
   under?: boolean;       // only paint empty pixels (draws "behind")
   raw?: boolean;         // ignore transform (frame coordinates)
+  rot?: number;          // ellipse only: rotation in radians (clockwise on screen)
   keep?: (lx: number, ly: number) => boolean; // extra mask in LOCAL coordinates
 }
 
@@ -88,6 +89,8 @@ export class Raster {
   T: Transform = { ox: 0, oy: 0, sx: 1, sy: 1, shear: 0 };
   /** internal contour width in world units (outer outline defaults to 0.62) */
   lineW = 0.4;
+  /** opt-in: clipped shapes keep the anti-aliased edge of the paint they sit on (facets, bands reaching the silhouette) */
+  softClip = false;
   private nextGroup = 1;
   /** signed distance (texels, + inside) written by shape tests */
   private sd = 0;
@@ -215,7 +218,7 @@ export class Raster {
         continue;
       }
       const top = this.mat[i];
-      if (c >= 0.999) {
+      if (c >= 0.999 && !(this.softClip && clipping && this.cov[i] < 0.999)) {
         this.mat2[i] = 0; this.cov2[i] = 0; this.cov[i] = 1;
       } else if (clipping && this.cov[i] < 0.999) {
         if (c < 0.5) continue; // inside an existing soft edge: keep its coverage
@@ -245,6 +248,21 @@ export class Raster {
     const [X, Y] = this.tt(cx, cy, o.raw);
     const RX = Math.abs(rx * (o.raw ? this.K : this.K * this.T.sx)), RY = Math.abs(ry * (o.raw ? this.K : this.K * this.T.sy));
     if (RX <= 0.05 || RY <= 0.05) return;
+    if (o.rot && Math.abs(RX - RY) > 0.01) {
+      const c = Math.cos(o.rot), s = Math.sin(o.rot);
+      const ex = Math.hypot(RX * c, RY * s), ey = Math.hypot(RX * s, RY * c);
+      this.commit(X - ex, Y - ey, X + ex, Y + ey, m, o, (px, py) => {
+        const dx = px - X, dy = py - Y;
+        const nx = (dx * c + dy * s) / RX, ny = (dy * c - dx * s) / RY;
+        const d = nx * nx + ny * ny, q = Math.sqrt(d);
+        const gl = Math.hypot(nx / RX, ny / RY);
+        this.sd = gl > 1e-6 ? ((1 - q) * q) / gl : Math.min(RX, RY);
+        if (this.sd < -0.5) return null;
+        const k = d > 1 ? 1 / q : 1, nz = Math.sqrt(1 - Math.min(1, d));
+        return 0.5 + 0.5 * ((nx * c - ny * s) * k * LX + (nx * s + ny * c) * k * LY + nz * LZ);
+      });
+      return;
+    }
     this.commit(X - RX, Y - RY, X + RX, Y + RY, m, o, (px, py) => {
       const nx = (px - X) / RX, ny = (py - Y) / RY;
       const d = nx * nx + ny * ny;
@@ -286,8 +304,46 @@ export class Raster {
     });
   }
 
+  /**
+   * One seamless tapered tube along a polyline (tails, tongues, hoses, horns):
+   * pts = [x0,y0,x1,y1,...], radii[i] = radius at point i. Unlike a chain of
+   * capsules the shading flows through the joints without end-cap seams.
+   */
+  tube(pts: number[], radii: number[], m: number, o: ShapeOpts = {}) {
+    const n = pts.length / 2, s = this.scl(o.raw);
+    const X: number[] = [], Y: number[] = [], R: number[] = [];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const [x, y] = this.tt(pts[i * 2], pts[i * 2 + 1], o.raw), q = radii[i] * s;
+      X.push(x); Y.push(y); R.push(q);
+      x0 = Math.min(x0, x - q); y0 = Math.min(y0, y - q); x1 = Math.max(x1, x + q); y1 = Math.max(y1, y + q);
+    }
+    // segments that can reach the current scanline (pixels arrive row by row)
+    let row = NaN;
+    const near: number[] = [];
+    this.commit(x0, y0, x1, y1, m, o, (px, py) => {
+      if (py !== row) {
+        row = py; near.length = 0;
+        for (let i = 0; i < n - 1; i++) { const q = Math.max(R[i], R[i + 1]) + 1; if (py > Math.min(Y[i], Y[i + 1]) - q && py < Math.max(Y[i], Y[i + 1]) + q) near.push(i); }
+      }
+      let best = -Infinity, bx = 0, by = 0, br = 1;
+      for (const i of near) {
+        const dx = X[i + 1] - X[i], dy = Y[i + 1] - Y[i];
+        let t = ((px - X[i]) * dx + (py - Y[i]) * dy) / (dx * dx + dy * dy || 1e-6);
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = px - X[i] - dx * t, ey = py - Y[i] - dy * t, q = R[i] + (R[i + 1] - R[i]) * t;
+        const sd = q - Math.sqrt(ex * ex + ey * ey);
+        if (sd > best) { best = sd; bx = ex; by = ey; br = q; }
+      }
+      this.sd = best;
+      if (best < -0.5 || br <= 0) return null;
+      const e = Math.hypot(bx, by), d = Math.min(1, e / br), k = e > 0 ? d / e : 0;
+      return 0.5 + 0.5 * (bx * k * LX + by * k * LY + Math.sqrt(1 - d * d) * LZ);
+    });
+  }
+
   /** Filled polygon shaded like a vertical cloth tube. pts = [x0,y0,x1,y1,...] */
-  poly(pts: number[], m: number, o: ShapeOpts & { cx?: number; hw?: number; flat?: boolean } = {}) {
+  poly(pts: number[], m: number, o: ShapeOpts & { cx?: number; hw?: number; flat?: boolean; /** vertical roundness 0..1 (default 0.35 = cloth tube, 1 = dome) */ vy?: number } = {}) {
     const K = this.K;
     const P: number[] = [];
     for (let i = 0; i < pts.length; i += 2) {
@@ -323,7 +379,7 @@ export class Raster {
       if (this.sd < -0.5) return null;
       if (o.flat) return 0.62;
       const nx = Math.max(-1, Math.min(1, (px - cx) / hw));
-      const ny = ((py - cy) / hh) * 0.35;
+      const ny = ((py - cy) / hh) * (o.vy ?? 0.35);
       const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
       return 0.5 + 0.5 * (nx * LX + ny * LY + nz * LZ);
     });

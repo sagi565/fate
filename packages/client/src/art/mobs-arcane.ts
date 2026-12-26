@@ -1,12 +1,18 @@
 // Creature rigs: skeleton, spider, beetle, automaton, watcher, mimic. Same kit as mobs.ts (local units, feet at y = 0, facing +x).
-// SCAFFOLD: every painter below is a placeholder blob.
+// One file per rig in ./arcane; mobs sharing a rig branch on K.id for their own bodies and gear.
 import type { Palette } from '@fate/shared';
-import { eyePair, type MobKit, type MP, type ShapeFn } from './mobs';
+import type { ShapeFn } from './mobs';
+import { automaton } from './arcane/automaton';
+import { beetle } from './arcane/beetle';
+import { mimic } from './arcane/mimic';
+import { skeleton } from './arcane/skeleton';
+import { spider } from './arcane/spider';
+import { watcher } from './arcane/watcher';
 
 export type ArcaneShape = 'skeleton' | 'spider' | 'beetle' | 'automaton' | 'watcher' | 'mimic';
 
 export const ARCANE_SIZE: Record<ArcaneShape, [number, number]> = {
-  skeleton: [44, 56], spider: [56, 38], beetle: [48, 38], automaton: [48, 58], watcher: [46, 50], mimic: [46, 42],
+  skeleton: [80, 60], spider: [86, 64], beetle: [80, 52], automaton: [100, 68], watcher: [88, 66], mimic: [92, 58],
 };
 
 export const ARCANE_PAL: Record<ArcaneShape, Partial<Palette>> = {
@@ -18,11 +24,4 @@ export const ARCANE_PAL: Record<ArcaneShape, Partial<Palette>> = {
   mimic: { primary: '#8a5a34', secondary: '#d8a848', accent: '#6a2a4a', glow: '#ff70a0' },
 };
 
-function blob(K: MobKit, P: MP) {
-  K.r.ellipse(0, -10, 12, 10, K.m.prim, { g: 1 });
-  eyePair(K, P, 0, -11, 6, 1.6, 2.1, { skin: K.m.prim });
-}
-
-export const ARCANE_SHAPES: Record<ArcaneShape, ShapeFn> = {
-  skeleton: blob, spider: blob, beetle: blob, automaton: blob, watcher: blob, mimic: blob,
-};
+export const ARCANE_SHAPES: Record<ArcaneShape, ShapeFn> = { skeleton, spider, beetle, automaton, watcher, mimic };
