@@ -4,7 +4,7 @@
 // only depend on this interface, never on core internals.
 // ============================================================================
 import type {
-  C2S, S2C, CharacterState, ItemDef, MapDef, MobDef, Rank, WorldEventSnap, PlayerSnap, AiDirector,
+  C2S, S2C, CharacterState, ItemDef, MapDef, MobDef, Rank, WorldEventSnap, PlayerSnap, AiDirector, SkillDef,
 } from '@fate/shared';
 
 export interface OnlinePlayer {
@@ -45,6 +45,10 @@ export interface SystemContext {
   spawnMobs(mapId: string, mobId: string, count: number, x: number, w: number, opts?: { boss?: boolean; tag?: string; scale?: number; nameOverride?: string }): string[];
   despawnTagged(mapId: string, tag: string): void;
   setMapEvent(mapId: string, event: WorldEventSnap | null): void;
+  /** Cast a skill the player does not own (joint attacks, armies). Same rules as their own skills: cooldown by skill id, MP, stuns. Error code or null. */
+  castSkillAs(playerId: string, skill: SkillDef, aimX: number, aimY: number, facing: -1 | 1): string | null;
+  /** Put an online player on a map (default spot when x/y are omitted). Ignores rank gates: the caller decides. */
+  moveTo(playerId: string, mapId: string, x?: number, y?: number): boolean;
   // infra
   now(): number;
   log(scope: string, ...args: unknown[]): void;
@@ -69,6 +73,8 @@ export interface GameSystem {
   onMessage?(player: OnlinePlayer, msg: C2S): void | Promise<void>;
   onTick?(dtMs: number): void;
   onPlayerJoin?(player: OnlinePlayer): void;
+  /** A new name just entered the world (after onPlayerJoin). */
+  onCharacterCreated?(player: OnlinePlayer, birthRank: Rank): void;
   onPlayerLeave?(player: OnlinePlayer): void;
   onMapChange?(player: OnlinePlayer, fromMap: string, toMap: string): void;
   onKill?(killerId: string, victim: { kind: 'mob' | 'player'; id: string; mobId?: string; boss?: boolean; level: number; mapId: string }): void;
@@ -77,6 +83,16 @@ export interface GameSystem {
   /** Optional XP routing (party share). Return recipients; core applies them. */
   distributeXp?(killerId: string, baseXp: number, mapId: string, mobLevel: number): { playerId: string; xp: number }[] | void;
   onNpcInteract?(player: OnlinePlayer, npcId: string): { quests?: import('@fate/shared').QuestState[]; lines?: string[] } | void;
+}
+
+/** Optional answers a system may give the core about a player. Called often: keep them O(1). */
+export interface GameSystem {
+  /** true = this player may not hurt that one (never asked about duels) */
+  vetoHarm?(attackerId: string, targetId: string): boolean;
+  /** multiplier on damage a player takes (1 = unchanged) */
+  damageTakenMult?(targetId: string, from: 'mob' | 'player'): number;
+  /** title shown on the nameplate */
+  courtTitleOf?(playerId: string): string | undefined;
 }
 
 /** Factories each system module must export from its index.ts */

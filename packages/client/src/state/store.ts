@@ -35,10 +35,14 @@ export function initialState(): ClientState {
     worldEvent: null,
     nameCheck: null,
     targetInfo: null,
+    bonds: [],
+    rivalry: null,
+    court: null,
     ping: 0,
     windows: {
       inventory: false, skills: false, stats: false, quests: false, party: false,
       clan: false, map: false, settings: false, chatFull: false,
+      court: false, rivals: false, card: false,
     },
   };
 }

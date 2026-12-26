@@ -180,6 +180,7 @@ export async function loadAdapters(log: Log): Promise<Adapters> {
       ['systems/social/index.ts', 'createSocialSystem'],
       ['systems/events/index.ts', 'createEventsSystem'],
       ['systems/quests/index.ts', 'createQuestsSystem'],
+      ['systems/legend/index.ts', 'createLegendSystem'],
     ];
     const out: GameSystem[] = [];
     for (const [path, factoryName] of specs) {

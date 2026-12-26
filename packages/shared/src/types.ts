@@ -441,6 +441,7 @@ export interface PlayerSnap {
   level: number; rank: Rank; rankPower: number; jobTitle: string; clan?: string;
   outlaw?: boolean; transformed?: VisualBase; statuses: StatusId[]; lastInputSeq: number;
   castSkillId?: string; staff?: boolean;
+  /** title held in a Sovereign's court, e.g. "Squire of Zeus" */ courtTitle?: string;
 }
 
 export interface MobSnap { id: string; mobId: string; x: number; y: number; vx: number; facing: Facing; anim: AnimState; hp: number; maxHp: number; statuses: StatusId[] }

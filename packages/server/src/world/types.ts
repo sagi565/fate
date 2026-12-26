@@ -113,6 +113,10 @@ export interface WorldHost {
   pvpHpFloor(attackerId: string, targetId: string): number;
   /** clan name for nameplates */
   clanOf(playerId: string): string | undefined;
+  /** court title for nameplates */
+  courtTitleOf?(playerId: string): string | undefined;
+  /** multiplier on damage a player takes (protection) */
+  damageTakenMult?(targetId: string, from: 'mob' | 'player'): number;
 }
 
 export interface CastContext { skillId: string; skillName: string; facing: Facing; aimX: number; aimY: number; color: string; secondary: string; kind: string; element: Element }

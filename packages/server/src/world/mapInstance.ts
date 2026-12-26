@@ -25,6 +25,7 @@ const DROP_AUTO_DELAY_MS = 500;
 const MAX_DROPS = 300;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const clanTag = (host: WorldHost, id: string): { clan?: string } => { const c = host.clanOf(id); return c ? { clan: c } : {}; };
+const courtTag = (host: WorldHost, id: string): { courtTitle?: string } => { const t = host.courtTitleOf?.(id); return t ? { courtTitle: t } : {}; };
 
 interface SpawnTrack { alive: Set<string>; pending: number[] }
 
@@ -388,6 +389,7 @@ export class MapInstance {
       rank: p.char.rank, rankPower: p.char.genome.rankPower, jobTitle: p.char.job.title, statuses: statusList(p),
       lastInputSeq: p.lastInputSeq,
       ...(clanTag(this.host, p.id)),
+      ...(courtTag(this.host, p.id)),
       ...(p.pvpFlags.has('outlaw') ? { outlaw: true } : {}),
       ...(p.transform ? { transformed: p.transform.visual } : {}),
       ...(p.casting ? { castSkillId: p.casting.skill.id } : {}),

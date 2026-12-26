@@ -17,7 +17,7 @@ type Scene = { title: string; group: string; run(st: MockStore): void; initial?:
 const game = (name = 'Messi', extra: Partial<ClientState> = {}): Partial<ClientState> => ({
   screen: 'game', me: characterFor(name), map: MAP, party: PARTY, clan: CLAN, quests: QUESTS, chat: CHAT, ping: 38, ...extra,
 });
-const win = (w: Partial<ClientState['windows']>): ClientState['windows'] => ({ inventory: false, skills: false, stats: false, quests: false, party: false, clan: false, map: false, settings: false, chatFull: false, ...w });
+const win = (w: Partial<ClientState['windows']>): ClientState['windows'] => ({ inventory: false, skills: false, stats: false, quests: false, party: false, clan: false, map: false, settings: false, chatFull: false, court: false, rivals: false, card: false, ...w });
 
 function snapshot(st: MockStore, statuses: PlayerSnap['statuses'] = []) {
   const mk = (id: string, name: string, x: number, y: number, rank: Rank, extra: Partial<PlayerSnap> = {}): PlayerSnap => ({ id, name, x, y, vx: 0, vy: 0, facing: 1, anim: 'idle', hp: 100, maxHp: 100, mp: 1, maxMp: 1, level: 30, rank, rankPower: 50, jobTitle: '', statuses: [], lastInputSeq: 0, ...extra });

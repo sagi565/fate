@@ -31,6 +31,9 @@ import {
 import {
   sanitizeConcept, sanitizeEventDecision, sanitizeNpcLine, sanitizeQuestDraft, sanitizeSkillIdeas,
 } from './sanitize';
+import {
+  PICK_RIVALS_BRIEF, RELATE_NAMES_BRIEF, RELATIONS_SCHEMA, RIVALS_SCHEMA, sanitizeRelations, sanitizeRivals,
+} from './relations';
 import { transportFromEnv, type ChainTransport } from './providers';
 import { createAnthropicTransport, RetryableAiError, type LlmTransport, type ModelTier } from './transport';
 
@@ -40,7 +43,7 @@ export type { LlmTransport, JsonRequest, ModelTier } from './transport';
 export { resolveProviders, transportFromEnv, createChainTransport, PROVIDER_PRESETS, type ProviderName } from './providers';
 export { isPornographic } from './moderation';
 
-export type AiMethod = 'judgeName' | 'ideateSkills' | 'directEvent' | 'writeQuest' | 'npcLine';
+export type AiMethod = 'judgeName' | 'ideateSkills' | 'directEvent' | 'writeQuest' | 'npcLine' | 'relateNames' | 'pickRivals';
 
 interface MethodSpec {
   tier: ModelTier;
@@ -59,15 +62,18 @@ const SPECS: Record<AiMethod, MethodSpec> = {
   directEvent: { tier: 'fast', timeoutMs: 5000, retries: 1, priority: 'normal', maxTokens: 900, ttlMs: 90_000, persist: false },
   writeQuest: { tier: 'smart', timeoutMs: 6000, retries: 1, priority: 'normal', maxTokens: 1200, ttlMs: 6 * 3600_000, persist: true },
   npcLine: { tier: 'fast', timeoutMs: 2500, retries: 0, priority: 'low', maxTokens: 200, ttlMs: 10 * 60_000, persist: false },
+  // background work nobody waits for; the legend system stores the answers itself
+  relateNames: { tier: 'smart', timeoutMs: 20_000, retries: 1, priority: 'low', maxTokens: 3200, ttlMs: 3600_000, persist: false },
+  pickRivals: { tier: 'smart', timeoutMs: 20_000, retries: 1, priority: 'low', maxTokens: 900, ttlMs: 3600_000, persist: false },
 };
 
 const BRIEF: Record<AiMethod, string> = {
   judgeName: JUDGE_NAME_BRIEF, ideateSkills: IDEATE_SKILLS_BRIEF, directEvent: DIRECT_EVENT_BRIEF,
-  writeQuest: WRITE_QUEST_BRIEF, npcLine: NPC_LINE_BRIEF,
+  writeQuest: WRITE_QUEST_BRIEF, npcLine: NPC_LINE_BRIEF, relateNames: RELATE_NAMES_BRIEF, pickRivals: PICK_RIVALS_BRIEF,
 };
 const SCHEMA: Record<AiMethod, Record<string, unknown>> = {
   judgeName: CONCEPT_SCHEMA, ideateSkills: SKILL_IDEAS_SCHEMA, directEvent: EVENT_DECISION_SCHEMA,
-  writeQuest: QUEST_DRAFT_SCHEMA, npcLine: NPC_LINE_SCHEMA,
+  writeQuest: QUEST_DRAFT_SCHEMA, npcLine: NPC_LINE_SCHEMA, relateNames: RELATIONS_SCHEMA, pickRivals: RIVALS_SCHEMA,
 };
 
 export interface AiStats {
@@ -267,6 +273,17 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
       const payload = { npc: { name: ctx.npcName, role: ctx.npcRole }, player: { name: ctx.playerName, rank: `${ctx.rank} (${RANK_CLASS_NAME[ctx.rank]})`, concept: ctx.concept }, recentDeeds: ctx.recent.slice(-4) };
       const key = [ctx.npcName, ctx.playerName, ctx.rank, ctx.recent.slice(-1)[0] ?? ''].join('|').toLowerCase();
       return run('npcLine', key, payload, (raw) => sanitizeNpcLine(raw, [ctx.playerName, ctx.npcName]));
+    },
+
+    relateNames(pairs) {
+      if (!pairs.length) return Promise.resolve([]);
+      const key = hash64(JSON.stringify(pairs.map(([a, b]) => [a.name, b.name])));
+      return run('relateNames', key, { pairs: pairs.map(([a, b], i) => ({ i, a, b })) }, (raw) => sanitizeRelations(raw, pairs));
+    },
+
+    pickRivals(names, recent) {
+      if (names.length < 2) return Promise.resolve([]);
+      return run('pickRivals', hash64(JSON.stringify([names.map((n) => n.name), recent])), { names, recentPairs: recent.slice(-12) }, (raw) => sanitizeRivals(raw, names));
     },
   };
 }

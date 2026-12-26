@@ -11,6 +11,7 @@ import type {
   Appearance, Palette, NameGenome, MobDef, NpcDef, MapDef, ItemDef, C2S, S2C,
   CharacterState, PartyState, ClanState, QuestState, ProjectileSnap, SummonSnap, ZoneSnap,
   DamageEvent, WorldEventSnap, Rank, AdvancementReview, JobInstance, SkillDef, VisualBase, Facing, AnimState,
+  BondView, CourtState, RivalryState,
 } from '@fate/shared';
 
 // ---------------- ART (src/art/index.ts) -------------------------------------
@@ -94,14 +95,20 @@ export interface ClientState {
   toasts: Toast[];
   dialog: Extract<S2C, { t: 'npcDialog' }> | null;
   trade: Extract<S2C, { t: 'trade' }> | null;
-  invites: ({ kind: 'party'; id: string; from: string } | { kind: 'clan'; id: string; from: string; name: string } | { kind: 'trade'; id: string; from: string } | { kind: 'duel'; id: string; from: string })[];
+  invites: ({ kind: 'party'; id: string; from: string } | { kind: 'clan'; id: string; from: string; name: string } | { kind: 'trade'; id: string; from: string } | { kind: 'duel'; id: string; from: string } | { kind: 'court'; id: string; from: string })[];
   reveal: Extract<S2C, { t: 'characterCreated' }>['reveal'] | null;
   advancement: { job: JobInstance; newSkills: SkillDef[]; review: AdvancementReview } | null;
   worldEvent: WorldEventSnap | null;
   nameCheck: Extract<S2C, { t: 'nameCheck' }> | null;
   targetInfo: Extract<S2C, { t: 'playerInfo' }> | null;
+  /** names on your map you can strike together with (A and above) */
+  bonds: BondView[];
+  /** the fated duel of the week */
+  rivalry: RivalryState | null;
+  /** the Sovereign's court you lead or serve */
+  court: CourtState | null;
   ping: number;
-  windows: Record<'inventory' | 'skills' | 'stats' | 'quests' | 'party' | 'clan' | 'map' | 'settings' | 'chatFull', boolean>;
+  windows: Record<'inventory' | 'skills' | 'stats' | 'quests' | 'party' | 'clan' | 'map' | 'settings' | 'chatFull' | 'court' | 'rivals' | 'card', boolean>;
 }
 
 export interface Store {

@@ -501,6 +501,7 @@ export class WorldScene extends Phaser.Scene {
         case 'attack': this.basicAttack(now); break;
         case 'pickup': this.pickup(now); break;
         case 'up': this.tryPortal(); break;
+        case 'bond': this.bondStrike(s); break;
         case 'hotbar': this.useHotbar(a.slot, now); break;
       }
     }
@@ -515,6 +516,14 @@ export class WorldScene extends Phaser.Scene {
     this.ctx.store.send({ t: 'basicAttack', facing: this.facing });
     this.override = { anim: 'attack', until: now + ATTACK_ANIM_MS };
     safe(() => this.ctx.mods.audio.sfx('whoosh', { x: this.self?.x }), undefined);
+  }
+
+  /** Call a joint attack, or answer the partner's call (the server decides which). */
+  private bondStrike(s: ClientState): void {
+    if (!s.bonds.some((b) => b.inRange)) return;
+    const aim = this.aim();
+    this.facing = aim.facing;
+    this.ctx.store.send({ t: 'bondStrike', aimX: Math.round(aim.x), aimY: Math.round(aim.y), facing: aim.facing });
   }
 
   private pickup(now: number): void {

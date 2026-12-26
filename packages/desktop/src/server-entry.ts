@@ -25,6 +25,7 @@ import * as ai from '../../server/src/ai/index';
 import * as social from '../../server/src/systems/social/index';
 import * as events from '../../server/src/systems/events/index';
 import * as quests from '../../server/src/systems/quests/index';
+import * as legend from '../../server/src/systems/legend/index';
 import { createServer as createNetServer } from 'node:net';
 import { registerBundledModules } from '../../server/src/core/adapters/load';
 import { startFateServer, defaultLog, type RunningServer } from '../../server/src/core/server';
@@ -38,6 +39,7 @@ registerBundledModules({
   'systems/social/index.ts': social,
   'systems/events/index.ts': events,
   'systems/quests/index.ts': quests,
+  'systems/legend/index.ts': legend,
 });
 
 type ParentMessage = { type: 'shutdown' };

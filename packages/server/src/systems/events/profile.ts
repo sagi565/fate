@@ -3,7 +3,7 @@
 // how strong they are. Tag families fold synonyms ("sun", "dawn", "holy") into
 // the motifs the Resonance Rules speak about ("light").
 // ============================================================================
-import type { Element, Rank } from '@fate/shared';
+import type { Element, NameGenome, Rank } from '@fate/shared';
 import { RANK_INDEX } from '@fate/shared';
 import type { OnlinePlayer } from '../../core/system';
 
@@ -63,8 +63,8 @@ export interface Profile {
   createdAt: number;
 }
 
-export function profileOf(p: OnlinePlayer): Profile {
-  const g = p.char.genome;
+/** Motif families the WORDS of a name speak about (its element alone does not count). */
+export function wordFamilies(g: Pick<NameGenome, 'tags' | 'concept' | 'canonical' | 'flags'>): Set<Family> {
   const words = new Set<string>([
     ...g.tags.map((t) => t.toLowerCase()),
     ...g.concept.toLowerCase().split(/[^a-z]+/),
@@ -75,6 +75,12 @@ export function profileOf(p: OnlinePlayer): Profile {
   for (const [fam, list] of Object.entries(FAMILY_WORDS) as [Family, string[]][]) {
     if (list.some((w) => words.has(w))) families.add(fam);
   }
+  return families;
+}
+
+export function profileOf(p: OnlinePlayer): Profile {
+  const g = p.char.genome;
+  const families = wordFamilies(g);
   for (const e of g.elements) { const f = ELEMENT_FAMILY[e]; if (f) families.add(f); }
   const af = ARCHETYPE_FAMILY[g.archetype];
   if (af) families.add(af);

@@ -97,6 +97,10 @@ export class Game {
   private readonly codeTries = new KeyedLimit(LOGIN_CODE_TRIES_PER_10_MIN_PER_IP, 600_000);
   systems: GameSystem[] = [];
   private social: SocialHooks | null = null;
+  /** systems that answer the core's per-hit / per-snapshot questions */
+  private guards: GameSystem[] = [];
+  private shields: GameSystem[] = [];
+  private titlers: GameSystem[] = [];
 
   private readonly byName = new Map<string, Player>();
   private readonly sessionOf = new Map<string, Session>();
@@ -151,6 +155,9 @@ export class Game {
   async init(): Promise<void> {
     this.systems = await this.adapters.loadSystems(this.ctx);
     this.social = (this.systems.find((s) => typeof (s as SocialHooks).pvpPermission === 'function') as SocialHooks | undefined) ?? null;
+    this.guards = this.systems.filter((s) => s.vetoHarm);
+    this.shields = this.systems.filter((s) => s.damageTakenMult);
+    this.titlers = this.systems.filter((s) => s.courtTitleOf);
     for (const sys of this.systems) {
       for (const t of sys.handles ?? []) {
         if (CORE_ONLY.has(t)) continue;
@@ -326,6 +333,7 @@ export class Game {
     if (!map) return false;
     const dueling = this.dueling(a, b);
     if (!dueling && this.now() < b.respawnShieldUntil) return false;
+    if (!dueling && this.guards.some((s) => { try { return s.vetoHarm!(attackerId, targetId); } catch { return false; } })) return false;
     const contestedOk = () => a.char.level >= 30 && b.char.level >= 30 && Math.abs(a.char.level - b.char.level) <= 15;
     if (this.social?.pvpPermission) {
       const reason = this.social.pvpPermission(attackerId, targetId);
@@ -378,6 +386,15 @@ export class Game {
       onPvpHit: (a, b) => { try { this.social?.onPlayerAttack?.(a, b); } catch (err) { this.log('system', 'social.onPlayerAttack threw', err); } },
       pvpHpFloor: (a, b) => { const pa = this.online.get(a), pb = this.online.get(b); return pa && pb && this.dueling(pa, pb) ? 1 : 0; },
       clanOf: (id) => { try { return this.social?.clanNameOf?.(id); } catch { return undefined; } },
+      courtTitleOf: (id) => {
+        for (const s of this.titlers) { try { const t = s.courtTitleOf!(id); if (t) return t; } catch { /* no title */ } }
+        return undefined;
+      },
+      damageTakenMult: (id, from) => {
+        let m = 1;
+        for (const s of this.shields) { try { m *= s.damageTakenMult!(id, from); } catch { /* unprotected */ } }
+        return Number.isFinite(m) ? Math.max(0, m) : 1;
+      },
       onMobKilled: (mapId, mob, killerId) => this.onMobKilled(mapId, mob, killerId),
       onPlayerKilled: (mapId, playerId, killerId) => this.onPlayerKilled(mapId, playerId, killerId),
     };
@@ -512,6 +529,17 @@ export class Game {
       spawnMobs: (mapId, mobId, count, x, w, opts) => this.maps.get(mapId)?.spawnMobs(mobId, count, x, w, opts) ?? [],
       despawnTagged: (mapId, tag) => this.maps.get(mapId)?.despawnTagged(tag),
       setMapEvent: (mapId, event) => { const inst = this.maps.get(mapId); if (inst) inst.event = event; },
+      castSkillAs: (id, skill, aimX, aimY, facing) => {
+        const p = this.online.get(id), inst = p && this.mapOf(p);
+        return inst ? inst.castSkill(p, skill, aimX, aimY, facing, false) : 'offline';
+      },
+      moveTo: (id, mapId, x, y) => {
+        const p = this.online.get(id), map = MAP_INDEX.get(mapId);
+        if (!p || !map) return false;
+        const spot = this.defaultSpawn(map);
+        this.placeOnMap(p, mapId, x ?? spot.x, y ?? spot.y, p.mapId);
+        return true;
+      },
       now: () => this.now(),
       log: (scope, ...args) => this.log(scope, ...args),
       ai: this.ai,
@@ -666,6 +694,7 @@ export class Game {
       // creating while already playing switches to the new character (the old one is saved)
       if (s.player) this.leaveWorld(s.player);
       this.enterWorld(s, char, account);
+      if (s.player) { const born = s.player; this.hook('onCharacterCreated', (sys) => sys.onCharacterCreated?.(born, genome.birthRank)); }
     } finally {
       s.creating = false;
     }

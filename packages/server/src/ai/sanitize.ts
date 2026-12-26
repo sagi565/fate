@@ -81,12 +81,12 @@ function tagList(v: unknown, maxItems: number): string[] {
  * Canon guard: famous names are welcome, their canonical moves, titles and
  * catchphrases are not. Renames denylisted terms; `protect` keeps player names.
  */
-function orig(v: string | null, protect: readonly string[]): string | null {
+export function orig(v: string | null, protect: readonly string[]): string | null {
   return v == null ? v : originalize(v, protect);
 }
 
 /** Any string anywhere in the value that is pornographic poisons the whole output. */
-function anyPorn(v: unknown, depth = 0): boolean {
+export function anyPorn(v: unknown, depth = 0): boolean {
   if (depth > 6) return false;
   if (typeof v === 'string') return isPornographic(v);
   if (Array.isArray(v)) return v.some((x) => anyPorn(x, depth + 1));
@@ -124,7 +124,7 @@ export function sanitizeConcept(raw: unknown, word: string): Partial<ConceptEntr
 
 const MECH_KEYS = ['creates', 'motion', 'behavior', 'onHit', 'target', 'element'] as const;
 
-export function sanitizeSkillIdeas(raw: unknown, opts: { maxUltimates: number }): SkillIdea[] | null {
+export function sanitizeSkillIdeas(raw: unknown, opts: { maxUltimates: number; min?: number }): SkillIdea[] | null {
   const list = isObj(raw) && Array.isArray(raw.skills) ? raw.skills : Array.isArray(raw) ? raw : null;
   if (!list || anyPorn(list)) return null;
   const out: SkillIdea[] = [];
@@ -160,7 +160,7 @@ export function sanitizeSkillIdeas(raw: unknown, opts: { maxUltimates: number })
     out.push({ name, fantasy: cleanText(s.fantasy, 120) ?? description, description, kind, mechanics, ...(style ? { style } : {}) });
     if (out.length >= 5) break;
   }
-  return out.length >= 2 ? out : null;
+  return out.length >= (opts.min ?? 2) ? out : null;
 }
 
 // ---- directEvent -------------------------------------------------------------

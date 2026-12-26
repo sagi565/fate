@@ -5,6 +5,7 @@
 import type {
   AdvancementReview, DeedLedger, DeedVector, JobInstance, NameGenome, Rank, SkillDef, SkillKind, SkillStyleHint,
 } from './types';
+import type { NameRelation } from './legend';
 
 // ---- @fate/name-engine ------------------------------------------------------
 export interface NameValidation {
@@ -101,7 +102,15 @@ export interface AiDirector {
   writeQuest(ctx: QuestContext): Promise<QuestDraft | null>;
   /** NPC line that reacts to the player's name, rank and recent deeds. */
   npcLine(ctx: { npcName: string; npcRole: string; playerName: string; rank: Rank; concept: string; recent: string[] }): Promise<string | null>;
+  /** What the names of each pair are to each other (answers in the same order; null = no answer for that pair). */
+  relateNames?(pairs: [NameHint, NameHint][]): Promise<(NameRelation | null)[] | null>;
+  /** The most fated opposites among many names, best first (one call for the whole list). */
+  pickRivals?(names: NameHint[], recent: string[]): Promise<RivalPick[] | null>;
 }
+
+/** What the AI is told about a name when it compares names. */
+export interface NameHint { name: string; concept: string; tags: string[]; elements: string[]; rank?: Rank }
+export interface RivalPick { a: string; b: string; rivalry: number; title: string; story: string }
 
 export interface SkillIdea {
   name: string; fantasy: string; description: string;

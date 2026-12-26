@@ -36,10 +36,16 @@ import { createTrade } from './social/trade';
 import { createPlayerCard } from './social/playercard';
 import { createBanners } from './overlays/banners';
 import { createAdvancement } from './overlays/advancement';
+import { createHerald } from './overlays/herald';
+import { createBonds } from './overlays/bonds';
+import { createRivalry } from './overlays/rivalry';
+import { rivalsWindow } from './windows/rivals';
+import { courtWindow } from './windows/court';
+import { cardWindow } from './card/window';
 
 interface Part { el: HTMLElement; update(s: ClientState, prev: ClientState): void; destroy(): void }
 
-const WINDOW_KEYS: Record<string, WinId> = { i: 'inventory', k: 'skills', j: 'stats', l: 'quests', p: 'party', g: 'clan', m: 'map', o: 'settings' };
+const WINDOW_KEYS: Record<string, WinId> = { i: 'inventory', k: 'skills', j: 'stats', l: 'quests', p: 'party', g: 'clan', m: 'map', o: 'settings', u: 'court', v: 'rivals', c: 'card' };
 
 export function createUi(): UiApi & { unmount(): void } {
   let root: HTMLElement | null = null;
@@ -147,10 +153,16 @@ export function createUi(): UiApi & { unmount(): void } {
       layers.overlay.appendChild(card.el);
       const adv = createAdvancement(ctx);
       layers.modal.appendChild(adv.el);
-      game = [hud, chat, banners, invites, dialog, trade, card, adv];
-      wm = createWindowManager(ctx, [inventoryWindow, characterWindow, skillsWindow, questsWindow, partyWindow, clanWindow, settingsWindow, mapWindow]);
+      const herald = createHerald(ctx);
+      layers.overlay.appendChild(herald.el);
+      const bonds = createBonds(ctx);
+      layers.hud.appendChild(bonds.el);
+      const rivalry = createRivalry(ctx);
+      layers.overlay.appendChild(rivalry.el);
+      game = [hud, chat, banners, invites, dialog, trade, card, adv, herald, bonds, rivalry];
+      wm = createWindowManager(ctx, [inventoryWindow, characterWindow, skillsWindow, questsWindow, partyWindow, clanWindow, settingsWindow, mapWindow, courtWindow, rivalsWindow, cardWindow]);
       const s = store.get();
-      const blank = { ...s, windows: { ...s.windows, ...Object.fromEntries(Object.keys(s.windows).map((k) => [k, false])) }, dialog: null, trade: null, targetInfo: null, advancement: null, invites: [], chat: [], toasts: [] } as ClientState;
+      const blank = { ...s, windows: { ...s.windows, ...Object.fromEntries(Object.keys(s.windows).map((k) => [k, false])) }, dialog: null, trade: null, targetInfo: null, advancement: null, invites: [], chat: [], toasts: [], bonds: [], rivalry: null, court: null } as ClientState;
       for (const p of game) p.update(s, blank);
       wm.update(s, blank);
     };

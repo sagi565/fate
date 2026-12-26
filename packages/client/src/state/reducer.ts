@@ -66,9 +66,11 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
       const itemDefs = { ...s.itemDefs };
       for (const def of msg.itemDefs) itemDefs[def.id] = def;
       const me = s.me ? { ...s.me, mapId: msg.map.id } : s.me;
-      return out({ ...s, map: msg.map, itemDefs, myId: msg.youId, me, dialog: null, targetInfo: null });
+      return out({ ...s, map: msg.map, itemDefs, myId: msg.youId, me, dialog: null, targetInfo: null, bonds: [] });
     }
 
+    case 'herald':      // ui/overlays/herald.ts
+    case 'bondStrike':  // ui/overlays/bonds.ts
     case 'loginCode':
     case 'account':
     case 'snapshot':
@@ -173,6 +175,18 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
       if (msg.status === 'done') toasts.push({ kind: 'event', text: msg.winner ? `${msg.winner} wins the duel.` : 'The duel ends in a draw.' });
       return out({ ...s, invites });
     }
+
+    case 'bonds':
+      return out({ ...s, bonds: msg.bonds });
+
+    case 'rivalry':
+      return out({ ...s, rivalry: msg.state });
+
+    case 'court':
+      return out({ ...s, court: msg.court, invites: msg.court ? s.invites.filter((i) => i.kind !== 'court') : s.invites });
+
+    case 'courtInvite':
+      return out(withInvite(s, { kind: 'court', id: msg.courtId, from: msg.from }));
 
     case 'quests':
       return out({ ...s, quests: msg.quests });

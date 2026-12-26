@@ -7,6 +7,7 @@ import type {
   ProjectileSnap, Rank, SkillDef, SummonSnap, WorldEventSnap, ZoneSnap, AdvancementReview,
   JobInstance, NameGenome, ItemDef, InventoryEntry, StatusId, VisualBase, Stats,
 } from './types';
+import type { BondView, CourtState, NameLook, RivalryState } from './legend';
 
 export interface InputState {
   seq: number;
@@ -46,6 +47,10 @@ export type C2S =
   | { t: 'duelRequest'; targetName: string } | { t: 'duelAccept'; duelId: string }
   | { t: 'placeBounty'; targetName: string; glyph: number }
   | { t: 'questAccept'; questId: string } | { t: 'questTurnIn'; questId: string }
+  | { t: 'bondStrike'; aimX: number; aimY: number; facing: -1 | 1 }   // call a joint attack, or answer your partner's call
+  | { t: 'rivalInfo' } | { t: 'rivalWatch' } | { t: 'rivalLeave' }     // weekly duel: ask for state, go to the stands, go back
+  | { t: 'courtInvite'; targetName: string } | { t: 'courtAccept'; courtId: string } | { t: 'courtDecline'; courtId: string }
+  | { t: 'courtLeave' } | { t: 'courtDismiss'; memberId: string } | { t: 'courtMuster' }
   | { t: 'respawn' }
   | { t: 'ping'; ts: number };
 
@@ -115,7 +120,14 @@ export type S2C =
   /** current looks of players on your map (dressed by their wardrobe); sent on map entry and whenever one changes */
   | { t: 'playerLooks'; looks: { name: string; appearance: NameGenome['appearance']; palette: NameGenome['palette'] }[] }
   | { t: 'pong'; ts: number; serverTime: number }
-  | { t: 'transform'; entityId: string; visual: VisualBase | null };
+  | { t: 'transform'; entityId: string; visual: VisualBase | null }
+  /** an S name was claimed: everyone online sees it. `ordinal` = how many S names the world has seen, this one included */
+  | { t: 'herald'; name: string; rank: Rank; rankPower: number; concept: string; look: NameLook; ordinal: number; at: number }
+  | { t: 'bonds'; bonds: BondView[] }
+  /** two bonded names struck together (banner; the attack itself arrives as skillFx) */
+  | { t: 'bondStrike'; aId: string; bId: string; a: string; b: string; title: string; strikeName: string; colors: [string, string]; x: number; y: number }
+  | { t: 'rivalry'; state: RivalryState | null }
+  | { t: 'court'; court: CourtState | null } | { t: 'courtInvite'; courtId: string; from: string };
 
 export function encode(msg: C2S | S2C): string { return JSON.stringify(msg); }
 export function decode<T = C2S | S2C>(raw: string): T { return JSON.parse(raw) as T; }

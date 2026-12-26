@@ -39,6 +39,7 @@ const INVITE_META: Record<Invite['kind'], { glyph: string; color: string; verb: 
   clan: { glyph: 'crown', color: '#7fc8ff', verb: 'invites you to join' },
   trade: { glyph: 'coin', color: '#f2c94c', verb: 'wants to trade' },
   duel: { glyph: 'sword', color: '#ff6a5a', verb: 'challenges you to a duel' },
+  court: { glyph: 'crown', color: '#ffd84a', verb: 'calls you to serve at court' },
 };
 const INVITE_MS = 30000;
 
@@ -52,10 +53,11 @@ export function createInvites(ctx: Ctx): { el: HTMLElement; update(s: ClientStat
     if (inv.kind === 'party') ctx.store.send({ t: 'partyAccept', partyId: inv.id });
     else if (inv.kind === 'clan') ctx.store.send({ t: 'clanAccept', clanId: inv.id });
     else if (inv.kind === 'trade') ctx.store.send({ t: 'tradeAccept', tradeId: inv.id });
+    else if (inv.kind === 'court') ctx.store.send({ t: 'courtAccept', courtId: inv.id });
     else ctx.store.send({ t: 'duelAccept', duelId: inv.id });
     drop(inv);
   };
-  const decline = (inv: Invite) => { ctx.sfx('ui_close'); drop(inv); };
+  const decline = (inv: Invite) => { ctx.sfx('ui_close'); if (inv.kind === 'court') ctx.store.send({ t: 'courtDecline', courtId: inv.id }); drop(inv); };
   const key = (i: Invite) => `${i.kind}:${i.id}`;
   const render = (s: ClientState) => {
     keyedList(el, s.invites.slice(-4), key, (inv) => {

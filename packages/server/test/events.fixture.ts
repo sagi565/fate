@@ -158,6 +158,8 @@ export function makeCtx(opts: { aiOnline?: boolean; now?: number } = {}): FakeCt
     pushSelf: () => undefined,
     setPvpFlag(id, flag, on) { this.flags.push({ id, flag, on }); },
     canAttack: () => true,
+    castSkillAs: () => null,
+    moveTo(id, mapId, x) { const p = this.playerById(id); if (!p) return false; p.mapId = mapId; if (x !== undefined) p.x = x; return true; },
     spawnMobs(mapId, mobId, count, _x, _w, o) {
       const ids = Array.from({ length: count }, () => `inst${++n}`);
       this.spawned.push({ id: ids.join(','), mapId, mobId, count, opts: o });

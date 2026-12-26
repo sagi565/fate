@@ -65,6 +65,7 @@ export function dealDamage(inst: MapInstance, src: AttackSource, target: Combata
     if (pvp) amount *= 0.6;
     if (target.statuses.has('chill') && src.element === 'lightning') amount *= 1.25;
   }
+  if (target.kind === 'player') amount *= inst.host.damageTakenMult?.(target.id, src.ownerKind) ?? 1;
   amount = Math.max(1, Math.round(amount));
   if (pvp) {
     const floor = inst.host.pvpHpFloor(src.ownerId, target.id);

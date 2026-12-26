@@ -3,13 +3,14 @@
 // keyboard plugin so the DOM UI keeps full control of text fields: while
 // `isTyping()` is true nothing is captured and held keys are released.
 //   arrows move/climb · Space jump · Z attack · X pickup · Up on portal = enter
-//   1..0 hotbar · I K J L P G M windows
+//   1..0 hotbar · I K J L P G M windows · B strike with a bonded name
 // ============================================================================
 
 export type Action =
   | { kind: 'attack' }
   | { kind: 'pickup' }
   | { kind: 'up' }
+  | { kind: 'bond' }
   | { kind: 'hotbar'; slot: number }
   | { kind: 'window'; window: 'inventory' | 'skills' | 'stats' | 'quests' | 'party' | 'clan' | 'map' };
 
@@ -53,6 +54,7 @@ export class Keyboard {
     this.held.add(code);
     if (code === 'KeyZ') this.queue.push({ kind: 'attack' });
     else if (code === 'KeyX') this.queue.push({ kind: 'pickup' });
+    else if (code === 'KeyB') this.queue.push({ kind: 'bond' });
     else if (code === 'ArrowUp') this.queue.push({ kind: 'up' });
     else if (code.startsWith('Digit')) {
       const n = Number(code.slice(5));

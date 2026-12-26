@@ -82,6 +82,8 @@ export function makeWorld() {
     setPvpFlag: (id, flag, on, meta) => { const f = flags.get(id) ?? {}; f[flag] = { on, meta }; flags.set(id, f); },
     canAttack: () => true,
     spawnMobs: () => [],
+    castSkillAs: () => null,
+    moveTo: (id, mapId, x) => { const p = players.get(id); if (!p) return false; p.mapId = mapId; if (x !== undefined) p.x = x; return true; },
     despawnTagged: () => {},
     setMapEvent: () => {},
     now: () => clock,
