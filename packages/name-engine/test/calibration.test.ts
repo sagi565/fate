@@ -85,6 +85,13 @@ describe('calibration targets', () => {
     }
   });
 
+  it('world-famous names rank high without the AI', () => {
+    for (const n of ['Israel', 'Brazil', 'NewYork', 'Beethoven', 'Hitler', 'Oppenheimer', 'LionelMessi', 'CristianoRonaldo']) {
+      expect(RANK_INDEX[analyzeName(n).birthRank], n).toBeGreaterThanOrEqual(RANK_INDEX.A);
+    }
+    expect(analyzeName('Falafel').birthRank).toBe('B');
+  });
+
   it('short names hiding inside an unknown word do not break it into pieces', () => {
     for (const n of ['Hossam', 'Kwabena', 'Tyuiop']) expect(segmentName(n).length, n).toBe(1);
     expect(segmentName('mayacohen').map((s) => s.text)).toEqual(['maya', 'cohen']);

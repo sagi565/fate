@@ -1,6 +1,7 @@
 // Phonetic quality model: how "word-like" and pleasant a letter string sounds.
 // A letter-bigram model is trained at load time on the lexicon itself (thousands of
 // real words), so no external data is needed and results are fully deterministic.
+import { FAMOUS } from './lexicon/famous';
 import { LEXICON } from './lexicon/index';
 
 const A = 97;
@@ -19,7 +20,10 @@ function train(word: string): void {
     prev = cur;
   }
 }
-for (const w of LEXICON.keys()) train(w);
+// Proper names added for their fame alone do not teach the model how words sound, so
+// extending that list never moves the rank of an unrelated name.
+const UNTAUGHT = new Set(FAMOUS.map((e) => e.word));
+for (const w of LEXICON.keys()) if (!UNTAUGHT.has(w)) train(w);
 
 const SMOOTH = 0.35;
 const logProb = new Float64Array(N * N);
