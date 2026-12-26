@@ -2,6 +2,7 @@
 import type { Model } from './model';
 import { Painter, Ctx2, V, spline, ellipse, lock, taper, tone, Tone, css, mix, linGrad, radGrad, glowDot, twinkle } from './paint';
 import { RGB } from '../core/color';
+import { paintWearEars, paintWearHat, wearEars, wearHat } from './wear';
 
 export interface HeadPlan {
   /** region where hair may be painted (head-local); undefined = everywhere */
@@ -64,6 +65,14 @@ export function planHeadwear(P: Painter, M: Model): HeadPlan {
   const h = M.head;
   const plan: HeadPlan = { casters: [], top: 0 };
   const furT = M.creature ? M.skin : M.hairT;
+  const wear = wearHat(v);
+  if (wear) {
+    plan.top = wear.top * 2.62;
+    if (wear.caps) { plan.hairClip = below([[-30, -10], [0, -12.5], [30, -10]]); plan.casters.push(ellipse(2, -11, 21, 4.6)); }
+    plan.front = () => paintWearHat(P, M, v);
+    return plan;
+  }
+  if (wearEars(v)) { plan.top = -30; plan[v === 'elephant' || v === 'pig' ? 'front' : 'mid'] = () => paintWearEars(P, M, v); return plan; }
   switch (h) {
     case 'none': return plan;
     case 'halo': {

@@ -6,3 +6,4 @@ export * from './api';
 export * from './rng';
 export * from './physics';
 export * from './wardrobe';
+export * from './look';

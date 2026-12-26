@@ -27,6 +27,7 @@ export function dressLook(base: VisibleLook, worn: readonly CosmeticLook[]): Vis
       appearance.headwear = look.headwear;
       // never leave the born variant on a different kind of headwear
       if (look.headVariant) style.headVariant = look.headVariant; else delete style.headVariant;
+      delete style.hatTint;
     }
     if (look.accessory) appearance.accessory = look.accessory;
     if (look.auraStyle) appearance.auraStyle = look.auraStyle;

@@ -37,6 +37,12 @@ export interface Kit {
   style: FullStyle;
 }
 
+/** Women are drawn with narrower shoulders, a waist and slimmer limbs in every build. */
+function bodyOf(app: Appearance, st: FullStyle): BodyMetrics {
+  const b = BODIES[app.bodyType] ?? BODIES.average;
+  return st.gender === 'female' && !st.bodyTint ? { ...b, sh: b.sh * 0.9, waist: b.waist * 0.84, hip: b.hip * 1.02, limb: b.limb * 0.9 } : b;
+}
+
 const add = (mats: (Mat | null)[], m: Mat) => { mats.push(m); return mats.length - 1; };
 
 export function makeKit(app: Appearance, pal: Palette, elements: string[], seedStr: string): Kit {
@@ -63,7 +69,7 @@ export function makeKit(app: Appearance, pal: Palette, elements: string[], seedS
   def('sec', sec, { flatten: 0.1 });
   def('acc', acc, { spec: true });
   // darker variant of secondary for trousers so legs read separately from torso
-  def('pants', mix(adjust(sec, -0.12, -0.05), [40, 36, 60], 0.25), { flatten: 0.1 });
+  def('pants', style.pantsTint ? hexToRgb(style.pantsTint) : mix(adjust(sec, -0.12, -0.05), [40, 36, 60], 0.25), { flatten: 0.1 });
   def('primDark', adjust(prim, -0.14, 0.02), {});
   def('light', mix(sec, [244, 238, 226], 0.78), { flatten: 0.2 });
   def('white', [240, 236, 228], { flatten: 0.3, contrast: 0.7 });
@@ -120,7 +126,7 @@ export function makeKit(app: Appearance, pal: Palette, elements: string[], seedS
   def('felt', mix(prim, [30, 26, 40], 0.18), { flatten: 0.12 });
 
   return {
-    mats, id, body: BODIES[app.bodyType] ?? BODIES.average,
+    mats, id, body: bodyOf(app, style),
     seed, style,
     rim: mix(glow, [255, 250, 236], 0.7),
     glow, elem,

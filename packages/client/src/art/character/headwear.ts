@@ -6,9 +6,12 @@
 // ---------------------------------------------------------------------------
 import { Ctx, arc, hairLock, starPts, flow, streamer, crease } from './ctx';
 import { rng } from '../core/rng';
+import type { GCtx } from './gear/body';
+import { drawWearHat, isWearHat, wearCaps } from './wear';
 
 /** Does this headwear press the crown of the hair flat? */
 export function capsHair(app: Ctx['app'], hv: string | undefined): boolean {
+  if (isWearHat(hv)) return wearCaps(hv);
   switch (app.headwear) {
     case 'hood': case 'hat': case 'strawhat': case 'helmet': return true;
     case 'headband': return hv === 'bandana';
@@ -38,6 +41,7 @@ function paintHeadwear(c: Ctx) {
   const back = c.back;
   // ears / horns may be skin-tinted for creature looks
   const furM = c.st.bodyTint ? id.skin : id.hair;
+  if (hv && isWearHat(hv)) { drawWearHat(c as GCtx, hv); return; }
   switch (app.headwear) {
     case 'hood': {
       r.ellipse(hx - 0.8, hy - 0.8, B.headRx + 1.6, B.headRy + 1.4, id.prim, {

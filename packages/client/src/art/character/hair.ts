@@ -5,6 +5,7 @@
 // (spikes, buns, braids, tails). A post pass adds tinted tips (style.hairTint),
 // strand grooves, the glossy ring and hair FX (float / glow / flicker).
 // ---------------------------------------------------------------------------
+import { HATS } from '../wear/hats';
 import { HAIR_STYLES } from '@fate/shared';
 import { Ctx, V2, hairLock, lockPts, ribbon, arc, rad, flow, edges, panel } from './ctx';
 import { LX, LY } from '../core/raster';
@@ -353,7 +354,7 @@ export function drawHair(c: Ctx) {
   const back = c.back;
   const F = fx(c);
   const hw = c.app.headwear;
-  if (hw === 'hood' || (hw === 'helmet' && c.st.headVariant !== 'open')) return; // fully covered (hood paints its own fringe)
+  if (hw === 'hood' || (hw === 'helmet' && c.st.headVariant !== 'open' && !(c.st.headVariant! in HATS))) return; // fully covered (hood paints its own fringe)
   const H = new HairPainter(c);
   const hair = id.hair;
   const sw = pose.sway, lf = pose.lift + (F.float ? 3 : 0);
