@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
-import { DEFAULT_PORT, type C2S, type S2C, encode } from '@fate/shared';
+import { DEFAULT_PORT, GAME_NAME, type C2S, type S2C, encode } from '@fate/shared';
 import { Game, type Log, type Session } from './game';
 import { loadAdapters } from './adapters';
 import { JsonStore } from '../persist/store';
@@ -92,7 +92,7 @@ export async function startFateServer(opts: ServerOptions = {}): Promise<Running
       if (res.headersSent) { res.destroy(); return; }
     }
     res.writeHead(404, { 'content-type': 'text/plain' });
-    res.end(staticDir && existsSync(staticDir) ? 'Not found' : 'Fate server is running. Build the client (npm run build) or use the Vite dev server on :5173.');
+    res.end(staticDir && existsSync(staticDir) ? 'Not found' : `${GAME_NAME} server is running. Build the client (npm run build) or use the Vite dev server on :5173.`);
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MSG_BYTES });

@@ -104,6 +104,15 @@ export function resolveGear(look: GearInput, seed: number): Gear {
     : theme === 'shadow' || theme === 'beast' ? 'harness'
     : flowing ? (tier >= 3 ? 'corset' : 'strap')
     : tier >= 3 ? pick(['plate', 'harness', 'corset'] as const) : 'strap';
+  // real clothes (a cut) stay readable: rank shows in trims, gems, shoulders and the back piece
+  if (app.style?.cut) return {
+    tier, theme, shoulders: tier >= 4 ? shoulders : 'none', tails: 'none', belt: 'none', pouches: 0, gems: Math.max(0, tier - 1),
+    gemColor: ELEMENT_GEM[el] ?? ELEMENT_GEM.none, trimMetal: tier <= 1 ? 'none' : tier === 2 ? 'bronze' : tier === 3 ? 'silver' : 'gold',
+    hairOrnament: 'none', earring: app.style.gender === 'female' && tier >= 1,
+    backPiece: tier <= 3 || app.style.back ? 'none' : tier === 4 ? 'mini-wings' : pick(['energy-wings', 'ring'] as const),
+    weaponScale: 1 + tier * 0.1, weaponOrnate: (tier <= 1 ? 0 : tier <= 2 ? 1 : tier <= 4 ? 2 : 3) as Gear['weaponOrnate'], glow: tier >= 4,
+    edge: THEME_EDGE[theme], chest: 'none', heavy: false, vambrace: false, greaves: false, vary: R(),
+  };
   return {
     tier,
     theme,

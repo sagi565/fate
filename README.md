@@ -1,6 +1,6 @@
-# Fate
+# Godname
 
-**Your name is your destiny.** Fate is a 2D side-scrolling pixel MMORPG in the spirit of
+**Your name is your destiny.** Godname is a 2D side-scrolling pixel MMORPG in the spirit of
 MapleStory — platforms, ropes, portals, mobs, parties, clans, job advancements — with one
 twist: the unique English name you choose decides everything.
 
@@ -156,9 +156,9 @@ Outputs in `release/` (gitignored):
 
 | File | What it is |
 |---|---|
-| `Fate-Setup-<version>-x64.exe` | Installer (per-user, choose folder, desktop + Start-menu shortcuts). |
-| `Fate-<version>-portable-x64.exe` | Single self-extracting EXE, no install. |
-| `Fate-<version>-win-x64.zip` | The `win-unpacked/` folder zipped (contains `Fate.exe`). |
+| `Godname-Setup-<version>-x64.exe` | Installer (per-user, choose folder, desktop + Start-menu shortcuts). |
+| `Godname-<version>-portable-x64.exe` | Single self-extracting EXE, no install. |
+| `Godname-<version>-win-x64.zip` | The `win-unpacked/` folder zipped (contains `Godname.exe`). |
 
 **How it works.** `packages/desktop/scripts/build.mjs` uses esbuild to compile the whole server
 (plus name engine, skill forge, systems and AI director) into one file,
@@ -170,7 +170,7 @@ built client from `fate://app/` (a stable origin, so your login token survives r
 `?server=ws://127.0.0.1:<port>/ws` — the websocket override the client already supports in
 `src/net/client.ts`. On quit the server saves every character before the app exits.
 
-**Where things live** (Windows: `%APPDATA%\Fate`, Linux: `~/.config/Fate`):
+**Where things live** (Windows: `%APPDATA%\Godname`, Linux: `~/.config/Godname`; the first start copies an older `Fate` folder there and leaves the original alone):
 
 - `data/` — the embedded server's accounts and characters (`FATE_DATA_DIR`).
 - `logs/server.log` — server log of the last session.
@@ -206,7 +206,7 @@ port 2568 (`packages/desktop/src/lan.ts`). The title screen's *Play together at 
 the host PC's name and address; the friend presses *Join a friend's game* and picks the host from
 the list of games found on the network, or types its address (`192.168.1.23`, port optional).
 Joining saves `serverUrl` and restarts the app; *Back to my own world* clears it. Windows asks
-once to allow Fate through the firewall; on a network marked *Public* (or if that prompt was
+once to allow Godname through the firewall; on a network marked *Public* (or if that prompt was
 dismissed) the host presses *Friend can't connect?*, which adds firewall rules after one UAC
 prompt.
 
@@ -225,7 +225,7 @@ npm run dist:win
 
 The app icon (`packages/desktop/build/icon.{svg,png,ico}`) is drawn by
 `npm -w @fate/desktop run icon`. Builds are unsigned, so Windows SmartScreen shows "More info →
-Run anyway" until a code-signing certificate is configured in `electron-builder.yml`.
+Run anyway" until a code-signing certificate is configured in `packages/desktop/electron-builder.cjs`.
 
 ## Tests
 

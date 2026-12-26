@@ -130,8 +130,8 @@ export class Game {
 
   /**
    * Genomes are frozen at creation, but their *look* follows the current look designer:
-   * characters dressed by an older version are re-dressed once on load (appearance only;
-   * rank, scores, elements, archetype and palette are untouched) and saved back.
+   * characters dressed by an older version are re-dressed once on load (colours and appearance;
+   * rank, scores, elements and archetype are untouched) and saved back.
    */
   private restyleStoredCharacters(): void {
     const restyle = this.adapters.names.restyleGenome;
@@ -673,7 +673,7 @@ export class Game {
 
   private onLogin(s: Session, token: unknown, wanted?: unknown): void {
     const account = this.accounts.byTokenValue(typeof token === 'string' ? token : undefined);
-    if (!account) { this.err(s, 'bad_token', 'That token is not known to Fate.'); return; }
+    if (!account) { this.err(s, 'bad_token', 'That token is not known here.'); return; }
     s.account = account;
     // A roster pick must be one of this account's own characters.
     const picked = typeof wanted === 'string' && account.characterIds.includes(wanted) ? wanted : undefined;

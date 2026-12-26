@@ -1,5 +1,5 @@
 // Everything the bust painter needs, derived once from a LookInput.
-import { HAIR_STYLES, type Appearance, type HairStyleId } from '@fate/shared';
+import { EARS3, HAIR_STYLES, HATS3, HELMETS3, type Appearance, type HairStyleId } from '@fate/shared';
 import type { LookInput } from '../character/sheet';
 import { resolveStyle, type FullStyle } from '../character/style';
 import { RGB, hexToRgb, mix, luminance, ELEMENT_HEX, RANK_HEX } from '../core/color';
@@ -57,6 +57,9 @@ const HAT_FALLBACK: Record<string, string[]> = {
 };
 const VARIANT_OF: Record<string, string> = {};
 for (const [k, vs] of Object.entries(HAT_FALLBACK)) for (const v of vs) VARIANT_OF[v] = k;
+for (const v of HATS3) VARIANT_OF[v] = 'hat';
+for (const v of HELMETS3) VARIANT_OF[v] = 'helmet';
+for (const v of EARS3) VARIANT_OF[v] = 'ears';
 VARIANT_OF['plate-band'] = VARIANT_OF['sweatband'] = VARIANT_OF['bandana'] = 'headband';
 
 function headVariant(app: Appearance, st: FullStyle, R: Rng): string {
@@ -106,9 +109,9 @@ export function buildModel(look: LookInput, seed: number): Model {
   const irisBase = st.eyeColor ? hx(st.eyeColor) : luminance(glow) > 0.78 ? mix(hairC, [60, 120, 200], 0.45) : glow;
   const hs = Math.max(0, Math.min(HAIR_STYLES.length - 1, Math.floor(app.hairStyle) || 0));
   const rankTier = Math.max(0, 'EDCBAS'.indexOf(look.rank));
-  const sh = { broad: 38, average: 34, slim: 31, small: 30 }[app.bodyType] ?? 34;
+  const sh = ({ broad: 38, average: 34, slim: 31, small: 30 }[app.bodyType] ?? 34) * (st.gender === 'female' ? 0.9 : 1);
   const gear = resolveGear({ appearance: app, elements: look.elements, rank: look.rank, rankPower: look.rankPower }, seed);
-  const fem = app.outfit === 'dress' || ['long', 'twintails', 'bob', 'hime', 'waves', 'pigtails', 'braid', 'bun'].includes(HAIR_STYLES[hs]);
+  const fem = st.gender ? st.gender === 'female' : app.outfit === 'dress' || ['long', 'twintails', 'bob', 'hime', 'waves', 'pigtails', 'braid', 'bun'].includes(HAIR_STYLES[hs]);
   return {
     look, app, st, seed, R,
     hair: HAIR_STYLES[hs],

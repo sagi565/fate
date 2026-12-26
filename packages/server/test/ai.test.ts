@@ -62,6 +62,13 @@ describe('AI director', () => {
     expect(await ai2.judgeName('TREE')).toMatchObject({ C: 100 }); // persistent KV
   });
 
+  it('designs looks from closed lists only', async () => {
+    const tr = fakeTransport(() => ({ gender: 'female', outfit: 'racing', hat: 'racing', holds: 'laser cannon', primary: '#D8302C', skin: 'pale', eyewear: '' }));
+    const ai = createAiDirector({ transport: tr, kv: memoryKv() });
+    expect(await ai.designLook!('Driver', { concept: 'a driver', tags: [], archetype: 'ordinary' })).toEqual({ gender: 'female', outfit: 'racing', hat: 'racing', primary: '#d8302c' });
+    expect(await createAiDirector({ apiKey: null }).designLook!('Driver', { concept: '', tags: [], archetype: 'ordinary' })).toBeNull();
+  });
+
   it('ideates skills from the meaning of the name, sanitized', async () => {
     const tr = fakeTransport(() => ({ skills: [idea('Sapling Sentinels'), idea('Root Snare'), idea('World Tree', 'ultimate'), idea('Root Snare')] }));
     const ai = createAiDirector({ transport: tr });

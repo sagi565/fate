@@ -3,7 +3,7 @@
 // is missing or fails. It covers the critical path: connection status, name
 // creation, the rank reveal, a tiny HUD, toasts and respawn.
 // ============================================================================
-import { RANK_CLASS_NAME, RANK_COLORS } from '@fate/shared';
+import { GAME_NAME, RANK_CLASS_NAME, RANK_COLORS } from '@fate/shared';
 import type { ArtApi, AudioApi, ClientState, Store, UiApi } from '../../contracts';
 
 const CSS = `
@@ -76,7 +76,7 @@ function screenHtml(s: ClientState): string {
       <button class="fb-btn" data-enter>Enter the world</button></div>`;
   }
   if (s.screen === 'game') return '';
-  return `<div class="fb-panel"><h1 class="fb-title">FATE</h1><p class="fb-sub">Your name is your destiny.</p>
+  return `<div class="fb-panel"><h1 class="fb-title">${GAME_NAME.toUpperCase()}</h1><p class="fb-sub">Your name is your destiny.</p>
     <form class="fb-row" data-create><input class="fb-input" name="n" maxlength="16" placeholder="Choose your name" autocomplete="off" spellcheck="false" />
     <button class="fb-btn" ${s.connected ? '' : 'disabled'}>Seal</button></form>
     <div class="fb-hint" data-hint>${s.connected ? 'Letters only · 3–16' : 'The realm is unreachable. Retrying…'}</div></div>`;

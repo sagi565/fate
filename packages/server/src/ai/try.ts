@@ -52,6 +52,9 @@ async function main(): Promise<void> {
     const concept = await ai.judgeName(name);
     show(`judgeName(${name})`, concept);
   }
+  if (method === 'look' || method === 'all') {
+    show(`designLook(${name})`, await ai.designLook!(name, { concept: name, tags: [], archetype: 'ordinary' }));
+  }
   if (method === 'skills' || method === 'all') {
     const genome = fakeGenome(name);
     const judged = await ai.judgeName(name);

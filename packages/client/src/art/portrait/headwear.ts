@@ -2,6 +2,7 @@
 import type { Model } from './model';
 import { Painter, Ctx2, V, spline, ellipse, lock, taper, tone, Tone, css, mix, linGrad, radGrad, glowDot, twinkle } from './paint';
 import { RGB } from '../core/color';
+import { paintWearEars, paintWearHat, wearEars, wearHat } from './wear';
 
 export interface HeadPlan {
   /** region where hair may be painted (head-local); undefined = everywhere */
@@ -49,7 +50,11 @@ function band(P: Painter, M: Model, T: Tone, y: number, h: number, o: { plate?: 
   }
 }
 
+/** The hat's own colour when the name asks for one. */
+const hatOwn = (M: Model): Tone | undefined => (M.st.hatTint ? tone(M.st.hatTint) : undefined);
 function hatColor(M: Model): Tone {
+  const own = hatOwn(M);
+  if (own) return own;
   return M.app.outfit === 'robe' || M.app.outfit === 'dress' ? M.prim : M.sec;
 }
 
@@ -64,6 +69,14 @@ export function planHeadwear(P: Painter, M: Model): HeadPlan {
   const h = M.head;
   const plan: HeadPlan = { casters: [], top: 0 };
   const furT = M.creature ? M.skin : M.hairT;
+  const wear = wearHat(v);
+  if (wear) {
+    plan.top = wear.top * 2.62;
+    if (wear.caps) { plan.hairClip = below([[-30, -10], [0, -12.5], [30, -10]]); plan.casters.push(ellipse(2, -11, 21, 4.6)); }
+    plan.front = () => paintWearHat(P, M, v);
+    return plan;
+  }
+  if (wearEars(v)) { plan.top = -30; plan[v === 'elephant' || v === 'pig' ? 'front' : 'mid'] = () => paintWearEars(P, M, v); return plan; }
   switch (h) {
     case 'none': return plan;
     case 'halo': {
@@ -91,7 +104,7 @@ export function planHeadwear(P: Painter, M: Model): HeadPlan {
       return plan;
     }
     case 'hood': {
-      const T = M.app.outfit === 'cloak' || M.app.outfit === 'robe' ? M.prim : M.sec;
+      const T = hatOwn(M) ?? (M.app.outfit === 'cloak' || M.app.outfit === 'robe' ? M.prim : M.sec);
       plan.top = -30;
       const outer: V[] = [[-27, 44, 0], [-29.5, 20], [-29.5, 0], [-26, -16], [-14, -28.5], [2, -30.5], [17, -25.5], [26.5, -11], [27.5, 8], [25.5, 26], [27, 44, 0]];
       const inner: V[] = [[21, 44, 0], [20.6, 24], [21.6, 2], [16.5, -15.5], [2, -22], [-12, -19], [-21.4, -6], [-22.8, 12], [-21.4, 28], [-22, 44, 0]];
@@ -125,7 +138,7 @@ export function planHeadwear(P: Painter, M: Model): HeadPlan {
       return plan;
     }
     case 'headband': {
-      const T = v === 'sweatband' ? tone(mix([244, 242, 236], M.prim.base, 0.25), 0.8) : v === 'bandana' ? M.acc : M.sec;
+      const T = v === 'sweatband' ? tone(mix([244, 242, 236], M.prim.base, 0.25), 0.8) : v === 'bandana' ? hatOwn(M) ?? M.acc : M.sec;
       if (v === 'bandana') {
         plan.top = -24;
         plan.hairClip = below([[-22, -5], [0, -9], [22, -5]]);
@@ -189,7 +202,7 @@ export function planHeadwear(P: Painter, M: Model): HeadPlan {
       return plan;
     }
     case 'helmet': {
-      const T = tone(mix(M.metal.base, M.prim.base, 0.25), 1.3);
+      const T = hatOwn(M) ?? tone(mix(M.metal.base, M.prim.base, 0.25), 1.3);
       plan.top = v === 'horned' ? -38 : v === 'winged' ? -34 : v === 'open' ? -34 : -26;
       const edge: V[] = [[-23, 8], [-21, -4], [-10, -8.6], [4, -9.8], [16, -8], [22.4, -1], [22.6, 8]];
       plan.hairClip = below([[-30, 9], [-23, 9], [-21, -3], [-10, -7.6], [4, -8.8], [16, -7], [22.4, 0], [30, 9]]);

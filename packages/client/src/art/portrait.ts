@@ -14,6 +14,7 @@ import { Painter } from './portrait/paint';
 import { hairShape, layerLocks } from './portrait/hair';
 import { rng } from './core/rng';
 import { paintNeck, paintEar, paintFace, paintHair, paintHairExtras, paintBrowsAndLate, paintHairFx } from './portrait/face';
+import { paintEyewear } from './portrait/wear';
 import { planHeadwear, paintMask } from './portrait/headwear';
 import { paintBodyBack, paintTorso, paintCollar, paintForeground } from './portrait/body';
 import { paintBackPiece, paintShoulderGear, paintChestGear, paintHairOrnament, paintEarring } from './portrait/gear';
@@ -74,6 +75,7 @@ export function renderPortrait(look: LookInput, size = 64): HTMLCanvasElement {
     paintHairOrnament(P, M);
     paintBrowsAndLate(P, M);
     paintMask(P, M);
+    paintEyewear(P, M);
     plan.front?.();
     paintHairFx(P, M, H);
   });
