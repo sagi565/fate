@@ -266,7 +266,8 @@ export function renderLayer(t: Theme, li: number, seed: number, W = LAYER_W, H =
   const R = rng(seed + 31 * (li + 1));
   const top = H - L.height * H;              // highest silhouette point
   if (L.kind === 'canopy') return renderCanopy(t, li, seed, W, H);
-  const K = bgRes();
+  // the nearer wild layers carry fine painted detail: give them sprite resolution
+  const K = li > 0 && L.kind in WILD_LAYERS ? Math.min(4, artRes()) : bgRes();
   const { cv, x } = surface(W, H + 160, K);
   const c: LCtx = { x, W, H: H + 160, top, col, acc, haze, light, li, R, L };
   switch (L.kind) {
