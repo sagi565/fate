@@ -42,6 +42,7 @@ import { createRivalry } from './overlays/rivalry';
 import { rivalsWindow } from './windows/rivals';
 import { courtWindow } from './windows/court';
 import { cardWindow } from './card/window';
+import { createJobCall } from './overlays/jobcall';
 
 interface Part { el: HTMLElement; update(s: ClientState, prev: ClientState): void; destroy(): void }
 
@@ -152,6 +153,8 @@ export function createUi(): UiApi & { unmount(): void } {
       layers.overlay.appendChild(trade.el);
       const card = createPlayerCard(ctx);
       layers.overlay.appendChild(card.el);
+      const jobCall = createJobCall(ctx);
+      layers.hud.appendChild(jobCall.el);
       const adv = createAdvancement(ctx);
       layers.modal.appendChild(adv.el);
       const herald = createHerald(ctx);
@@ -160,7 +163,7 @@ export function createUi(): UiApi & { unmount(): void } {
       layers.hud.appendChild(bonds.el);
       const rivalry = createRivalry(ctx);
       layers.overlay.appendChild(rivalry.el);
-      game = [hud, chat, banners, invites, dialog, trade, card, adv, herald, bonds, rivalry];
+      game = [hud, chat, banners, invites, dialog, trade, card, jobCall, adv, herald, bonds, rivalry];
       wm = createWindowManager(ctx, [inventoryWindow, characterWindow, skillsWindow, questsWindow, partyWindow, clanWindow, settingsWindow, mapWindow, courtWindow, rivalsWindow, cardWindow]);
       const s = store.get();
       const blank = { ...s, windows: { ...s.windows, ...Object.fromEntries(Object.keys(s.windows).map((k) => [k, false])) }, dialog: null, trade: null, targetInfo: null, advancement: null, invites: [], chat: [], toasts: [], bonds: [], rivalry: null, court: null } as ClientState;

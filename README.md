@@ -118,12 +118,30 @@ answered each call.
 | Z | Basic attack |
 | X | Pick up loot (also collected automatically when you walk near it) |
 | 1 … 0 | Hotbar (skills and potions) |
+| F | Claim a new job, from the level it opens (10, 30, 60, 100, 150); works anywhere |
 | I / K / J | Inventory / Skills / Character |
 | L / P / G | Quests / Party / Clan |
 | M / O | World map / Settings |
+| U / V / C | Court of an S / Fated rivals of the week / Fate card to share |
+| B | Strike together with a bonded name (both A or S, close to each other) |
 | Enter | Chat (`/w Name msg` whisper, `/r` reply, `/p` party, `/c` clan, `/world`, `/help`) |
 | Esc | Close the top window or dialog |
 | Click | Talk to an NPC, inspect a player |
+
+## Names among names
+
+What two names mean to each other is judged by the AI, once per pair that really met, and kept
+forever (`packages/server/src/systems/legend/relations.ts`). There is no list of pairs. Without an AI
+key the meaning tags of both names decide. `FATE_RELATION_AI_PER_DAY` (default 40) caps those calls.
+
+- **Herald**: the whole server sees the birth of an S name.
+- **Bonds**: related names, both A or S, call and answer with B for a joint attack.
+- **Fated rivals**: once a week two opposed names are called to a duel in the Fated Ring, on weekend
+  evenings (UTC) or as soon as both press Ready. Everybody can watch. It gives honour and Glyph, never Fate Points.
+- **Court**: an S calls up to 12 lower ranks. They get a title and protection, the S an army.
+- **Fate card**: a picture to share; `packages/client/src/ui/card`.
+
+With `FATE_DEV=1`, `/rivals NameA NameB` starts a fated duel at once.
 
 ## Visual QA galleries
 

@@ -27,6 +27,7 @@ import type { LegendHub, LegendPart } from './part';
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 /** Hours of the week (from Monday 00:00 UTC) at which the duel is held: Saturday and Sunday evening. */
+export const FATED_DAMAGE = 0.25;
 export const SLOTS = [5 * DAY + 18 * HOUR, 5 * DAY + 20 * HOUR, 6 * DAY + 16 * HOUR, 6 * DAY + 18 * HOUR, 6 * DAY + 20 * HOUR];
 export const HEADS_UP_MS = 10 * MINUTE;
 export const GATHER_MS = MINUTE;
@@ -147,6 +148,11 @@ export class Rivals implements LegendPart {
   /** Nobody hurts anybody in the arena, except the two rivals in their duel (about which this is never asked). */
   vetoHarm(a: string, b: string): boolean {
     return this.ctx.playerById(a)?.mapId === FATED_ARENA_ID || this.ctx.playerById(b)?.mapId === FATED_ARENA_ID;
+  }
+
+  /** Same cut for both rivals, so the better name keeps its edge: without it the week's duel is over in seconds. */
+  damageTakenMult(id: string, from: 'mob' | 'player'): number {
+    return from === 'player' && this.s.phase === 'fight' && this.isRival(id) ? FATED_DAMAGE : 1;
   }
 
   vetoCast(id: string): string | undefined {

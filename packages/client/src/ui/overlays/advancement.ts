@@ -1,16 +1,17 @@
 // ============================================================================
-// Job advancement reveal: new job title → Advancement Review (category bars,
+// Job advancement reveal: the new job (portrait, title, its attacks) → Advancement Review (category bars,
 // performance vs thresholds) → the rank up/down moment → new skill cards one by one.
 // ============================================================================
 import type { ClientState } from '../../contracts';
 import type { ReviewCategoryScore } from '@fate/shared';
-import { REVIEW_THRESHOLDS } from '@fate/shared';
+import { ADVANCEMENT_LEVELS, REVIEW_THRESHOLDS } from '@fate/shared';
 import { h, Scope, cx, setVar, replace } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { button, rankLetter } from '../core/widgets';
 import { RANK_COLORS, RANK_CLASS_NAME, RANK_GLOW } from '../core/format';
 import { skillCard } from '../windows/skills';
 import { createBackdrop } from '../screens/backdrop';
+import { liveSkillIcon } from '../core/skillArt';
 
 const CAT_LABEL: Record<ReviewCategoryScore['key'], string> = { quests: 'Quests', survival: 'Survival', clan: 'Clan', bosses: 'Bosses', pace: 'Pace', economy: 'Economy', pvp: 'PvP' };
 
@@ -30,6 +31,23 @@ export function createAdvancement(ctx: Ctx): { el: HTMLElement; update(s: Client
     const bd = createBackdrop({ mountains: false, stars: 0.6, motes: 20, sky: ['#05040a', '#100c1e', '#1c1430'], mote: RANK_COLORS[after] });
     sc.add(() => bd.destroy());
     const th = REVIEW_THRESHOLDS[review.rankBefore];
+
+    // ---- page 0: the job itself ----
+    const me = s.me;
+    const hero = me ? ctx.portrait(ctx.lookOf(me), 96) : '';
+    const next0 = button(ctx, 'Continue', () => page1(), { kind: 'gold', key: 'Enter' });
+    const page0el = h('div', { class: 'f-adv-p0' },
+      h('div', { class: 'f-job-flash' }),
+      h('div', { class: 'f-job-kicker' }, 'New job'),
+      h('div', { class: 'f-job-hero' }, h('i', { class: 'f-job-rays' }), h('i', { class: 'f-job-ring' }), hero ? h('img', { src: hero, alt: '' }) : null),
+      prevTitle ? h('div', { class: 'f-job-from' }, prevTitle) : null,
+      h('div', { class: cx('f-job-title', job.title.length > 18 && 'long') }, job.title),
+      h('div', { class: 'f-job-flavor' }, job.flavor),
+      h('div', { class: 'f-job-gains' },
+        h('div', { class: 'f-job-icons' }, newSkills.map((k, i) => { const c = liveSkillIcon('f-job-icon', k).el; c.style.setProperty('--i', String(i)); return c; })),
+        h('div', { class: 'f-job-count' }, `+${newSkills.length} new skill${newSkills.length === 1 ? '' : 's'}`,
+          h('span', null, `Job ${job.index + 1} of ${ADVANCEMENT_LEVELS.length}`))),
+      h('div', { class: 'f-adv-foot' }, next0));
 
     // ---- page 1: title + review + rank moment ----
     const perfNum = h('div', { class: 'f-rev-num' }, '0');
@@ -51,7 +69,7 @@ export function createAdvancement(ctx: Ctx): { el: HTMLElement; update(s: Client
       h('div', { class: 'f-rev-moment-class' }, RANK_CLASS_NAME[after]),
       h('div', { class: 'f-rev-reason' }, review.reason));
     const next1 = button(ctx, 'See your new skills', () => page2(), { kind: 'gold', key: 'Enter', cls: 'f-adv-next' });
-    const page1 = h('div', { class: 'f-adv-p1' },
+    const page1el = h('div', { class: 'f-adv-p1' },
       h('div', { class: 'f-adv-kicker' }, `Job Advancement · Lv ${job.level}`),
       h('div', { class: 'f-adv-titles' }, prevTitle ? h('span', { class: 'f-adv-old' }, prevTitle) : null, prevTitle ? h('span', { class: 'f-adv-to' }, '→') : null,
         h('span', { class: 'f-adv-new' }, ...job.title.split('').map((ch, i) => h('span', { style: { '--i': i } }, ch === ' ' ? '\u00a0' : ch)))),
@@ -75,12 +93,15 @@ export function createAdvancement(ctx: Ctx): { el: HTMLElement; update(s: Client
       h('div', { class: 'f-adv-p2-title' }, `${newSkills.length} new skill${newSkills.length === 1 ? '' : 's'}`),
       cards, h('div', { class: 'f-adv-foot' }, done));
 
-    const root = h('div', { class: cx('f-adv', `ch-${review.change}`), style: { '--ra': RANK_COLORS[after] } }, bd.el, h('div', { class: 'f-rv-vignette' }), page1, page2el, h('div', { class: 'f-rv-skip' }, h('span', { class: 'f-key' }, 'Space'), ' skip'));
+    const root = h('div', { class: cx('f-adv p0', `ch-${review.change}`), style: { '--ra': RANK_COLORS[after] } }, bd.el, h('div', { class: 'f-rv-vignette' }), page0el, page1el, page2el, h('div', { class: 'f-rv-skip' }, h('span', { class: 'f-key' }, 'Space'), ' skip'));
     replace(host, root);
     host.classList.add('on');
 
     // ---- timeline ----
-    let pageNo = 1;
+    let pageNo = 0;
+    ctx.sfx('boom');
+    sc.timeout(() => { ctx.sfx('rank_reveal'); bd.burst('#ffe08a', 180, 160, 70, 120); bd.burst(RANK_COLORS[after], 120, 160, 70, 90); }, 450);
+    sc.timeout(() => { root.classList.add('s-job'); next0.focus(); }, 1900);
     const steps: { at: number; run: () => void }[] = [];
     let t = 300;
     const at = (dt: number, run: () => void) => { t += dt; steps.push({ at: t, run }); };
@@ -101,7 +122,12 @@ export function createAdvancement(ctx: Ctx): { el: HTMLElement; update(s: Client
     });
     at(900, () => { root.classList.add('s-next'); next1.focus(); });
     let idx = 0; let t0 = 0;
-    sc.raf((now) => { if (!t0) t0 = now; while (idx < steps.length && now - t0 >= steps[idx].at) steps[idx++].run(); return idx < steps.length; });
+    const page1 = () => {
+      if (pageNo !== 0) return;
+      pageNo = 1;
+      root.classList.remove('p0');
+      sc.raf((now) => { if (!t0) t0 = now; while (idx < steps.length && now - t0 >= steps[idx].at) steps[idx++].run(); return idx < steps.length; });
+    };
     const skip1 = () => { root.classList.add('instant'); while (idx < steps.length) steps[idx++].run(); perfNum.textContent = String(Math.round(review.performance)); requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('instant'))); };
 
     let cardTimers: number[] = [];
@@ -127,8 +153,8 @@ export function createAdvancement(ctx: Ctx): { el: HTMLElement; update(s: Client
     sc.listen(window, 'keydown', (e) => {
       e.stopPropagation();
       if (e.repeat) return;
-      if (e.key === ' ' || e.key === 'Escape') { e.preventDefault(); if (pageNo === 1) { if (idx < steps.length) skip1(); } else if (!root.classList.contains('s-done')) skip2(); else if (e.key === 'Escape') close(); }
-      else if (e.key === 'Enter') { e.preventDefault(); if (pageNo === 1) { if (idx < steps.length) skip1(); else page2(); } else if (!root.classList.contains('s-done')) skip2(); else close(); }
+      if (e.key === ' ' || e.key === 'Escape') { e.preventDefault(); if (pageNo === 0) { if (e.key === ' ') page1(); } else if (pageNo === 1) { if (idx < steps.length) skip1(); } else if (!root.classList.contains('s-done')) skip2(); else if (e.key === 'Escape') close(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (pageNo === 0) page1(); else if (pageNo === 1) { if (idx < steps.length) skip1(); else page2(); } else if (!root.classList.contains('s-done')) skip2(); else close(); }
     }, { capture: true });
   };
 

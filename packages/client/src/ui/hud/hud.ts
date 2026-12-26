@@ -5,13 +5,15 @@
 import type { ClientState } from '../../contracts';
 import type { PlayerSnap, SkillDef, ItemDef, StatusId, Rank } from '@fate/shared';
 import { FP_DEMOTE_DEBT, RANKS } from '@fate/shared';
-import { h, Scope, text, toggle, setVar, pulse, cx, keyedList } from '../core/dom';
+import { h, Scope, text, toggle, setVar, pulse, cx, keyedList, replace } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { safe } from '../core/ctx';
 import { bar, skillTip, itemTip } from '../core/widgets';
 import { RANK_COLORS, RANK_CLASS_NAME, STATUS_META, fmtNum, fmtSecs, pct } from '../core/format';
 import { goHome } from '../screens/home';
-import { glyphImg, glyphUrl, skillIcon } from '../core/icons';
+import { glyphImg, glyphUrl } from '../core/icons';
+import { liveSkillIcon, skillIcon } from '../core/skillArt';
+import { jobReady, nextJobLevel } from '../core/jobs';
 import { beginDrag, type DropEventDetail } from '../core/drag';
 import type { WinId } from '../windows/manager';
 
@@ -24,6 +26,8 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
   let players: PlayerSnap[] = [];
   const cdEnd = new Map<string, { end: number; total: number }>();
   const timed = new Map<string, Buff>();
+  /** Attacks from the latest job that have not been used yet: their slots stay marked. */
+  const fresh = new Set<string>();
 
   // ---------------- player frame ----------------
   const pfPortrait = h('img', { class: 'f-pf-portrait', alt: '' });
@@ -31,13 +35,14 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
   const pfName = h('div', { class: 'f-pf-name' });
   const pfClass = h('div', { class: 'f-pf-class' });
   const pfJob = h('div', { class: 'f-pf-job' });
+  const pfNext = h('span', { class: 'f-pf-next' });
   const fpBar = bar('fp', { label: false });
   const fpText = h('div', { class: 'f-pf-fp-text' });
   const fpNext = h('span', { class: 'f-pf-fp-next' });
   const pf = h('div', { class: 'f-pf f-frame-steel' },
     h('div', { class: 'f-pf-pic' }, pfPortrait, pfBadge),
     h('div', { class: 'f-pf-info' }, pfName, h('div', { class: 'f-pf-line' }, pfClass, h('span', { class: 'f-dot-sep' }, '·'), pfJob),
-      h('div', { class: 'f-pf-fp', tip: () => fpTip() }, h('span', { class: 'f-pf-fp-label' }, 'FATE'), fpBar.el, fpNext), fpText));
+      h('div', { class: 'f-pf-fp', tip: () => fpTip() }, h('span', { class: 'f-pf-fp-label' }, 'FATE'), fpBar.el, fpNext), h('div', { class: 'f-pf-foot' }, fpText, pfNext)));
   const debtTip = (me: { rank: Rank; fatePoints: number }) => (me.fatePoints >= 0 ? null
     : h('div', { class: 'f-tip-desc' }, `You are in Fate debt. Below -${fmtNum(FP_DEMOTE_DEBT[me.rank])} you fall one rank.`));
   const fpTip = () => {
@@ -76,21 +81,25 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
   // ---------------- hotbar ----------------
   const slots = HOTBAR_KEYS.map((k, i) => {
     const icon = h('img', { class: 'f-hb-icon', alt: '', draggable: false });
+    const art = liveSkillIcon('f-hb-icon f-hb-art');
     const cd = h('div', { class: 'f-hb-cd' });
     const cdText = h('div', { class: 'f-hb-cdtext' });
     const qty = h('div', { class: 'f-hb-qty' });
     const el = h('div', { class: 'f-hb-slot', dataset: { drop: 'hotbar', slot: String(i) }, tabIndex: -1 },
-      icon, cd, cdText, qty, h('span', { class: 'f-hb-key' }, k));
+      icon, art.el, cd, cdText, qty, h('span', { class: 'f-hb-key' }, k), h('span', { class: 'f-hb-new' }, 'New'));
     el.addEventListener('f-drop', (ev) => onDrop(i, (ev as CustomEvent<DropEventDetail>).detail));
     el.addEventListener('pointerdown', (e) => {
       const ref = ctx.s().me?.hotbar[i];
-      if (!ref || !icon.src) return;
-      beginDrag(e, { kind: 'hotbar', ref, slot: i }, icon.src, () => { ctx.sfx('ui_close'); ctx.store.send({ t: 'setHotbar', slot: i, ref: null }); });
+      const { skill, item } = refOf(ctx.s(), ref ?? null);
+      const src = skill ? skillIcon(skill) : item ? ctx.itemIcon(item.id) : '';
+      if (!ref || !src) return;
+      beginDrag(e, { kind: 'hotbar', ref, slot: i }, src, () => { ctx.sfx('ui_close'); ctx.store.send({ t: 'setHotbar', slot: i, ref: null }); });
     });
     el.addEventListener('click', () => activate(i));
-    return { el, icon, cd, cdText, qty, ref: null as string | null, cdKey: '' };
+    return { el, icon, art, cd, cdText, qty, ref: null as string | null, artKey: '', cdKey: '' };
   });
   const hotbar = h('div', { class: 'f-hotbar f-frame-steel' }, slots.map((s) => s.el));
+  const freshNote = h('div', { class: 'f-fresh' });
 
   const activate = (i: number) => {
     pulse(slots[i].el, 'press');
@@ -136,7 +145,7 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
   const el = h('div', { class: 'f-hud' },
     h('div', { class: 'f-hud-tl' }, pf, buffs),
     h('div', { class: 'f-hud-tr' }, mm),
-    h('div', { class: 'f-hud-bottom' }, status, h('div', { class: 'f-hud-br' }, dock, hotbar)),
+    h('div', { class: 'f-hud-bottom' }, status, h('div', { class: 'f-hud-br' }, freshNote, dock, hotbar)),
     xpWrap);
 
   // ---------------- server events ----------------
@@ -149,6 +158,8 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
   scope.add(ctx.store.on('skillFx', (m) => {
     if (m.casterId !== ctx.s().myId) return;
     const me = ctx.s().me; const sk = me?.skills.find((s) => s.id === m.skillId);
+    if (sk) for (const sl of slots) if (sl.ref === sk.id) sl.art.fire();
+    if (sk && fresh.delete(sk.id)) renderFresh(ctx.s());
     if (sk && sk.cooldownMs > 0) cdEnd.set(sk.id, { end: performance.now() + sk.cooldownMs, total: sk.cooldownMs });
     for (const c of m.skill.components) {
       if (c.type === 'buff') timed.set(`${m.skillId}:${c.stat}`, { id: `${m.skillId}:${c.stat}`, label: `${m.skill.name}: +${c.pct}% ${c.stat}`, color: m.skill.visual.primary, glyph: 'star', until: Date.now() + c.durationMs, total: c.durationMs, debuff: false });
@@ -157,8 +168,26 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
     renderHotbar(ctx.s(), true); renderBuffs();
   }));
   scope.add(ctx.store.on('levelUp', () => pulse(lvBox, 'up')));
+  scope.add(ctx.store.on('advancement', (m) => {
+    fresh.clear();
+    for (const sk of m.newSkills) if (sk.kind !== 'passive') fresh.add(sk.id);
+  }));
 
   // ---------------- renderers ----------------
+  /** Point at the new attacks and the keys that play them, until each was used once. */
+  const renderFresh = (s: ClientState) => {
+    const me = s.me!;
+    slots.forEach((sl, i) => toggle(sl.el, 'fresh', !!me.hotbar[i] && fresh.has(me.hotbar[i]!)));
+    const mine = [...fresh].filter((id) => me.skills.some((k) => k.id === id));
+    toggle(freshNote, 'on', mine.length > 0 && !s.advancement);
+    if (!mine.length) return;
+    const keys = HOTBAR_KEYS.filter((_, i) => me.hotbar[i] && fresh.has(me.hotbar[i]!));
+    const loose = mine.length - keys.length;
+    replace(freshNote, h('b', null, mine.length === 1 ? 'New skill' : `${mine.length} new skills`),
+      keys.length ? h('span', null, 'Press ', keys.map((k) => h('span', { class: 'f-key' }, k))) : null,
+      loose > 0 ? h('span', null, h('span', { class: 'f-key' }, 'K'), ` to place ${keys.length ? `${loose} more` : 'them'}`) : null);
+  };
+
   const renderFrame = (s: ClientState) => {
     const me = s.me!; const rank = me.rank;
     pf.style.setProperty('--rc', RANK_COLORS[rank]);
@@ -169,7 +198,10 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
     if (pfBadge.getAttribute('src') !== badge) pfBadge.src = badge;
     text(pfName, me.genome.display);
     text(pfClass, RANK_CLASS_NAME[rank]);
+    const nextLv = nextJobLevel(me);
     text(pfJob, me.job.title);
+    text(pfNext, jobReady(me) ? 'New job ready' : nextLv ? `Next job at Lv ${nextLv}` : 'Final job');
+    toggle(pfNext, 'ready', jobReady(me));
     if (rank === 'S') { fpBar.set(1, 1); fpNext.className = 'f-pf-fp-next star'; text(fpNext, '★'); text(fpText, `${fmtNum(me.fatePoints)} FP · Sovereign seat`); }
     else {
       const next = RANKS[RANKS.indexOf(rank) + 1] as Rank;
@@ -204,13 +236,17 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
       const { skill, item } = refOf(s, ref);
       if (sl.ref !== ref || force) {
         sl.ref = ref;
-        const src = skill ? skillIcon(skill) : item ? ctx.itemIcon(item.id) : '';
+        const src = item && !skill ? ctx.itemIcon(item.id) : '';
+        const artKey = skill ? `${skill.id}|${skill.rarity}|${skill.components.length}|${JSON.stringify(skill.visual)}` : '';
+        if (sl.artKey !== artKey) { sl.artKey = artKey; sl.art.set(skill ?? null); }
+        toggle(sl.art.el, 'on', !!skill);
         if (src) { if (sl.icon.getAttribute('src') !== src) sl.icon.src = src; sl.icon.style.visibility = ''; }
         else { sl.icon.removeAttribute('src'); sl.icon.style.visibility = 'hidden'; }
         (sl.el as HTMLElement & { __tip?: () => Node | null }).__tip = skill ? () => skillTip(skill, ctx.s().me?.mp) : item ? () => itemTip(ctx, item) : undefined;
         toggle(sl.el, 'empty', !ref);
         toggle(sl.el, 'passive', skill?.kind === 'passive');
         toggle(sl.el, 'ult', skill?.kind === 'ultimate');
+        toggle(sl.el, 'rare', !!skill && skill.kind !== 'ultimate' && (skill.rarity === 'epic' || skill.rarity === 'legendary' || skill.rarity === 'mythic'));
       }
       toggle(sl.el, 'nomp', !!skill && me.mp < skill.mpCost);
       if (item) {
@@ -218,6 +254,7 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
         text(sl.qty, n ? String(n) : '0'); toggle(sl.el, 'none', n === 0);
       } else { text(sl.qty, ''); toggle(sl.el, 'none', false); }
       const cd = skill ? cdEnd.get(skill.id) : undefined;
+      sl.art.rest(!!cd || (!!skill && me.mp < skill.mpCost));
       const key = cd ? `${skill!.id}:${cd.end}` : '';
       if (key !== sl.cdKey) {
         sl.cdKey = key;
@@ -238,7 +275,7 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
       const cd = sl.ref ? cdEnd.get(sl.ref) : undefined;
       if (!cd) { text(sl.cdText, ''); return; }
       const left = cd.end - now;
-      if (left <= 0) { cdEnd.delete(sl.ref!); sl.cdKey = ''; text(sl.cdText, ''); sl.el.classList.remove('cooling'); pulse(sl.el, 'ready'); }
+      if (left <= 0) { cdEnd.delete(sl.ref!); sl.cdKey = ''; text(sl.cdText, ''); sl.el.classList.remove('cooling'); sl.art.rest(false); pulse(sl.el, 'ready'); }
       else text(sl.cdText, left >= 10000 ? String(Math.ceil(left / 1000)) : (left / 1000).toFixed(1));
     });
   }, 100);
@@ -341,8 +378,9 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
 
   const update = (s: ClientState, prev: ClientState, force = false) => {
     if (!s.me) return;
-    if (force || s.me !== prev.me) { renderFrame(s); renderBars(s); renderHotbar(s, force || s.me.skills !== prev.me?.skills); }
+    if (force || s.me !== prev.me) { renderFrame(s); renderBars(s); renderHotbar(s, force || s.me.skills !== prev.me?.skills); renderFresh(s); }
     else if (s.windows !== prev.windows) renderBars(s);
+    if (s.advancement !== prev.advancement) renderFresh(s);
     if (force || s.map !== prev.map) renderMapInfo(s);
     if (force || s.ping !== prev.ping) renderPing(s);
     if (force || s.party !== prev.party) mmDirty = true;

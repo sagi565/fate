@@ -278,3 +278,55 @@ describe('server with a daily creation limit', () => {
     } finally { for (const c of cs) c.close(); await server.close(); }
   });
 });
+
+describe('job advancement', () => {
+  let server: RunningServer;
+  let c: TestClient;
+  beforeAll(async () => {
+    server = await startFateServer({ port: 0, persist: false, dev: true, staticDir: null, log: () => {} });
+    c = new TestClient(`ws://127.0.0.1:${server.port}/ws`, 'jobs');
+    await c.create('Procyon');
+  });
+  afterAll(async () => { c.close(); await server.close(); });
+
+  it('is refused below level 10', async () => {
+    c.send({ t: 'advanceJob' });
+    expect((await c.waitFor('error')).code).toBe('advance_level');
+  });
+
+  it('can be claimed anywhere at level 10: new attacks land on the hotbar and nothing hurts you meanwhile', async () => {
+    const up = c.waitFor('levelUp', (m) => m.level === 10);
+    c.send({ t: 'chat', channel: 'map', text: '/level 10' });
+    expect((await up).canAdvance).toBe(true);
+    const moved = c.waitFor('mapEnter', (m) => m.map.id === 'sunpetal_meadow'); // far from Archivist Oren
+    c.send({ t: 'chat', channel: 'map', text: '/tp sunpetal_meadow' });
+    await moved;
+    const before = c.character!.skills.map((s) => s.id);
+    const adv = c.waitFor('advancement');
+    const self = c.waitFor('self', (m) => m.character.job.index === 1);
+    c.send({ t: 'advanceJob' });
+    const { newSkills, job } = await adv;
+    const { character } = await self;
+    expect(job.index).toBe(1);
+    expect(newSkills.filter((s) => s.kind !== 'passive').length).toBeGreaterThanOrEqual(2);
+    for (const s of newSkills) {
+      expect(before).not.toContain(s.id);
+      if (s.kind !== 'passive') expect(character.hotbar).toContain(s.id);
+    }
+    expect(server.game.online.get(c.youId!)!.invulnUntil).toBeGreaterThan(server.game.now());
+  });
+
+  it('a hero far past the level claims every missed job in turn', async () => {
+    const up = c.waitFor('levelUp', (m) => m.level === 60);
+    c.send({ t: 'chat', channel: 'map', text: '/level 60' });
+    await up;
+    for (const index of [2, 3]) {
+      const adv = c.waitFor('advancement', (m) => m.job.index === index);
+      c.send({ t: 'advanceJob' });
+      expect((await adv).newSkills.length).toBeGreaterThan(0);
+    }
+    const no = c.waitFor('error', (m) => m.code === 'advance_level');
+    c.send({ t: 'advanceJob' });
+    await no;
+  });
+});

@@ -4,8 +4,8 @@
 // top-left light, a rounded dark outline and (optionally) a lit rounded tile, so
 // every glyph shares one consistent, crisp style at any UI scale.
 // ============================================================================
-import type { Element, SkillDef } from '@fate/shared';
-import { ELEMENT_COLORS, RARITY_COLORS, skillPrimaryVisual } from './format';
+import type { Element } from '@fate/shared';
+import { ELEMENT_COLORS } from './format';
 
 const N = 16;
 type Draw = (g: CanvasRenderingContext2D) => void;
@@ -185,11 +185,12 @@ export function elementIcon(e: Element | string): string {
   return glyphUrl(ALIAS[e] ?? 'orb', { primary: ELEMENT_COLORS[e as Element] ?? '#b8b2c4' });
 }
 
-/** 20x20 skill icon tile: element-tinted background, glyph from the skill's main visual, rarity border. */
-export function skillIcon(s: Pick<SkillDef, 'components' | 'visual' | 'element' | 'rarity'>): string {
-  const vis = skillPrimaryVisual(s);
-  return glyphUrl(vis, {
-    primary: s.visual.primary, secondary: s.visual.secondary,
-    bg: darken(ELEMENT_COLORS[s.element] ?? s.visual.glow, 0.55), border: darken(RARITY_COLORS[s.rarity], 0.15), pad: 2,
-  });
+/** A bare outlined glyph as a canvas (N cells wide at `GLYPH_Q` texels each), for painters that compose their own scene. */
+export const GLYPH_Q = Q;
+const spriteCache = new Map<string, HTMLCanvasElement>();
+export function glyphSprite(name: string, primary: string, secondary: string): HTMLCanvasElement {
+  const key = `${name}|${primary}|${secondary}`;
+  let c = spriteCache.get(key);
+  if (!c) { c = paint(name, { primary, secondary, pad: 1 }); spriteCache.set(key, c); }
+  return c;
 }

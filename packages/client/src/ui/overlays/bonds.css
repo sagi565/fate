@@ -90,3 +90,5 @@
   .fui .f-bond-chip, .fui .f-bond-call.in, .f-bond-call-key kbd, .f-bond-chip.lit .f-bond-mark { animation: none; }
   .f-bond-band::before, .f-bond-names .l, .f-bond-names .r, .f-bond-names .f-bond-rings, .f-bond-cry, .f-bond-sub { animation: f-bond-fade .3s ease-out both; }
 }
+/* "New job ready" holds this spot while it shows; a call lasts only seconds, so it goes above it. */
+.f-jobcall-wrap.on ~ .f-bonds .f-bond-call { bottom: 78rem; }

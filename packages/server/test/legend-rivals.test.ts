@@ -4,7 +4,7 @@ import { analyzeName } from '@fate/name-engine';
 import { makeWorld, MAPS, type FakePlayer } from './social-fake';
 import { MAP_INDEX, FATED_ARENA_ID, FATED_RING } from '../src/content/maps';
 import { createLegendSystem } from '../src/systems/legend';
-import { AFTER_MS, GATHER_MS, GRACE_MS, PURSE, SLOTS, choosePair, nextSlot, weekOf, type Candidate } from '../src/systems/legend/rivals';
+import { AFTER_MS, FATED_DAMAGE, GATHER_MS, GRACE_MS, PURSE, SLOTS, choosePair, nextSlot, weekOf, type Candidate } from '../src/systems/legend/rivals';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 /** Wednesday 2026-12-23, 12:00 UTC */
@@ -300,5 +300,16 @@ describe('the stands', () => {
     w.ready(fire); w.ready(ice);
     await w.run(3000);
     expect(w.legend.vetoCast?.(fire.id)).toContain('bell');
+  });
+
+  it('hurt each other less than in a normal duel, both by the same measure', async () => {
+    const { w, fire, ice, fan } = await announced();
+    const cut = (p: FakePlayer) => w.legend.damageTakenMult!(p.id, 'player');
+    expect(cut(fire)).toBe(1);
+    w.ready(fire); w.ready(ice);
+    for (let i = 0; i < 240 && w.state(fan)?.phase !== 'fight'; i++) await w.run(500);
+    expect(w.state(fan)?.phase).toBe('fight');
+    expect([cut(fire), cut(ice), cut(fan)]).toEqual([FATED_DAMAGE, FATED_DAMAGE, 1]);
+    expect(w.legend.damageTakenMult!(fire.id, 'mob')).toBe(1);
   });
 });
