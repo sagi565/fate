@@ -17,6 +17,7 @@ import { NOUNS_CONCRETE, NOUNS_ABSTRACT, ADJS, VERBS, MISC_WORDS, SAFE_WORDS } f
 import { FIRST_NAMES, SURNAMES, CONNECTORS } from './names';
 import { NAMES_CLASSIC, NAMES_KNOWN, NAMES_RARE } from './names-world';
 import { BRANDS } from './brands';
+import { CHARACTERS, CITIES, COUNTRIES, DISHES, PEOPLE, SACRED } from './famous';
 import { EXPLICIT_SUBSTRING, EXPLICIT_WORD } from './explicit';
 
 export type { LexEntry } from './dsl';
@@ -28,9 +29,10 @@ export const CURATED: readonly LexEntry[] = [
   ...ELEMENTS, ...TERRAIN, ...CREATURES, ...ARCHETYPES, ...TITLES, ...PROFESSIONS,
   ...PREDATORS, ...GENTLE, ...PLANTS, ...OBJECTS, ...FOODS, ...SPORTS, ...ARTS,
   ...ADJECTIVES, ...PLACES, ...FOREIGN,
+  ...COUNTRIES, ...CITIES, ...SACRED, ...DISHES,
 ];
 
-export const ICONS: readonly LexEntry[] = [...ICONS_ANIME, ...ICONS_GAMES, ...ICONS_SCREEN, ...ICONS_HISTORY, ...ICONS_STARS, ...BRANDS];
+export const ICONS: readonly LexEntry[] = [...ICONS_ANIME, ...ICONS_GAMES, ...ICONS_SCREEN, ...ICONS_HISTORY, ...ICONS_STARS, ...BRANDS, ...PEOPLE, ...CHARACTERS];
 
 export const DICT_COMPOUNDS: readonly LexEntry[] = COMPOUNDS;
 
