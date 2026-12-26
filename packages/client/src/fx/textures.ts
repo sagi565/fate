@@ -1,6 +1,8 @@
 // Procedural FX texture atlases, painted at high resolution (world-unit frames).
 //   fx-soft : soft light (glows, smoke, slashes, shafts)
 //   fx-px   : small crisp particles (sparks, flakes, leaves, notes...)
+//   fx-paint: painted matter (flame tongues, water, ice, foliage, lightning, ribbon trails)
+//   fx-floor: ground surfaces seen in perspective (scorched, frozen, flooded, overgrown...)
 //   fx-num  : damage-number glyphs, lettered in a bold rounded game face
 // Everything is drawn white/grey so it can be tinted per skill / element at runtime.
 import type Phaser from 'phaser';
@@ -11,6 +13,10 @@ import { FONT_LABEL } from '../core/fonts';
 export const SOFT = 'fx-soft';
 export const PX = 'fx-px';
 export const NUM = 'fx-num';
+export const PAINT = 'fx-paint';
+export const FLOOR = 'fx-floor';
+
+const TAU = Math.PI * 2;
 
 /** Painters work in WORLD units: the context is pre-scaled by the atlas resolution `f`. */
 type Painter = (ctx: CanvasRenderingContext2D, w: number, h: number, f: number) => void;
@@ -63,14 +69,63 @@ function seeded(seed: number): () => number {
   return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-const smoke = (seed: number): Painter => (ctx, w, h) => {
-  const r = seeded(seed);
-  for (let i = 0; i < 9; i++) {
-    const cx = w / 2 + (r() - 0.5) * w * 0.38, cy = h / 2 + (r() - 0.5) * h * 0.38, rad = w * (0.18 + r() * 0.16);
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-    g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.6, 'rgba(255,255,255,0.25)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+// ------------------------------------------------------------------ per-pixel painting
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+const sstep = (a: number, b: number, v: number): number => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const LATTICE = (() => { const r = seeded(4242), a = new Float32Array(4096); for (let i = 0; i < 4096; i++) a[i] = r(); return a; })();
+/** Smooth value noise, 0..1. `wrap` makes it repeat along y (seamless flipbooks scroll by whole periods). */
+function noise(x: number, y: number, wrap = 64): number {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const y0 = (((yi % wrap) + wrap) % wrap) * 64, y1 = ((((yi + 1) % wrap) + wrap) % wrap) * 64, x0 = xi & 63, x1 = (xi + 1) & 63;
+  const a = LATTICE[y0 + x0], b = LATTICE[y0 + x1], c = LATTICE[y1 + x0], d = LATTICE[y1 + x1];
+  return a + (b - a) * u + (c - a + (a - b - c + d) * u) * v;
+}
+const fbm = (x: number, y: number, wrap = 64): number => noise(x, y, wrap) * 0.57 + noise(x * 2 + 17, y * 2, Math.min(64, wrap * 2)) * 0.29 + noise(x * 4 + 31, y * 4, Math.min(64, wrap * 4)) * 0.14;
+
+/** Paint a frame pixel by pixel. `fn` gets world coordinates and writes brightness (0..1) and alpha (0..1) into `o`. */
+const field = (fn: (x: number, y: number, o: { l: number; a: number }) => void): Painter => (ctx, W, H, f) => {
+  const w = Math.round(W * f), h = Math.round(H * f), img = ctx.createImageData(w, h), d = img.data, o = { l: 1, a: 0 };
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+    o.l = 1; o.a = 0;
+    fn((x + 0.5) / f, (y + 0.5) / f, o);
+    if (o.a <= 0) continue;
+    d[i] = d[i + 1] = d[i + 2] = clamp01(o.l) * 255; d[i + 3] = clamp01(o.a) * 255;
   }
+  const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+  tmp.getContext('2d')!.putImageData(img, 0, 0);
+  ctx.drawImage(tmp, 0, 0, W, H);
+};
+
+/** Distance to the nearest cell border of a jittered grid (0 on the border): cracks, slabs, caustics. */
+function cells(x: number, y: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  let d1 = 9, d2 = 9;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const k = ((yi + j) & 63) * 64 + ((xi + i) & 63), dx = xi + i + LATTICE[k] - x, dy = yi + j + LATTICE[(k * 7 + 13) & 4095] - y, d = Math.sqrt(dx * dx + dy * dy);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return d2 - d1;
+}
+
+/** A billow of smoke: overlapping puffs lit from the upper left, with a torn, curling edge. */
+const smoke = (seed: number): Painter => {
+  const r = seeded(seed), L: [number, number, number][] = [[32, 33, 19]];
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + r() * 0.8, d = 11 + r() * 5; L.push([32 + Math.cos(a) * d, 32 + Math.sin(a) * d * 0.92, 11 + r() * 4]); }
+  return field((x, y, o) => {
+    const wx = x + (noise(x * 0.13 + seed, y * 0.13) - 0.5) * 8, wy = y + (noise(x * 0.13, y * 0.13 + seed) - 0.5) * 8;
+    let hx = 0, hy = 0, ws = 0, sum = 0;
+    for (const [cx, cy, R] of L) {
+      const dx = wx - cx, dy = wy - cy, q = 1 - (dx * dx + dy * dy) / (R * R);
+      if (q <= 0) continue;
+      const w = q * q * q;
+      sum += q * q; ws += w; hx += (dx / R) * w; hy += (dy / R) * w;
+    }
+    if (ws <= 0) return;
+    const n = fbm(x * 0.17 + seed, y * 0.17);
+    o.l = 0.8 - ((hx / ws) * 0.26 + (hy / ws) * 0.4) + (n - 0.5) * 0.16;
+    o.a = sstep(0, 1.05, sum + (n - 0.5) * 0.55) * 0.82;
+  });
 };
 
 /** Crescent smear used by melee slashes. `thick` = relative thickness of the blade arc. */
@@ -195,7 +250,6 @@ const SOFT_FRAMES: FrameDef[] = [
 // Same names and world sizes as the old pixel sprites, now drawn as smooth
 // vector shapes (white / light grey facets so per-element tints still read).
 const W1 = '#ffffff', W2 = '#dcdcdc', W3 = '#a9a9a9';
-const TAU = Math.PI * 2;
 
 function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, core = 1, soft = 0.35): void {
   const g = ctx.createRadialGradient(x, y, 0, x, y, r);
@@ -219,10 +273,14 @@ function leaf(rot: number, shade = W2): Painter {
     const L = Math.max(w, h) * 0.5, Wd = Math.min(w, h) * 0.42;
     ctx.beginPath(); ctx.moveTo(-L, 0);
     ctx.quadraticCurveTo(0, -Wd * 1.5, L, 0); ctx.quadraticCurveTo(0, Wd * 1.5, -L, 0); ctx.closePath();
-    const g = ctx.createLinearGradient(0, -Wd, 0, Wd);
-    g.addColorStop(0, W1); g.addColorStop(1, shade);
-    ctx.fillStyle = g; ctx.fill();
-    ctx.strokeStyle = W3; ctx.lineWidth = 0.28; ctx.beginPath(); ctx.moveTo(-L * 0.8, 0); ctx.lineTo(L * 0.85, 0); ctx.stroke();
+    // two halves folded along the midrib: one catches the light, one is in shade
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = W1; ctx.fillRect(-L, -Wd * 2, L * 2, Wd * 2);
+    ctx.fillStyle = shade; ctx.fillRect(-L, 0, L * 2, Wd * 2);
+    ctx.strokeStyle = 'rgba(120,120,120,0.55)'; ctx.lineWidth = L * 0.05;
+    for (let i = -2; i <= 2; i++) for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(i * L * 0.3, 0); ctx.lineTo(i * L * 0.3 + L * 0.28, sd * Wd * 0.75); ctx.stroke(); }
+    ctx.restore();
+    ctx.strokeStyle = W3; ctx.lineWidth = L * 0.1; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-L * 1.0, 0); ctx.lineTo(L * 0.8, 0); ctx.stroke();
     ctx.restore();
   };
 }
@@ -314,6 +372,236 @@ const PX_FRAMES: FrameDef[] = [
     const g = c.createLinearGradient(0, 0, 0, 2); g.addColorStop(0.3, W1); g.addColorStop(1, W3); c.fillStyle = g; c.fill();
   } },
 ];
+
+// ------------------------------------------------------------------ painted matter
+/** A tongue of fire: `k` of `n` frames of a seamless flicker, base at the bottom edge. */
+const flame = (k: number, n: number): Painter => field((x, y, o) => {
+  const u = (x - 16) / 16, v = 1 - y / 48;                                   // v: 0 base .. 1 tip
+  const flow = (k / n) * 4;                                                   // noise scrolls one whole period per loop
+  const lick = (noise(x * 0.11 + 5, y * 0.09 + flow, 4) - 0.5) * v * 1.25 + (noise(x * 0.24 + 40, y * 0.2 + flow * 2, 8) - 0.5) * v * 0.5;
+  const body = 0.62 * Math.pow(1 - v, 0.62) * sstep(-0.04, 0.14, v) + 0.03;
+  const e = 1 - Math.abs(u + lick) / body - sstep(0.62, 1, v) * 0.9 - (noise(x * 0.2, y * 0.13 + flow, 4) - 0.45) * v * 1.3;
+  if (e <= 0) return;
+  const heat = clamp01(e * 1.15 + (1 - v) * 0.25);
+  o.l = 0.62 + 0.38 * sstep(0.12, 0.55, heat);
+  o.a = sstep(0, 0.28, e) * (0.55 + 0.45 * heat) * sstep(0, 0.07, v);
+});
+
+/** A curl of ghostly vapour that thins toward the top. */
+const wispy = (seed: number): Painter => field((x, y, o) => {
+  const v = 1 - y / 44, u = (x - 14) / 14;
+  const c = Math.sin(v * 5.2 + seed) * 0.42 * v, w = 0.1 + 0.42 * Math.sin(Math.PI * Math.pow(v, 0.7)) * (1 - v * 0.6);
+  const e = 1 - Math.abs(u - c) / w - (fbm(x * 0.16 + seed * 9, y * 0.1) - 0.5) * 1.1;
+  if (e <= 0) return;
+  o.l = 0.74 + 0.26 * clamp01(e); o.a = sstep(0, 0.75, e) * sstep(0, 0.12, v) * sstep(1, 0.55, v) * 0.9;
+});
+
+/** An ice crystal cut into flat facets, standing on the bottom edge. */
+const crystal = (lean: number, w0: number): Painter => (c, w, h) => {
+  const cx = w / 2, tx = cx + lean, b = h - 0.3, hw = w0 / 2, sh = h * 0.26;
+  const poly = (p: number[], l: number, a: number) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fillStyle = `rgba(${l},${l},${l},${a})`; c.fill(); };
+  const xl = cx - hw, xr = cx + hw, ml = cx - hw * 0.25 + lean * 0.4;
+  poly([tx, 0.4, tx - hw * 0.8, sh, xl, b, ml, b, ml + lean * 0.3, sh * 1.35], 255, 0.95);
+  poly([tx, 0.4, ml + lean * 0.3, sh * 1.35, ml, b, xr, b, tx + hw * 0.85, sh * 1.15], 190, 0.9);
+  poly([tx, 0.4, ml + lean * 0.3, sh * 1.35, tx + hw * 0.85, sh * 1.15], 232, 0.95);
+  c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 0.45; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(tx, 0.4); c.lineTo(ml + lean * 0.3, sh * 1.35); c.lineTo(ml, b); c.stroke();
+  // trapped light
+  const g = c.createLinearGradient(0, h, 0, h * 0.35); g.addColorStop(0, 'rgba(255,255,255,0.7)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.globalCompositeOperation = 'source-atop'; c.fillStyle = g; c.fillRect(0, 0, w, h);
+};
+
+const rubble = (seed: number): Painter => (c, w, h) => {
+  const r = seeded(seed), P: [number, number][] = [];
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + r() * 0.4, k = 0.36 + r() * 0.12; P.push([w / 2 + Math.cos(a) * w * k, h / 2 + Math.sin(a) * h * k]); }
+  const m: [number, number] = [w * 0.46, h * 0.42];
+  P.forEach((p, i) => {
+    const q = P[(i + 1) % P.length], a = Math.atan2((p[1] + q[1]) / 2 - m[1], (p[0] + q[0]) / 2 - m[0]);
+    const l = Math.round(196 - Math.sin(a) * 58 - Math.cos(a) * 26 + r() * 12);
+    c.beginPath(); c.moveTo(m[0], m[1]); c.lineTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.closePath();
+    c.fillStyle = c.strokeStyle = `rgb(${l},${l},${l})`; c.lineWidth = 0.25; c.fill(); c.stroke();
+  });
+};
+
+/** A drop of water: bright rim, clear body, hard highlight. */
+const bigDrop: Painter = (c, w, h) => {
+  const m = w / 2, r = w * 0.44, y = h - r - 0.3;
+  c.beginPath(); c.moveTo(m, 0.3); c.bezierCurveTo(m + r * 0.35, h * 0.32, m + r, h * 0.42, m + r, y); c.arc(m, y, r, 0, Math.PI); c.bezierCurveTo(m - r, h * 0.42, m - r * 0.35, h * 0.32, m, 0.3); c.closePath();
+  const g = c.createRadialGradient(m - r * 0.2, y - r * 0.2, 0, m, y, r * 1.5); g.addColorStop(0, 'rgba(190,190,190,0.6)'); g.addColorStop(0.62, 'rgba(225,225,225,0.85)'); g.addColorStop(1, '#fff');
+  c.fillStyle = g; c.fill();
+  c.fillStyle = '#fff'; c.beginPath(); c.ellipse(m - r * 0.4, y - r * 0.15, r * 0.2, r * 0.42, 0.35, 0, TAU); c.fill();
+};
+
+const foam = (seed: number): Painter => (c, w, h) => {
+  const r = seeded(seed);
+  for (let i = 0; i < 11; i++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * w * 0.33, R = w * (0.07 + r() * 0.1), x = w / 2 + Math.cos(a) * d, y = h / 2 + Math.sin(a) * d * 0.75;
+    c.fillStyle = 'rgba(235,235,235,0.5)'; c.beginPath(); c.arc(x, y, R, 0, TAU); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 0.35; c.stroke();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(x - R * 0.35, y - R * 0.35, R * 0.28, 0, TAU); c.fill();
+  }
+};
+
+/** A rolling breaker seen from the side: long back, curling lip, foam on the crest (travels to the right). */
+const breaker: Painter = (c, w, h) => {
+  const body = () => {
+    c.beginPath(); c.moveTo(1, h); c.bezierCurveTo(16, h - 1, 22, 5, 41, 4.5);
+    c.bezierCurveTo(52, 4.5, 58, 11, 57, 18.5); c.bezierCurveTo(54, 13.5, 49, 11.5, 45, 14);
+    c.bezierCurveTo(39, 18, 41, 27, 54, h); c.closePath();
+  };
+  const g = c.createLinearGradient(0, 3, 0, h);
+  g.addColorStop(0, 'rgba(255,255,255,0.98)'); g.addColorStop(0.3, 'rgba(205,205,205,0.85)'); g.addColorStop(1, 'rgba(150,150,150,0.5)');
+  c.fillStyle = g; body(); c.fill();
+  c.save(); body(); c.clip(); c.lineCap = 'round';
+  for (let i = 0; i < 6; i++) { // water drawn up the face
+    c.strokeStyle = `rgba(255,255,255,${0.5 - i * 0.05})`; c.lineWidth = 0.7;
+    c.beginPath(); c.moveTo(10 + i * 7, h); c.bezierCurveTo(20 + i * 5, h - 6, 27 + i * 2.6, 12 + i * 1.6, 44 + i, 7 + i * 1.5); c.stroke();
+  }
+  c.restore();
+  const r = seeded(77);
+  for (let i = 0; i < 30; i++) {
+    const t = i / 29, x = 27 + t * 30.5, y = t < 0.6 ? 9.5 - Math.sin((t / 0.6) * Math.PI * 0.5) * 5 : 4.5 + Math.pow((t - 0.6) / 0.4, 1.7) * 14, R = 0.8 + r() * 1.5;
+    dot(c, x + (r() - 0.5) * 2, y + (r() - 0.5) * 2, R, 0.95, 0.4);
+  }
+  for (let i = 0; i < 9; i++) dot(c, 52 + r() * 11, 8 + r() * 14, 0.4 + r() * 0.6, 0.9, 0.4);
+};
+
+/** Jagged current between the two ends of the frame. */
+const filament = (seed: number): Painter => (c, w, h) => {
+  const r = seeded(seed), pts: [number, number][] = [];
+  const mid = (x0: number, y0: number, x1: number, y1: number, d: number, lv: number): void => {
+    if (!lv) { pts.push([x1, y1]); return; }
+    const mx = (x0 + x1) / 2 + (r() - 0.5) * d * 0.5, my = (y0 + y1) / 2 + (r() - 0.5) * d;
+    mid(x0, y0, mx, my, d * 0.55, lv - 1); mid(mx, my, x1, y1, d * 0.55, lv - 1);
+  };
+  pts.push([1, h / 2]); mid(1, h / 2, w - 1, h / 2, h * 0.95, 4);
+  const line = (p: [number, number][], lw: number, a: number) => { c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.lineWidth = lw; c.strokeStyle = `rgba(255,255,255,${a})`; c.stroke(); };
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const [lw, a] of [[4, 0.1], [2.2, 0.25], [0.9, 1]] as const) line(pts, lw, a);
+  for (let k = 0; k < 3; k++) {
+    const [x, y] = pts[3 + Math.floor(r() * (pts.length - 6))], s = r() < 0.5 ? -1 : 1;
+    const br: [number, number][] = [[x, y], [x + 3 + r() * 3, y + s * (1.5 + r() * 2)], [x + 6 + r() * 5, y + s * (2 + r() * 4)]];
+    line(br, 1.6, 0.2); line(br, 0.5, 0.9);
+  }
+};
+
+/** A gust: a few fine hairlines sweeping together along a shallow curve. */
+const gust = (seed: number): Painter => (c, w, h) => {
+  const r = seeded(seed);
+  for (let i = 0; i < 6; i++) {
+    const y = h * (0.42 + i * 0.09), x0 = w * r() * 0.25, x1 = w * (0.74 + r() * 0.25), up = h * (0.45 + r() * 0.35), W = 0.5 + r() * 1.3, m = (x0 + x1) / 2;
+    const g = c.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.65, 'rgba(255,255,255,0.95)'); g.addColorStop(1, 'rgba(255,255,255,0.2)');
+    c.fillStyle = g; c.beginPath(); c.moveTo(x0, y); c.quadraticCurveTo(m, y - up - W, x1, y + h * 0.1); c.quadraticCurveTo(m, y - up + W, x0, y); c.fill();
+  }
+};
+
+const grass = (seed: number, n: number): Painter => (c, w, h) => {
+  const r = seeded(seed);
+  for (let i = 0; i < n; i++) {
+    const x = w * (0.3 + (0.4 * i) / Math.max(1, n - 1)), L = h * (0.55 + r() * 0.4), tip = x + (i / Math.max(1, n - 1) - 0.5) * w * 0.8 + (r() - 0.5) * 2, bw = 0.7 + r() * 0.6;
+    const g = c.createLinearGradient(0, h, 0, h - L); g.addColorStop(0, '#7a7a7a'); g.addColorStop(1, i % 2 ? '#ffffff' : '#d2d2d2');
+    c.fillStyle = g; c.beginPath(); c.moveTo(x - bw, h); c.quadraticCurveTo(x - bw, h - L * 0.55, tip, h - L); c.quadraticCurveTo(x + bw * 1.2, h - L * 0.5, x + bw, h); c.closePath(); c.fill();
+  }
+};
+
+const flower: Painter = (c, w) => {
+  const m = w / 2;
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU - Math.PI / 2, x = m + Math.cos(a) * w * 0.24, y = m + Math.sin(a) * w * 0.24;
+    const g = c.createRadialGradient(m, m, 0, x, y, w * 0.26); g.addColorStop(0, '#b4b4b4'); g.addColorStop(1, '#ffffff');
+    c.fillStyle = g; c.beginPath(); c.ellipse(x, y, w * 0.23, w * 0.17, a, 0, TAU); c.fill();
+  }
+  c.fillStyle = '#ffffff'; c.beginPath(); c.arc(m, m, w * 0.12, 0, TAU); c.fill();
+};
+
+/** Ribbon trails: tail on the left, head on the right. Width is applied by the ribbon, so these fill their frame. */
+const ribbon = (fn: (u: number, v: number, x: number, y: number, o: { l: number; a: number }) => void): Painter =>
+  field((x, y, o) => fn(x / 96, (y / 16) * 2 - 1, x, y, o)); // u 0..1 along, v -1..1 across
+
+const RIBBONS: Record<string, Painter> = {
+  soft: ribbon((u, v, _x, _y, o) => { const e = 1 - v * v; o.l = 0.75 + 0.25 * e; o.a = (Math.pow(e, 2.2) * 0.6 + Math.pow(e, 14) * 0.5) * sstep(0, 0.5, u); }),
+  fire: ribbon((u, v, x, y, o) => {
+    const n = fbm(x * 0.09, y * 0.26 + 3), e = 1 - Math.abs(v) / (0.35 + 0.65 * n) - (1 - u) * (0.2 + n * 0.75);
+    if (e <= 0) return;
+    o.l = 0.66 + 0.34 * sstep(0.25, 0.7, e); o.a = sstep(0, 0.35, e);
+  }),
+  water: ribbon((u, v, x, y, o) => {
+    const n = noise(x * 0.14, y * 0.4), a = Math.abs(v), edge = sstep(0.2, 0.08, Math.abs(a - 0.74 + n * 0.16));
+    const e = sstep(0.95, 0.7, a + n * 0.12);
+    o.l = 0.66 + 0.34 * edge + 0.2 * sstep(0.6, 0.75, noise(x * 0.1 + 9, y * 0.8)); o.a = e * (0.42 + 0.58 * edge) * sstep(0, 0.35, u);
+  }),
+  frost: ribbon((u, v, x, y, o) => {
+    const c = cells(x * 0.22, y * 0.34 + 4), e = 1 - Math.abs(v) - (1 - u) * 0.45 + (noise(x * 0.2, y * 0.3) - 0.5) * 0.7;
+    if (e <= 0) return;
+    const facet = sstep(0.16, 0.03, c);
+    o.l = 0.78 + 0.22 * facet; o.a = sstep(0, 0.6, e) * (0.4 + 0.6 * facet) * sstep(0, 0.25, u);
+  }),
+  dark: ribbon((u, v, x, y, o) => {
+    const n = fbm(x * 0.07 + 20, y * 0.22), e = 1 - Math.abs(v + (n - 0.5) * 0.7) / 0.72 - (1 - u) * n * 0.8;
+    if (e <= 0) return;
+    o.l = 0.55 + 0.45 * sstep(0.5, 0.1, e); o.a = sstep(0, 0.4, e) * 0.95;
+  }),
+  wind: ribbon((u, v, _x, _y, o) => {
+    let a = 0;
+    for (const [c, w, g] of [[0, 0.09, 1], [-0.5, 0.05, 0.75], [0.46, 0.06, 0.8], [0.8, 0.035, 0.5], [-0.82, 0.03, 0.45]]) a += Math.exp(-(((v - c * (0.6 + u * 0.4)) / w) ** 2)) * g;
+    o.l = 1; o.a = (a + Math.pow(1 - v * v, 2) * 0.14) * sstep(0, 0.5, u);
+  }),
+  spark: ribbon((u, v, _x, _y, o) => { const a = Math.abs(v); o.l = 1; o.a = (Math.exp(-((a / 0.13) ** 2)) + Math.exp(-((a / 0.5) ** 2)) * 0.32) * sstep(0, 0.25, u); }),
+};
+
+const FLAMES = 6;
+const PAINT_FRAMES: FrameDef[] = [
+  ...Array.from({ length: FLAMES }, (_, i): FrameDef => ({ name: `flame${i}`, w: 32, h: 48, paint: flame(i, FLAMES) })),
+  ...[1, 2.6, 4.4].map((sd, i): FrameDef => ({ name: `vapor${i}`, w: 28, h: 44, paint: wispy(sd) })),
+  { name: 'breaker', w: 64, h: 32, paint: breaker },
+  { name: 'crystal0', w: 12, h: 28, paint: crystal(0.6, 7) },
+  { name: 'crystal1', w: 12, h: 20, paint: crystal(-2, 6) },
+  { name: 'crystal2', w: 14, h: 22, paint: crystal(3, 6.5) },
+  { name: 'rubble0', w: 10, h: 9, paint: rubble(3) },
+  { name: 'rubble1', w: 8, h: 7, paint: rubble(8) },
+  { name: 'dropBig', w: 6, h: 9, paint: bigDrop },
+  { name: 'foam0', w: 12, h: 10, paint: foam(4) },
+  { name: 'foam1', w: 12, h: 10, paint: foam(19) },
+  { name: 'leafBig0', w: 11, h: 7, paint: leaf(0) },
+  { name: 'leafBig1', w: 9, h: 7, paint: leaf(-0.35, W3) },
+  { name: 'flower', w: 9, h: 9, paint: flower },
+  { name: 'grass0', w: 16, h: 16, paint: grass(2, 6) },
+  { name: 'grass1', w: 12, h: 12, paint: grass(12, 4) },
+  ...[5, 21, 48].map((sd, i): FrameDef => ({ name: `arc${i}`, w: 64, h: 18, paint: filament(sd) })),
+  { name: 'gust0', w: 72, h: 20, paint: gust(6) },
+  { name: 'gust1', w: 72, h: 20, paint: gust(15) },
+  ...Object.entries(RIBBONS).map(([k, paint]): FrameDef => ({ name: `rib_${k}`, w: 96, h: 16, paint })),
+];
+
+// ------------------------------------------------------------------ ground surfaces
+/** An irregular disc seen in perspective. `fn` gets polar coordinates (d: 0 centre .. 1 rim) and world-ish x/y. */
+const surface = (rough: number, fn: (d: number, a: number, x: number, y: number, o: { l: number; a: number }) => void): Painter => field((px, py, o) => {
+  const x = (px - 96) / 92, y = (py - 32) / 29, a = Math.atan2(y, x);
+  const d = Math.hypot(x, y) + (noise(Math.cos(a) * 3 + 9, Math.sin(a) * 3 + 9) - 0.5) * rough;
+  if (d >= 1) return;
+  fn(d, a, x, y, o);
+  o.a *= sstep(1, 0.95, d);
+});
+const rim = (d: number, w: number): number => Math.exp(-(((d - 0.93) / w) ** 2));
+
+const FLOOR_FRAMES: FrameDef[] = ([
+  // embers glowing in the cracks of charred ground
+  ['fire', surface(0.18, (d, _a, x, y, o) => { const e = cells(x * 5.5 + 9 + noise(x * 9, y * 7) * 0.6, y * 3.6 + 4), c = sstep(0.22, 0, e); o.a = 0.26 * (1 - d * 0.4) + c * c * 0.75 * (1.1 - d * 0.5) + rim(d, 0.06) * 0.8; o.l = 0.6 + c * 0.4 + rim(d, 0.06) * 0.3; })],
+  // frost ferns reaching out from the middle, hard icy rim
+  ['frost', surface(0.2, (d, a, x, y, o) => { const f = Math.pow(Math.abs(Math.sin(a * 6 + Math.sin(d * 14) * 0.35)), 14) + Math.pow(Math.abs(Math.sin(a * 13 + d * 16)), 10) * 0.45 * d; o.a = 0.36 + f * 0.6 * sstep(0, 0.2, d) + rim(d, 0.045) * 0.7 + sstep(0.12, 0.02, cells(x * 11, y * 7)) * 0.16; o.l = 0.82 + f * 0.2; })],
+  // caustic light on shallow water
+  ['water', surface(0.07, (d, _a, x, y, o) => { const w = noise(x * 5, y * 4) * 0.9, c = sstep(0.3, 0, cells(x * 6 + w, y * 3.6 + 12 + w)); o.a = 0.42 + c * c * 0.34 + rim(d, 0.035) * 0.7; o.l = 0.66 + c * c * 0.26 + rim(d, 0.05) * 0.4; })],
+  // moss and clover
+  ['grow', surface(0.22, (d, _a, x, y, o) => { const n = fbm(x * 8, y * 5), t = cells(x * 13, y * 8 + 5); o.a = sstep(1.02, 0.5, d + (n - 0.5) * 0.8) * (0.5 + sstep(0, 0.4, t) * 0.4); o.l = 0.5 + sstep(0, 0.45, t) * 0.4 + (n - 0.5) * 0.5; })],
+  // broken, dusty slabs
+  ['earth', surface(0.24, (d, _a, x, y, o) => { const e = cells(x * 4.4 + 2 + noise(x * 8, y * 6) * 0.35, y * 2.9 + 1), c = sstep(0.1, 0.02, e), lip = sstep(0.24, 0.1, e) * (1 - c); o.a = 0.5 * (1 - d * 0.35) + c * 0.45 * (1.1 - d * 0.6); o.l = 0.62 + lip * 0.38 - c * 0.5; })],
+  // a slow whirlpool
+  ['void', surface(0.12, (d, a, x, y, o) => { const s = 0.5 + 0.5 * Math.sin(a * 3 + Math.log(d + 0.06) * 6 + fbm(x * 4, y * 4) * 2); o.a = 0.5 + s * 0.4 * d + rim(d, 0.04) * 0.6; o.l = 0.22 + s * s * 0.6 * sstep(0.05, 0.5, d) + rim(d, 0.045) * 0.7; })],
+  // streaks combed round by the wind
+  ['wind', surface(0.05, (d, a, _x, _y, o) => { const s = noise(d * 20 + Math.sin(a + d * 4) * 1.4, 12 + Math.cos(a * 2 + d * 5) * 1.6) * sstep(0.1, 0.5, d); o.a = Math.pow(s, 2.2) * 0.9 + rim(d, 0.03) * 0.5 * (0.5 + 0.5 * Math.sin(a * 2 + 1)); o.l = 1; })],
+  // sun disc: rays and two fine rings
+  ['light', surface(0, (d, a, _x, _y, o) => { const r = Math.pow(Math.abs(Math.cos(a * 8)), 8) * sstep(0.35, 0.8, d) * 0.45; o.a = 0.5 * (1 - d) + 0.14 + r + rim(d, 0.022) + Math.exp(-(((d - 0.78) / 0.014) ** 2)) * 0.6; o.l = 1; })],
+] as [string, Painter][]).map(([name, paint]) => ({ name, w: 192, h: 64, paint }));
 
 // ------------------------------------------------------------------ number glyphs
 // Three sizes: s = small labels, n = normal numbers, c = crits / banners.
@@ -567,6 +855,8 @@ const SIGIL_FRAMES: FrameDef[] = [
 /** Atlas resolution: soft light needs little, small sprites and glyphs need a lot. */
 const SOFT_RES = 3;
 const PX_RES = 6;
+const PAINT_RES = 4;
+const FLOOR_RES = 2;
 /** Number glyphs are drawn up to ~1.7x during the pop: give them headroom. */
 const NUM_RES = 6;
 
@@ -574,12 +864,22 @@ export function ensureFxTextures(scene: Phaser.Scene): void {
   buildAtlas(scene, SOFT, 512, SOFT_FRAMES, SOFT_RES);
   buildAtlas(scene, PX, 160, PX_FRAMES, PX_RES);
   buildAtlas(scene, SIGIL, 512, SIGIL_FRAMES, SOFT_RES);
+  buildAtlas(scene, PAINT, 256, PAINT_FRAMES, PAINT_RES);
+  buildAtlas(scene, FLOOR, 386, FLOOR_FRAMES, FLOOR_RES);
   const glyphs: FrameDef[] = [];
   for (const set of ['s', 'n', 'c'] as const) for (const ch of NUMBER_CHARS) glyphs.push(...glyphFrames(set, ch));
   buildAtlas(scene, NUM, 600, glyphs, NUM_RES);
 }
 
 export const SMOKE_FRAMES = ['smoke0', 'smoke1', 'smoke2'];
+/** Painted frames in the `fx-paint` atlas. Flames are a seamless 6-frame flipbook (Emit.frames), base on the bottom edge. */
+export const FLAME_FRAMES = ['flame0', 'flame1', 'flame2', 'flame3', 'flame4', 'flame5'];
+export const VAPOR_FRAMES = ['vapor0', 'vapor1', 'vapor2'];
+export const CRYSTAL_FRAMES = ['crystal0', 'crystal1', 'crystal2'];
+export const ARC_FRAMES = ['arc0', 'arc1', 'arc2'];
+export const GUST_FRAMES = ['gust0', 'gust1'];
+export const RUBBLE_FRAMES = ['rubble0', 'rubble1'];
+export const FOAM_FRAMES = ['foam0', 'foam1'];
 
 /** Pen advance (world units) after a glyph frame, including a little outline overlap. */
 export function glyphAdvance(set: GlyphSet, ch: string): number {

@@ -15,6 +15,8 @@ export interface NumberSpec {
   status?: StatusId;
   big?: boolean;
   color?: number;
+  /** Side the blow was going (-1 / 1): the number is knocked that way. */
+  push?: number;
 }
 
 interface Pop {
@@ -56,7 +58,7 @@ export class DamageNumbers {
   private containerPool: Phaser.GameObjects.Container[] = [];
   private clock = 0;
 
-  constructor(private scene: Phaser.Scene, private layer: Layer) {}
+  constructor(private scene: Phaser.Scene, private layer: Layer, private banners: Layer = layer) {}
 
   spawn(spec: NumberSpec): void { this.make(spec); }
 
@@ -89,7 +91,7 @@ export class DamageNumbers {
 
     const c = this.containerPool.pop() ?? this.scene.make.container({}, false);
     c.setVisible(true).setActive(true).setAlpha(1).setScale(1).setRotation(0);
-    this.layer.add(c);
+    (spec.kind === 'banner' ? this.banners : this.layer).add(c); // skill names stay above an ultimate's dimmed screen
 
     const chars = spec.text.toUpperCase().split('').filter((ch) => CHARSET.has(ch));
     let width = 0;
@@ -130,7 +132,7 @@ export class DamageNumbers {
     const pop: Pop = {
       c, imgs, glow, width, age: 0, life,
       x: spec.x + (isLabel ? 0 : (Math.random() - 0.5) * 10), y: baseY,
-      vx: isLabel ? 0 : (Math.random() - 0.5) * 24, vy: spec.kind === 'heal' ? -52 : isLabel ? -26 : -130, gy: spec.kind === 'heal' ? 30 : isLabel ? 0 : 215,
+      vx: isLabel ? 0 : (Math.random() - 0.5) * 24 + (spec.push ?? 0) * (spec.kind === 'crit' ? 34 : 20), vy: spec.kind === 'heal' ? -52 : isLabel ? -26 : -130, gy: spec.kind === 'heal' ? 30 : isLabel ? 0 : 215,
       kind: spec.kind, targetId: spec.targetId, born: now, baseScale: spec.big ? 1.25 : 1, big: set === 'c', hold: true, tagged: !!spec.status && !isLabel, lift: 0, liftShown: 0,
     };
     if (!under && !isLabel) {

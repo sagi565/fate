@@ -56,7 +56,7 @@ const RECOIL = new SpringKind(20, 0.62);
 
 const DEG = Math.PI / 180;
 const RUN_SPEED = 140;
-/** scaleY never leaves this range: faces stay readable, and the rank aura reads displayHeight. */
+/** scaleY never leaves this range: faces stay readable. */
 const MIN_S = -0.19, MAX_S = 0.17;
 const MAX_LEAN = 15 * DEG;
 const TURN_MS = 110;

@@ -5,10 +5,12 @@ import Phaser from 'phaser';
 import type { Element, ProjectileSnap, SummonSnap, VisualBase, ZoneSnap } from '@fate/shared';
 import { FxCtx, makeStyle, particleLook, pick, rnd, type Style } from './kit';
 import { darken, hexToInt, lighten, mix } from './color';
-import { isGrown, motionStyle, playVisualLoop, visualFrame, visualTexture } from './visuals';
+import { isGrown, motionStyle, playVisualLoop, restScale, visualFrame, visualTexture } from './visuals';
 import { impact } from './moments';
 import { impactFx, motionOffset, newMotion, newTrail, trailStep, bolt, type MotionState, type SkinnedStyle, type TrailState } from './signature';
 import { resolveSkillStyle, type Motion, type SkillStyle } from './style';
+import type { Ribbon, RibbonOpts } from './particles';
+import { ARC_FRAMES, CRYSTAL_FRAMES, FLAME_FRAMES, FLOOR, GUST_FRAMES, PAINT, RUBBLE_FRAMES, SMOKE_FRAMES, VAPOR_FRAMES } from './textures';
 
 interface Smooth { px: number; py: number; cx: number; cy: number; vx: number; vy: number; at: number; dx: number; dy: number }
 
@@ -42,10 +44,29 @@ interface ProjView {
   aura: Phaser.GameObjects.Image[];
   spin: number; age: number; lastX: number; lastY: number; seen: number;
   tr: TrailState; mo: MotionState; fxAcc: number;
+  el: string; ribbon: Ribbon | null;
+  /** light thrown on the ground below (energy) or a shadow (solid objects) */
+  floor: Phaser.GameObjects.Image; floorY: number; probe: number;
 }
 
 const ENERGY: ReadonlySet<VisualBase> = new Set(['orb', 'fireball', 'bolt', 'star', 'flame', 'bubble']);
 const skinMotionNeedsCaster = (m: Motion): boolean => m === 'orbit' || m === 'beam' || m === 'chain';
+const elementOf = (st: Style): string => (st.element === 'none' ? elementFromColor(st.primary) : st.element);
+
+/** What a flying thing drags through the air, by element. `tier` is the caster's rank, 0 (E) .. 5 (S). */
+function wake(el: string, st: Style, size: number, tier: number): RibbonOpts {
+  const k = size * (0.8 + tier * 0.08), ms = 170 + tier * 26, hot = lighten(st.glow, 0.45);
+  switch (el) {
+    case 'fire': return { frame: 'rib_fire', width: 15 * k, ms: ms * 0.95, head: mix(st.glow, 0xfff0b0, 0.6), tail: darken(st.primary, 0.15), wave: 3.5, waveHz: 3.2, alpha: 0.95 };
+    case 'water': return { frame: 'rib_water', width: 12 * k, ms: ms * 1.15, head: hot, tail: st.primary, wave: 3, waveHz: 2, alpha: 0.9, blend: 'normal' };
+    case 'ice': return { frame: 'rib_frost', width: 13 * k, ms: ms * 1.2, head: 0xffffff, tail: st.primary, alpha: 0.9 };
+    case 'lightning': return { frame: 'rib_spark', width: 12 * k, ms: ms * 0.8, head: hot, tail: st.primary, jag: 3.6 * size };
+    case 'wind': return { frame: 'rib_wind', width: 17 * k, ms: ms * 1.25, head: hot, tail: st.primary, wave: 2.5, waveHz: 1.6, alpha: 0.85 };
+    case 'dark': case 'void': return { frame: 'rib_dark', width: 15 * k, ms: ms * 1.25, head: lighten(st.primary, 0.25), tail: darken(st.primary, 0.75), wave: 4, waveHz: 1.7, alpha: 0.85, blend: 'normal' };
+    case 'earth': return { frame: 'rib_dark', width: 11 * k, ms: ms * 0.9, head: mix(st.primary, 0xe8dcc4, 0.55), tail: mix(st.primary, 0x8a7a64, 0.6), wave: 1.5, alpha: 0.6, blend: 'normal' };
+    default: return { frame: 'rib_soft', width: 11 * k, ms, head: hot, tail: st.primary, wave: el === 'spirit' || el === 'nature' ? 3 : 0, waveHz: 1.8, alpha: 0.9 };
+  }
+}
 function hashId(id: string): number { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return h >>> 0; }
 function ctx_emitBeam(ctx: FxCtx, mx: number, my: number, ang: number, len: number, w: number, tint: number, a: number, life: number, owner?: string): void {
   ctx.p.emit({ frame: 'beam', x: mx, y: my, rot: ang + Math.PI / 2, life, scale: [w / 16, (w * 0.2) / 16], scaleY: (len / 64) / (w / 16), alpha: [a, 0], tint, blend: 'add', layer: 'entities', owner });
@@ -56,16 +77,48 @@ interface SummonView {
   snap: SummonSnap; style: Style; m: Smooth;
   sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image;
   bar: Phaser.GameObjects.Graphics;
-  age: number; seen: number; lastAnim: string; pulse: number; phase: number; baseScale: number; mirror: boolean;
+  age: number; seen: number; lastAnim: string; pulse: number; phase: number; baseScale: number; baseY: number; mirror: boolean;
+  /** -1..1 eased facing (turns through its edge), smoothed ground speed, stride/hop phase, ms since the attack began */
+  turn: number; vx: number; lastX: number; stride: number; attack: number; lean: number;
 }
+const FLYERS: ReadonlySet<VisualBase> = new Set(['orb', 'cloud', 'star', 'wing', 'note', 'book', 'feather', 'bubble', 'flame', 'fireball', 'ring', 'bolt']);
 
 // ============================================================================ zones
 interface ZoneView {
   snap: ZoneSnap; style: Style;
-  decal: Phaser.GameObjects.Image; edge: Phaser.GameObjects.Image; extra: Phaser.GameObjects.Image[];
-  props: { img: Phaser.GameObjects.Image; phase: number; baseY: number }[];
+  kind: ZoneKind;
+  decal: Phaser.GameObjects.Image; edge: Phaser.GameObjects.Image;
+  imgs: Phaser.GameObjects.Image[];
+  /** animates the pieces that live as long as the zone: (seconds, presence 0..1) */
+  parts: ((t: number, life: number) => void)[];
   age: number; seen: number; emitAcc: number; fading: number;
 }
+
+type ZoneKind = 'fire' | 'frost' | 'water' | 'grow' | 'earth' | 'void' | 'wind' | 'light' | 'storm';
+function zoneKind(v: VisualBase, el: string): ZoneKind {
+  switch (v) {
+    case 'flame': case 'fireball': return 'fire';
+    case 'vine': case 'plant': case 'leaf': case 'tree': case 'seed': return 'grow';
+    case 'spike': case 'rock': case 'wall': return 'earth';
+    case 'bubble': case 'wave': return 'water';
+    case 'beam': case 'star': return 'light';
+    case 'skull': return 'void';
+    case 'bolt': return 'storm';
+    case 'shard': return el === 'earth' || el === 'metal' ? 'earth' : 'frost';
+  }
+  switch (el) {
+    case 'fire': return 'fire'; case 'water': return 'water'; case 'ice': return 'frost'; case 'nature': return 'grow';
+    case 'earth': case 'metal': return 'earth'; case 'lightning': return 'storm'; case 'dark': case 'void': return 'void'; case 'wind': return 'wind';
+    default: return 'light';
+  }
+}
+const FLOOR_LOOK: Record<ZoneKind, { frame: string; add: boolean; alpha: number }> = {
+  fire: { frame: 'fire', add: true, alpha: 0.85 }, frost: { frame: 'frost', add: false, alpha: 0.85 }, water: { frame: 'water', add: false, alpha: 0.8 },
+  grow: { frame: 'grow', add: false, alpha: 0.9 }, earth: { frame: 'earth', add: false, alpha: 0.9 }, void: { frame: 'void', add: false, alpha: 0.9 },
+  wind: { frame: 'wind', add: true, alpha: 0.7 }, light: { frame: 'light', add: true, alpha: 0.6 }, storm: { frame: 'light', add: true, alpha: 0.45 },
+};
+/** 0..1 with a springy overshoot, for things that burst out of the ground. */
+const sprout = (k: number): number => (k <= 0 ? 0 : k >= 1 ? 1 : 1 + 2.4 * Math.pow(k - 1, 3) + 1.4 * Math.pow(k - 1, 2));
 
 export class EntityFx {
   private proj = new Map<string, ProjView>();
@@ -140,11 +193,18 @@ export class EntityFx {
       const core = ctx.scene.make.image({ x: s.x, y: s.y, key: 'fx-soft', frame: 'core' }, false).setBlendMode(Phaser.BlendModes.ADD).setTint(lighten(style.glow, 0.6)).setAlpha(0.9);
       layer.add(halo); aura.push(halo, core);
     }
+    const el = elementOf(style), lit = ENERGY.has(s.visual) || el === 'fire' || el === 'lightning' || el === 'light';
+    const floor = ctx.scene.make.image({ x: s.x, y: s.y, key: 'fx-soft', frame: 'glow' }, false).setVisible(false);
+    if (lit) floor.setBlendMode(Phaser.BlendModes.ADD).setTint(style.primary); else floor.setTint(0x000000);
+    ctx.p.layers.ground.add(floor);
+    const opts = wake(el, style, Math.max(0.6, Math.min(2.4, s.size || 1)) * skin.scale, style.tier ?? 2);
+    if (skin.trail === 'none') { opts.width *= 0.6; opts.ms *= 0.5; opts.alpha = 0.5; }
     layer.add(glow); layer.add(sprite);
     if (aura[1]) layer.add(aura[1]);
     const v: ProjView = {
       snap: s, style, skin: { ...skin, motion }, m: smoothInit(s.x, s.y, s.vx, s.vy), sprite, glow, extras, aura, spin: s.rot, age: 0, lastX: s.x, lastY: s.y, seen: this.pFrame,
       tr: newTrail(s.x, s.y), mo: newMotion(s.x, s.y, skin.seed + hashId(s.id)), fxAcc: 0,
+      el, ribbon: motion === 'beam' ? null : ctx.p.ribbon(opts), floor, floorY: NaN, probe: 0,
     };
     v.mo.blinkAt = -1e9;
     ctx.p.emit({ frame: 'core', x: s.x, y: s.y, life: 120, scale: [0.6, 0.2], tint: 0xffffff, blend: 'add' });
@@ -181,7 +241,12 @@ export class EntityFx {
         break;
       }
     }
-    v.sprite.destroy(); v.glow.destroy();
+    this.dropProjectile(v);
+  }
+
+  private dropProjectile(v: ProjView): void {
+    v.sprite.destroy(); v.glow.destroy(); v.floor.destroy();
+    v.ribbon?.end();
     for (const e of v.extras) e.destroy();
     for (const e of v.aura) e.destroy();
   }
@@ -227,23 +292,47 @@ export class EntityFx {
       const style = motionStyle(s.visual);
       const sgn = s.vx < 0 ? -1 : 1;
       let rot: number;
+      const energy = v.aura.length > 0, left = Math.cos(shown) < 0;
       if (skin.motion === 'spin' || skin.motion === 'boomerang') { v.spin += dt * (skin.motion === 'spin' ? 24 : 18) * sgn; rot = v.spin; }
       else if (style === 'spin') { v.spin += dt * (10 + speed / 40) * sgn; rot = v.spin; }
       else if (style === 'align') rot = shown;
       else if (style === 'flutter') rot = Math.sin(v.age / 90) * 0.5;
-      else rot = s.rot;
+      else if (s.visual === 'flame') rot = shown - Math.PI / 2; // the tip streams behind
+      else if (energy) rot = shown;
+      else rot = Math.sin(v.age / 130 + v.mo.phase) * 0.16 + (left ? -0.12 : 0.12);
       const born = Math.min(1, v.age / 90);
       const sc = size * skin.scale * (0.6 + 0.4 * born) * (skin.motion === 'spin' ? 1.15 : 1);
-      v.sprite.setPosition(x, y).setRotation(rot).setScale(sc).setFlipY(style === 'align' && Math.cos(shown) < 0 && s.visual !== 'beam' && s.visual !== 'bolt');
+      // believable matter: flight stretches soft things along their path, and each element has its own restlessness
+      const soft = style === 'align' || energy, pace = soft ? Math.min(0.42, speed / 1300) * born : 0;
+      let fx = 1 + pace, fy = 1 - pace * 0.4, jx = 0, jy = 0;
+      if (soft) switch (v.el) {
+        case 'fire': { const n = Math.sin(v.age / 27 + v.mo.phase) * 0.5 + Math.sin(v.age / 15) * 0.5; fx *= 1 + n * 0.1; fy *= 1 - n * 0.13; break; }
+        case 'water': { const n = Math.sin(v.age / 62 + v.mo.phase) * 0.15; fx *= 1 + n; fy *= 1 - n; break; }
+        case 'lightning': { const n = Math.random(); fx *= 0.92 + n * 0.22; jx = rnd(-1, 1) * size; jy = rnd(-1.3, 1.3) * size; break; }
+        case 'dark': case 'void': { const n = Math.sin(v.age / 95) * 0.1; fx *= 1 + n; fy *= 1 + n; break; }
+      }
+      if (s.visual === 'flame') { const t = fx; fx = fy; fy = t; }
+      v.sprite.setPosition(x + jx, y + jy).setRotation(rot).setScale(sc * fx, sc * fy).setFlipY(style === 'align' && left && s.visual !== 'beam' && s.visual !== 'bolt')
+        .setFlipX(style === 'bob' && !energy && left);
       if (style === 'bob') v.sprite.y += Math.sin(v.age / 120) * 1.5;
-      if (s.visual === 'beam' || s.visual === 'bolt') v.sprite.setScale(sc * 1.4, sc);
+      if (s.visual === 'beam' || s.visual === 'bolt') v.sprite.setScale(sc * 1.4 * fx, sc * fy);
       const pulse = 0.85 + Math.sin(v.age / 60) * 0.15;
       v.glow.setPosition(x, y).setScale((0.45 + size * 0.25) * pulse * skin.scale).setAlpha(s.visual === 'ball' ? 0.22 : 0.55);
       if (v.aura.length) {
         const br = 0.9 + Math.sin(v.age / 45 + v.mo.phase) * 0.1;
-        v.aura[0].setPosition(x, y).setScale(0.32 * size * skin.scale * br).setAlpha(0.38 * born);
-        v.aura[1].setPosition(x, y).setScale(0.42 * size * skin.scale * (1.05 - br * 0.1)).setAlpha(0.85 * born);
+        const h0 = 0.32 * size * skin.scale * br;
+        v.aura[0].setPosition(x, y).setRotation(shown).setScale(h0 * (1 + pace * 1.4), h0).setAlpha(0.38 * born);
+        v.aura[1].setPosition(x, y).setScale(0.36 * size * skin.scale * (1.05 - br * 0.1)).setAlpha((v.el === 'lightning' || v.el === 'light' ? 0.7 : 0.42) * born);
       }
+      // light (or shadow) on the ground below, sharper and stronger the lower it flies
+      v.probe -= dtMs;
+      if (v.probe <= 0) { v.probe = 60; v.floorY = ctx.groundAt?.(x, y - 4) ?? NaN; }
+      const drop = v.floorY - y;
+      if (drop < 130 && drop > -8) {
+        const near = 1 - Math.max(0, drop) / 130, lit = v.floor.blendMode === Phaser.BlendModes.ADD;
+        const w = lit ? (0.7 + (1 - near) * 0.7) * size : v.sprite.displayWidth / 64 * (0.9 + (1 - near) * 0.5);
+        v.floor.setVisible(true).setPosition(x, v.floorY).setScale(w, w * (lit ? 0.26 : 0.2)).setAlpha((lit ? 0.85 * pulse : 0.4) * near * near * born);
+      } else v.floor.setVisible(false);
 
       // ---- motion dressing
       v.fxAcc += dtMs;
@@ -306,7 +395,9 @@ export class EntityFx {
         default: break;
       }
 
-      trailStep(ctx, skin.trail, v.tr, x, y, dtMs, v.style, size, owner, v.sprite);
+      if (v.ribbon) { if (Math.hypot(ddx, ddy) > 60) v.ribbon.cut(); v.ribbon.push(x, y); }
+      // our ribbon already is the 'ribbon' trail; the other kinds shed their own material around it
+      trailStep(ctx, v.ribbon && skin.trail === 'ribbon' ? 'none' : skin.trail, v.tr, x, y, dtMs, v.style, size, owner, v.sprite);
       if (Math.random() < dtMs / 90) {
         const look = particleLook(v.style, 0.9), back = dir + Math.PI;
         ctx.p.emit({ ...look, x: x + rnd(-2, 2), y: y + rnd(-2, 2), vx: Math.cos(back) * rnd(20, 60) + rnd(-15, 15), vy: Math.sin(back) * rnd(20, 60) + rnd(-15, 15),
@@ -346,7 +437,7 @@ export class EntityFx {
       // shadow clone: a living copy of the caster that mirrors its animation frame
       const o = owner.sprite;
       sprite = ctx.scene.make.sprite({ x: s.x, y: fy, key: o.texture.key, frame: o.frame.name }, false).setOrigin(o.originX, o.originY);
-      sprite.setScale(o.scaleX, o.scaleY);
+      sprite.setScale(restScale(o));
       mirror = true;
     } else {
       const key = visualTexture(ctx.scene, s.visual, s.color, style.secondary);
@@ -358,7 +449,8 @@ export class EntityFx {
     const glow = ctx.scene.make.image({ x: s.x, y: fy, key: 'fx-soft', frame: 'glow' }, false).setBlendMode(Phaser.BlendModes.ADD).setTint(style.glow).setAlpha(0);
     const bar = ctx.scene.make.graphics({}, false);
     ctx.p.layers.ground.add(shadow); layer.add(glow); layer.add(sprite); ctx.p.layers.front.add(bar);
-    const v: SummonView = { snap: s, style, m: smoothInit(s.x, s.y), sprite, shadow, glow, bar, age: 0, seen: this.sFrame, lastAnim: s.anim, pulse: 0, phase: rnd(0, 6), baseScale: sprite.scaleX, mirror };
+    const v: SummonView = { snap: s, style, m: smoothInit(s.x, s.y), sprite, shadow, glow, bar, age: 0, seen: this.sFrame, lastAnim: s.anim, pulse: 0, phase: rnd(0, 6), baseScale: sprite.scaleX, baseY: sprite.scaleY, mirror,
+      turn: s.facing < 0 ? -1 : 1, vx: 0, lastX: s.x, stride: rnd(0, 6), attack: 1e4, lean: 0 };
 
     // entrance
     if (s.visual === 'clone' || s.visual === 'beast') {
@@ -416,37 +508,79 @@ export class EntityFx {
           if (t < 0.6) { const k = 1 - Math.pow(1 - t / 0.6, 3); sy = k * 1.16; sx = 0.5 + 0.4 * k; }
           else { const k = (t - 0.6) / 0.4; sy = 1.16 - 0.16 * k - Math.sin(k * Math.PI) * 0.06; sx = 0.9 + 0.1 * k + Math.sin(k * Math.PI) * 0.12; }
           if (Math.random() < dtMs / 60) ctx.p.emit({ frame: pick(['chip', 'dust', 'p2']), atlas: 'px', x: x + rnd(-10, 10), y: fy - 1, vx: rnd(-70, 70), vy: rnd(-120, -40), ay: 500, life: rnd(300, 500), tint: pick([0x7a5a3a, 0x5a4028]) });
-        } else { const e = Phaser.Math.Easing.Back.Out(t, 3); sx = sy = e; }
+        } else { const e = Phaser.Math.Easing.Back.Out(t, 1.7); sy = e; sx = 0.6 + 0.4 * e + Math.sin(t * Math.PI) * 0.12; }
       }
       // react to animation changes
       if (s.anim !== v.lastAnim) {
-        if (s.anim === 'attack') { v.pulse = 1; ctx.styled(v.style, x + s.facing * 12, fy - 20, 4, { speed: 100, dir: s.facing > 0 ? 0 : Math.PI, spread: 0.8, owner: s.ownerId }); }
+        if (s.anim === 'attack') { v.pulse = 1; v.attack = 0; ctx.styled(v.style, x + s.facing * 12, fy - 20, 4, { speed: 100, dir: s.facing > 0 ? 0 : Math.PI, spread: 0.8, owner: s.ownerId }); }
         if (s.anim === 'hit') { v.pulse = -1; }
         v.lastAnim = s.anim;
       }
-      if (v.pulse > 0) { sx *= 1 + 0.18 * v.pulse; sy *= 1 - 0.12 * v.pulse; v.pulse = Math.max(0, v.pulse - dtMs / 160); }
+      if (v.pulse > 0) { v.pulse = Math.max(0, v.pulse - dtMs / 160); }
       const hitFlash = v.pulse < 0;
       if (v.pulse < 0) v.pulse = Math.min(0, v.pulse + dtMs / 140);
 
       const idle = Math.sin(v.age / 420 + v.phase);
-      const spr = v.sprite;
-      const flying = s.visual === 'orb' || s.visual === 'cloud' || s.visual === 'star' || s.visual === 'wing' || s.visual === 'note' || s.visual === 'book' || s.visual === 'feather';
-      const hover = flying ? 10 + idle * 3 : 0;
+      const spr = v.sprite, dt = Math.max(1, dtMs) / 1000;
+      const flying = FLYERS.has(s.visual), rooted = s.visual === 'wall' || s.visual === 'rock' || s.visual === 'spike';
+      v.vx += ((x - v.lastX) / dt - v.vx) * Math.min(1, dt * 12); v.lastX = x;
+      const pace = Math.min(1, Math.abs(v.vx) / 110), dir = s.facing < 0 ? -1 : 1;
+      // turning takes a moment and passes through the thin edge-on view
+      v.turn += Math.sign(dir - v.turn) * Math.min(Math.abs(dir - v.turn), dt * 11);
+      const side = v.turn < 0 ? -1 : 1;
+      let lift = 0, ox = 0, lean = 0;
+      if (flying) {
+        lift = 10 + idle * 3 + Math.sin(v.age / 210 + v.phase) * 0.8;
+        lean = v.vx / 420 + Math.sin(v.age / 610 + v.phase) * 0.05;
+      } else if (rooted) {
+        lean = 0;
+      } else if (pace > 0.12 && !v.mirror) {
+        // every stride leaves the ground and lands with weight; plants waddle, beasts bound, the rest hop
+        const before = Math.floor(v.stride / Math.PI);
+        v.stride += dt * (s.visual === 'beast' ? 11 : grown ? 9 : 10) * (0.6 + 0.4 * pace);
+        const up = Math.abs(Math.sin(v.stride)), h = s.visual === 'beast' ? 3.4 : grown ? 2.6 : 5.5;
+        lift = up * h * pace;
+        const land = Math.pow(1 - up, 3) * 0.13 * pace; sy *= 1 - land + up * 0.04 * pace; sx *= 1 + land;
+        lean = (v.vx / 1100) + (grown ? Math.sin(v.stride) * 0.09 : s.visual === 'beast' ? Math.cos(v.stride) * 0.045 * dir : 0);
+        if (Math.floor(v.stride / Math.PI) !== before && v.age > enter) ctx.p.emit({ frame: pick(SMOKE_FRAMES), x: x - dir * 5, y: fy - 2, vx: -dir * rnd(8, 24), vy: rnd(-14, -5), drag: 3, life: rnd(300, 460), scale: [0.07, 0.2], scaleEase: 'out', alpha: [0.5, 0], rot: rnd(0, 6), tint: 0xd8ccb8, layer: 'entities', owner: s.ownerId });
+      } else if (grown) {
+        // rooted sway: the wind comes in slow gusts
+        lean = Math.sin(v.age / 700 + v.phase) * 0.035 * (1 + 0.6 * Math.sin(v.age / 2300 + v.phase)); sy *= 1 + idle * 0.018; sx *= 1 - idle * 0.012;
+      } else if (!v.mirror) {
+        // breathing, with a small impatient hop now and then
+        sy *= 1 + idle * 0.025; sx *= 1 - idle * 0.018;
+        const hop = (v.age + v.phase * 400) % 2100;
+        if (hop < 420) { const q = hop / 420; if (q < 0.22) { const k = Math.sin((q / 0.22) * Math.PI) * 0.1; sy *= 1 - k; sx *= 1 + k; } else if (q < 0.8) lift = Math.sin(((q - 0.22) / 0.58) * Math.PI) * 5; else { const k = Math.sin(((q - 0.8) / 0.2) * Math.PI) * 0.12; sy *= 1 - k; sx *= 1 + k; } }
+      }
+      // attack: gather back, snap forward, settle
+      v.attack += dtMs;
+      if (v.attack < 340 && !rooted) {
+        const q = v.attack / 340, reach = grown || flying ? 4 : 9;
+        const push = q < 0.24 ? -0.45 * Math.sin((q / 0.24) * Math.PI * 0.5) : q < 0.42 ? -0.45 + 1.45 * ((q - 0.24) / 0.18) : Math.pow(1 - (q - 0.42) / 0.58, 2);
+        ox += dir * reach * push; lean += dir * push * (grown ? 0.2 : 0.14);
+        sx *= 1 + push * 0.1; sy *= 1 - push * 0.07;
+      }
+      if (spr instanceof Phaser.GameObjects.Sprite && spr.anims.currentAnim) {
+        // four legs only gallop while it travels; a boulder only rolls
+        if (s.visual === 'beast' || s.visual === 'rock') { if (pace > 0.12) spr.anims.timeScale = 0.6 + pace * 0.6; else { spr.anims.timeScale = 0; spr.anims.setProgress(0); } }
+      }
+      if (hitFlash) { ox += Math.sin(v.age / 9) * 2.2 * -v.pulse; lean -= dir * 0.12 * -v.pulse; }
+      v.lean += (lean - v.lean) * Math.min(1, dt * 20);
+      const hover = lift;
       if (v.mirror) {
         const o = ctx.resolve(s.ownerId)?.sprite;
         if (o && spr instanceof Phaser.GameObjects.Sprite) {
           spr.setTexture(o.texture.key, o.frame.name);
-          v.baseScale = Math.abs(o.scaleX);
+          v.baseScale = v.baseY = restScale(o); // the clone does its own squashing
         }
-        spr.setTint(mix(v.style.primary, 0xffffff, 0.72)).setAlpha(0.92);
+        spr.setTint(mix(v.style.primary, 0xffffff, 0.72)).setAlpha(0.88 + Math.sin(v.age / 160 + v.phase) * 0.06);
       }
-      spr.setPosition(x, fy - hover);
-      spr.setScale(v.baseScale * sx * (s.facing < 0 && !v.mirror ? 1 : 1), v.baseScale * sy * (grown ? 1 + idle * 0.015 : 1));
-      if (!v.mirror) spr.setFlipX(s.facing < 0);
-      if (grown && s.visual !== 'wall' && s.visual !== 'rock') spr.setRotation(Math.sin(v.age / 700 + v.phase) * 0.035);
+      spr.setPosition(x + ox, fy - hover).setRotation(v.lean).setFlipX(side < 0);
+      spr.setScale(v.baseScale * sx * Math.max(0.22, Math.abs(v.turn)), v.baseY * sy);
       if (!v.mirror) { if (hitFlash) spr.setTintFill(0xffffff); else spr.clearTint(); }
-      v.shadow.setPosition(x, fy).setScale(Math.max(0.3, spr.displayWidth / 64) * 0.9, 0.16).setAlpha(0.32 * Math.min(1, v.age / 200) * (flying ? 0.6 : 1));
-      v.glow.setPosition(x, fy - spr.displayHeight * 0.45 - hover).setScale(spr.displayWidth / 64 * 1.3, spr.displayHeight / 64 * 1.1).setAlpha(0.1 + 0.04 * idle);
+      const high = 1 - Math.min(0.5, hover / 28);
+      v.shadow.setPosition(x + ox, fy).setScale(Math.max(0.3, spr.width * v.baseScale / 64) * 0.9 * high, 0.16 * high).setAlpha(0.34 * Math.min(1, v.age / 200) * high);
+      v.glow.setPosition(x, fy - spr.displayHeight * 0.45 - hover).setScale(spr.displayWidth / 64 * 1.3, spr.displayHeight / 64 * 1.1).setAlpha((flying ? 0.24 : 0.1) + 0.05 * idle);
 
       // ambient particles: leaves drift off trees, sparkles orbit spirits
       if (Math.random() < dtMs / (grown ? 380 : 520)) {
@@ -480,45 +614,135 @@ export class EntityFx {
   private createZone(s: ZoneSnap): ZoneView {
     const { ctx } = this;
     const style = this.styleFor(s.ownerId, s.color);
-    const fy = ctx.feetY(s.y);
-    const decal = ctx.scene.make.image({ x: s.x, y: fy, key: 'fx-soft', frame: 'decal' }, false).setBlendMode(Phaser.BlendModes.ADD).setTint(style.primary);
-    const edge = ctx.scene.make.image({ x: s.x, y: fy, key: 'fx-soft', frame: 'shock' }, false).setBlendMode(Phaser.BlendModes.ADD).setTint(style.glow);
+    const fy = ctx.feetY(s.y), r = s.radius, el = elementOf(style), kind = zoneKind(s.visual, el), look = FLOOR_LOOK[kind];
+    const decal = ctx.scene.make.image({ x: s.x, y: fy, key: FLOOR, frame: look.frame }, false).setBlendMode(look.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL)
+      .setTint(kind === 'frost' ? lighten(style.primary, 0.45) : kind === 'grow' ? mix(style.primary, 0x4a8a38, 0.45) : kind === 'earth' ? mix(style.primary, 0xa08a6c, 0.5) : kind === 'void' ? style.primary : lighten(style.primary, 0.12)).setAlpha(0);
+    const edge = ctx.scene.make.image({ x: s.x, y: fy, key: 'fx-soft', frame: 'shock' }, false).setBlendMode(Phaser.BlendModes.ADD).setTint(style.glow).setAlpha(0);
     ctx.p.layers.ground.add(decal); ctx.p.layers.ground.add(edge);
-    const v: ZoneView = { snap: s, style, decal, edge, extra: [], props: [], age: 0, seen: this.zFrame, emitAcc: 0, fading: 0 };
-    const r = s.radius;
-    const addProp = (vis: VisualBase, x: number, y: number, rot = 0, layer: 'ground' | 'entities' = 'entities', scale = 1) => {
-      const vk = visualTexture(ctx.scene, vis, s.color, style.secondary);
-      const img = ctx.scene.make.sprite({ x, y, key: vk, frame: visualFrame(ctx.scene, vk) }, false).setOrigin(0.5, 1).setRotation(rot).setScale(0);
-      playVisualLoop(ctx.scene, img, vk);
-      ctx.p.layers[layer].add(img);
-      ctx.scene.tweens.add({ targets: img, scale, duration: 260, delay: rnd(0, 200), ease: 'Back.easeOut' });
-      v.props.push({ img, phase: rnd(0, 6), baseY: y });
+    const v: ZoneView = { snap: s, style, kind, decal, edge, imgs: [], parts: [], age: 0, seen: this.zFrame, emitAcc: 0, fading: 0 };
+    const add = (atlas: string, frame: string, layer: 'ground' | 'behind' | 'entities' | 'front', tint: number, blend = Phaser.BlendModes.NORMAL as number, oy = 1): Phaser.GameObjects.Image => {
+      const img = ctx.scene.make.image({ x: s.x, y: fy, key: atlas, frame }, false).setOrigin(0.5, oy).setBlendMode(blend).setTint(tint).setScale(0);
+      ctx.p.layers[layer].add(img); v.imgs.push(img);
+      return img;
     };
-    switch (s.visual) {
-      case 'beam': case 'star': {
-        // judgment pillar: a column of light from the sky
-        const outer = ctx.scene.make.image({ x: s.x, y: fy + 6, key: 'fx-soft', frame: 'shaft' }, false).setOrigin(0.5, 1).setBlendMode(Phaser.BlendModes.ADD).setTint(style.glow);
-        const inner = ctx.scene.make.image({ x: s.x, y: fy + 6, key: 'fx-soft', frame: 'beam' }, false).setOrigin(0.5, 1).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffffff);
-        ctx.p.layers.front.add(outer); ctx.p.layers.front.add(inner);
-        v.extra.push(outer, inner);
+    /** Evenly spread, jittered positions -1..1; the first two pin the edges so the zone's reach is always readable. */
+    const spread = (n: number, i: number): number => (i === 0 ? -0.95 : i === 1 ? 0.95 : -0.85 + (1.7 * (i - 2 + Math.random())) / Math.max(1, n - 2));
+    /** Things that push out of the ground one after another from the middle outwards. */
+    const grow = (n: number, make: (u: number, i: number) => { img: Phaser.GameObjects.Image; sx: number; sy: number; sway?: number; tilt?: number; shake?: number }): void => {
+      for (let i = 0; i < n; i++) {
+        const u = spread(n, i), g = make(u, i), x = s.x + u * r, y = fy + 1 + rnd(0, 2.5), delay = Math.abs(u) * 0.34 + rnd(0, 0.08), ph = rnd(0, 6), tilt = g.tilt ?? 0, sway = g.sway ?? 0;
+        v.parts.push((t, life) => {
+          const k = sprout((t - delay) / 0.26);
+          const q = g.shake ? Math.max(0, Math.sin(t * 5.5 + ph)) * g.shake : 0;
+          g.img.setPosition(x, y - q).setRotation(tilt + (sway ? (Math.sin(t * 2.2 - u * 2.6) + Math.sin(t * 5.1 + ph) * 0.3) * sway : 0)).setScale(g.sx * (0.5 + 0.5 * k) * Math.min(1, k * 2), g.sy * k * (0.25 + 0.75 * life)).setAlpha(Math.min(1, life * 1.6));
+        });
+      }
+    };
+    const object = (vis: VisualBase): Phaser.GameObjects.Image => {
+      const key = visualTexture(ctx.scene, vis, s.color, style.secondary), img = ctx.scene.make.sprite({ x: s.x, y: fy, key, frame: visualFrame(ctx.scene, key) }, false).setOrigin(0.5, 1).setScale(0);
+      if (vis !== 'rock') playVisualLoop(ctx.scene, img, key); // boulders lie still
+      ctx.p.layers.entities.add(img); v.imgs.push(img);
+      return img;
+    };
+    /** Tongues that burn (or vapour that rises) for as long as the zone lives, rolling in waves across it. */
+    const burn = (n: number, frames: readonly string[], fps: number, h: number, w: number, back: boolean, tint: number, top: number, blend: number, alpha: number): void => {
+      for (let i = 0; i < n; i++) {
+        const u = spread(n, i), img = add(PAINT, frames[0], back ? 'behind' : 'entities', tint, blend), x = s.x + u * r, ph = rnd(0, 6), tall = rnd(0.55, 1.3) * (1 - u * u * 0.35), flip = Math.random() < 0.5 ? -1 : 1;
+        img.setTint(top, top, tint, tint);
+        let cur = 0;
+        v.parts.push((t, life) => {
+          const f = Math.floor(t * fps + ph) % frames.length;
+          if (f !== cur) { cur = f; img.setFrame(frames[f], false, false); }
+          const roll = 0.62 + 0.38 * Math.sin(u * 4.5 - t * 4.4) + 0.12 * Math.sin(t * 11 + ph);
+          const k = Math.min(1, Math.max(0, (t - Math.abs(u) * 0.22) / 0.2)) * life * tall * (0.45 + 0.55 * roll);
+          img.setPosition(x + Math.sin(t * 2.3 + ph) * 2, fy + (back ? 0 : 3)).setRotation(Math.sin(t * 2.7 - u * 3) * 0.1).setScale(flip * w * (0.55 + 0.45 * tall) * (0.8 + 0.2 * life), h * k).setAlpha(alpha * Math.min(1, life * 2));
+        });
+      }
+    };
+    switch (kind) {
+      case 'fire': {
+        const n = Math.max(5, Math.min(13, Math.round(r / 7)));
+        const hot = mix(style.glow, 0xffe08a, 0.6);
+        const light = add('fx-soft', 'halo', 'behind', style.primary, Phaser.BlendModes.ADD, 0.5);
+        v.parts.push((t, life) => { const q = 0.85 + Math.sin(t * 23) * 0.06 + Math.sin(t * 9.7) * 0.08; light.setPosition(s.x, fy - 12).setScale((r / 64) * 1.5 * q, (r / 64) * 0.95 * q).setAlpha(0.5 * life); });
+        burn(n, FLAME_FRAMES, 11, 0.95, 0.72, true, mix(style.primary, 0xff5a10, 0.25), darken(style.primary, 0.35), Phaser.BlendModes.NORMAL, 0.85);
+        burn(n + 2, FLAME_FRAMES, 14, 0.66, 0.6, false, hot, style.primary, Phaser.BlendModes.NORMAL, 0.95);
         break;
       }
-      case 'flame': case 'fireball': {
-        const light = ctx.scene.make.image({ x: s.x, y: fy - 10, key: 'fx-soft', frame: 'halo' }, false).setBlendMode(Phaser.BlendModes.ADD).setTint(style.primary);
-        ctx.p.layers.behind.add(light);
-        v.extra.push(light);
+      case 'frost':
+        grow(Math.max(6, Math.min(18, Math.round(r / 5))), (u, i) => {
+          const big = i > 1 && i % 3 === 0, k = (big ? rnd(0.95, 1.25) : rnd(0.45, 0.8)) * (1 - Math.abs(u) * 0.25);
+          const img = add(PAINT, pick(CRYSTAL_FRAMES), 'entities', 0);
+          const a = lighten(style.primary, 0.75), b = mix(style.primary, 0x3a7ac0, 0.25);
+          img.setTint(a, a, b, b);
+          return { img, sx: k * (Math.random() < 0.5 ? -1 : 1), sy: k, tilt: u * 0.35 + rnd(-0.12, 0.12) };
+        });
+        break;
+      case 'grow':
+        grow(Math.max(8, Math.min(20, Math.round(r / 4.5))), () => {
+          const k = rnd(0.6, 1.05), img = add(PAINT, pick(['grass0', 'grass0', 'grass1']), 'entities', mix(style.primary, 0x68b848, rnd(0.2, 0.7)));
+          return { img, sx: k, sy: k, sway: 0.13 };
+        });
+        if (s.visual === 'vine' || s.visual === 'plant' || s.visual === 'leaf') grow(Math.max(3, Math.min(8, Math.round(r / 13))), () => { const k = rnd(0.55, 0.85); return { img: object(s.visual === 'plant' ? 'plant' : 'vine'), sx: k, sy: k, sway: 0.13 }; });
+        if (s.visual !== 'peel') grow(Math.max(2, Math.min(6, Math.round(r / 18))), () => {
+          const k = rnd(0.6, 0.95), img = add(PAINT, 'flower', 'entities', pick([style.secondary, 0xffffff, 0xffd8e8]), Phaser.BlendModes.NORMAL, rnd(1.7, 2.3));
+          return { img, sx: k, sy: k, sway: 0.13 };
+        });
+        break;
+      case 'earth':
+        if (s.visual === 'spike' || s.visual === 'rock' || s.visual === 'shard' || s.visual === 'wall') grow(Math.max(4, Math.min(10, Math.round(r / 11))), () => { const k = rnd(0.6, 1); return { img: object(s.visual === 'wall' ? 'rock' : s.visual), sx: k, sy: k, tilt: rnd(-0.15, 0.15) }; });
+        // loose stones jump with every tremor
+        grow(Math.max(5, Math.min(12, Math.round(r / 8))), () => { const k = rnd(0.5, 1.1); return { img: add(PAINT, pick(RUBBLE_FRAMES), 'entities', mix(style.primary, 0xb09a7c, rnd(0.2, 0.6))), sx: k, sy: k, tilt: rnd(-0.4, 0.4), shake: rnd(2, 5) }; });
+        break;
+      case 'water':
+        for (let i = 0; i < 2; i++) {
+          const img = add(PAINT, 'breaker', i ? 'entities' : 'behind', 0), way = i ? 1 : -1, a = lighten(style.primary, 0.8), b = style.primary, T = 1.7;
+          img.setTint(a, a, b, b);
+          v.parts.push((t, life) => {
+            const q = ((t + i * T * 0.5) / T) % 1, swell = Math.sin(q * Math.PI), k = Math.max(0.4, r / 58);
+            img.setPosition(s.x + way * (q * 2 - 1) * r * 0.5, fy + 2).setScale(way * k * (0.85 + swell * 0.25), k * swell * 0.95 * life).setAlpha(Math.min(1, swell * 1.8) * life * (i ? 0.9 : 0.6));
+          });
+        }
+        break;
+      case 'wind':
+        for (let i = 0; i < 9; i++) {
+          const img = add(PAINT, GUST_FRAMES[i % 2], 'entities', i % 3 ? style.primary : lighten(style.glow, 0.4), Phaser.BlendModes.ADD, 0.5), lv = i / 8, ph = i * 2.4, sp = 5.2 - lv * 1.6, R = r * (0.42 + lv * 0.5), w = 0.55 + lv * 0.6;
+          v.parts.push((t, life) => {
+            // each gust circles the zone: near side bright and sweeping one way, far side dim and coming back
+            const a = t * sp + ph, near = Math.sin(a), c = Math.cos(a);
+            img.setPosition(s.x + c * R, fy - 3 - lv * Math.min(46, r * 0.8) + near * r * 0.1).setScale(-near * w * (r / 60), (0.7 + 0.3 * lv) * (near > 0 ? 1 : -1)).setRotation(c * near * 0.3).setAlpha(life * (0.35 + 0.35 * near) * Math.min(1, Math.abs(near) * 2.5));
+          });
+        }
+        break;
+      case 'void': {
+        const n = Math.max(5, Math.min(12, Math.round(r / 7))), ink = darken(mix(style.primary, 0x1a0c2c, 0.45), 0.35);
+        burn(n, VAPOR_FRAMES, 1.4, 1.05, 0.8, true, ink, darken(style.primary, 0.2), Phaser.BlendModes.NORMAL, 0.8);
+        burn(Math.round(n * 0.7), VAPOR_FRAMES, 1.8, 0.7, 0.55, false, style.primary, lighten(style.primary, 0.3), Phaser.BlendModes.ADD, 0.45);
         break;
       }
-      case 'peel': case 'banana':
-        for (let i = 0; i < Math.max(3, Math.round(r / 14)); i++) addProp('peel', s.x + rnd(-r * 0.85, r * 0.85), fy + 1, rnd(-0.3, 0.3), 'entities', rnd(0.8, 1.05));
+      case 'light': {
+        if (s.visual === 'beam' || s.visual === 'star') {
+          // judgment pillar: a column of light, soft at the rim, with brighter curtains drifting inside it
+          const outer = add('fx-soft', 'shaft', 'front', style.glow, Phaser.BlendModes.ADD), inner = add('fx-soft', 'shaft', 'front', lighten(style.glow, 0.5), Phaser.BlendModes.ADD);
+          v.parts.push((t, life) => {
+            const q = 0.92 + Math.sin(t * 31) * 0.03 + Math.sin(t * 13) * 0.05, open = Math.min(1, t / 0.16);
+            outer.setPosition(s.x, fy + 6).setScale((r / 48) * 2.1 * q * open, 3.2).setAlpha(0.6 * life);
+            inner.setPosition(s.x, fy + 14).setScale((r / 48) * 0.95 * q * open * (0.3 + 0.7 * life), 3).setAlpha(0.95 * life);
+          });
+          for (let i = 0; i < 5; i++) {
+            const c = add('fx-soft', 'shaft', 'front', i % 2 ? style.primary : lighten(style.glow, 0.3), Phaser.BlendModes.ADD), ph = i * 1.26;
+            v.parts.push((t, life) => { const a = t * 1.5 + ph; c.setPosition(s.x + Math.cos(a) * r * 0.72, fy + 4 + Math.sin(a) * r * 0.16).setScale(0.22 + 0.12 * Math.sin(t * 5 + ph), 2.6).setAlpha(life * (0.4 + 0.25 * Math.sin(a))); });
+          }
+        } else for (let i = 0; i < 6; i++) {
+          // low curtains of light standing on the rim, slowly turning
+          const c = add('fx-soft', 'shaft', 'entities', i % 2 ? style.primary : style.glow, Phaser.BlendModes.ADD).setFlipY(true), ph = (i / 6) * Math.PI * 2;
+          v.parts.push((t, life) => { const a = t * 0.9 + ph; c.setPosition(s.x + Math.cos(a) * r * 0.9, fy + 4 + Math.sin(a) * r * 0.24).setScale(0.42, 0.2 + 0.05 * Math.sin(t * 3 + ph)).setAlpha(life * (0.32 + 0.18 * Math.sin(a))); });
+        }
         break;
-      case 'vine': case 'plant': case 'leaf':
-        for (let i = 0; i < Math.max(3, Math.round(r / 12)); i++) addProp(s.visual === 'plant' ? 'plant' : 'vine', s.x + rnd(-r * 0.85, r * 0.85), fy + 2, 0, 'entities', rnd(0.55, 0.85));
-        break;
-      case 'spike': case 'shard': case 'rock':
-        for (let i = 0; i < Math.max(4, Math.round(r / 10)); i++) addProp(s.visual, s.x + rnd(-r * 0.85, r * 0.85), fy + 2, rnd(-0.15, 0.15), 'entities', rnd(0.6, 1));
-        break;
+      }
+      case 'storm': break;
     }
+    if (s.visual === 'peel' || s.visual === 'banana') grow(Math.max(3, Math.min(10, Math.round(r / 14))), () => { const k = rnd(0.8, 1.05); return { img: object('peel'), sx: k, sy: k, tilt: rnd(-0.3, 0.3), shake: 1 }; });
     // opening burst
     ctx.groundRing(s.x, fy, style.glow, r * 1.15, 380);
     return v;
@@ -528,48 +752,60 @@ export class EntityFx {
     const { ctx } = this;
     for (const [id, v] of this.zones) {
       v.age += dtMs;
-      const s = v.snap, r = s.radius, fy = ctx.feetY(s.y), t = v.age / 1000;
-      let life = Math.min(1, v.age / 260);
+      const s = v.snap, r = s.radius, fy = ctx.feetY(s.y), t = v.age / 1000, el = v.kind;
+      let life = Math.min(1, v.age / 200);
       if (s.endsAt > 0) { const left = s.endsAt - ctx.serverNow(); if (left < 420) life = Math.min(life, Math.max(0, left / 420)); }
       if (v.fading > 0) { v.fading = Math.min(2, v.fading + dtMs / 360); life *= Math.max(0, 2 - v.fading); }
-      const pulse = 0.85 + Math.sin(t * 5.2) * 0.15;
-      v.decal.setPosition(s.x, fy).setScale((r / 64) * (0.92 + 0.08 * life), (r / 64) * 0.62 * (0.92 + 0.08 * life)).setAlpha(0.55 * life * pulse);
-      const ringT = (t * 0.9) % 1;
-      v.edge.setPosition(s.x, fy).setScale((r / 64) * (0.3 + 0.75 * ringT), (r / 64) * 0.36 * (0.3 + 0.75 * ringT)).setAlpha(life * (1 - ringT) * 0.8);
-      for (const p of v.props) {
-        p.img.setAlpha(life);
-        if (s.visual === 'vine' || s.visual === 'plant' || s.visual === 'leaf') p.img.setRotation(Math.sin(t * 2.4 + p.phase) * 0.12);
-        if (s.visual === 'peel' || s.visual === 'banana') p.img.y = p.baseY - Math.max(0, Math.sin(t * 3 + p.phase)) * 1;
-      }
-      if (v.extra.length === 1) {
-        const flick = 0.85 + Math.sin(t * 23) * 0.06 + Math.sin(t * 9.7) * 0.06 + Math.random() * 0.05;
-        v.extra[0].setPosition(s.x, fy - 14).setScale((r / 64) * 1.5 * flick, (r / 64) * 0.9 * flick).setAlpha(0.55 * life);
-      }
-      if (v.extra.length === 2) {
-        const [outer, inner] = v.extra;
-        const flick = 0.9 + Math.sin(t * 31) * 0.05 + Math.sin(t * 13) * 0.05;
-        outer.setPosition(s.x, fy + 6).setScale((r / 48) * 1.6 * flick, 3.2).setAlpha(0.85 * life);
-        inner.setPosition(s.x, fy + 6).setScale((r / 16) * 0.55 * flick, 9).setAlpha(life);
-      }
+      // the surface creeps out from the middle, then stays; the thin rim marks the true reach
+      const open = 1 - Math.pow(1 - Math.min(1, v.age / 420), 3), beat = 0.5 + 0.5 * Math.sin(t * 4.4), kf = (r / 92) * (0.35 + 0.65 * open);
+      v.decal.setPosition(s.x, fy).setScale(kf, kf).setAlpha(FLOOR_LOOK[el].alpha * life * (el === 'fire' || el === 'light' || el === 'storm' ? 0.8 + 0.2 * beat : 1));
+      v.edge.setPosition(s.x, fy).setScale((r / 59) * open, (r / 59) * 0.315 * open).setAlpha(life * (0.28 + 0.22 * beat));
+      for (const p of v.parts) p(t, life);
 
       // ambient emission
-      v.emitAcc += dtMs * (0.5 + r / 80) * life * (s.visual === 'flame' || s.visual === 'fireball' ? 1.6 : 1);
-      const every = 45;
+      v.emitAcc += dtMs * (0.5 + r / 80) * life * (el === 'storm' ? 1.5 : 0.8);
+      const every = 45, own = s.ownerId, P = v.style;
       while (v.emitAcc >= every) {
         v.emitAcc -= every;
         const px = s.x + rnd(-r, r) * 0.9, py = fy - rnd(0, 6);
-        switch (s.visual) {
-          case 'flame': case 'fireball': {
-            const key = visualTexture(ctx.scene, 'flame', v.style.primary, v.style.secondary);
-            const fx0 = s.x + rnd(-r, r) * 0.85;
-            ctx.p.emit({ frame: visualFrame(ctx.scene, key), atlas: key, x: fx0, y: fy + 2, originY: 1, life: rnd(420, 680), scale: [rnd(0.95, 1.4), 0.25], scaleY: rnd(1.1, 1.7), alpha: [1, 0.15], fadeIn: 0.12, tint: [0xffffff, lighten(v.style.primary, 0.15)], layer: 'entities', wobble: [1.5, 3], owner: s.ownerId });
-            ctx.p.emit({ frame: 'glow', x: fx0 + rnd(-4, 4), y: fy - rnd(2, 8), vy: rnd(-70, -40), life: rnd(380, 600), scale: [rnd(0.24, 0.34), 0.06], scaleY: 2.3, alpha: [0.7, 0], fadeIn: 0.1, tint: [0xffd890, v.style.primary], blend: 'add', layer: 'front', wobble: [2, 2.5], owner: s.ownerId });
-            if (Math.random() < 0.6) ctx.p.emit({ frame: 'ember', atlas: 'px', x: fx0, y: fy - rnd(4, 18), vy: rnd(-110, -50), vx: rnd(-14, 14), wobble: [3, 2], life: rnd(600, 1100), tint: [0xffe08a, v.style.primary], blend: 'add', flicker: 0.4, owner: s.ownerId });
-            if (Math.random() < 0.12) ctx.p.emit({ frame: pick(['smoke0', 'smoke1', 'smoke2']), x: fx0, y: fy - rnd(20, 34), vy: rnd(-30, -16), life: rnd(900, 1400), scale: [0.2, 0.5], alpha: [0.35, 0], fadeIn: 0.3, tint: 0x3a2a2a, rot: rnd(0, 6), vrot: rnd(-0.6, 0.6), layer: 'entities', owner: s.ownerId });
+        switch (el) {
+          case 'fire':
+            ctx.p.emit({ frame: 'ember', atlas: 'px', x: px, y: fy - rnd(4, 22), vy: rnd(-120, -50), vx: rnd(-14, 14), turb: 260, drag: 0.6, life: rnd(600, 1200), scale: [rnd(0.9, 1.6), 0.4], tint: [0xfff0b0, P.primary, darken(P.primary, 0.4)], blend: 'add', flicker: 0.4, owner: own });
+            if (Math.random() < 0.3) ctx.p.emit({ frame: pick(SMOKE_FRAMES), x: px, y: fy - rnd(24, 40), vy: rnd(-34, -18), turb: 40, life: rnd(900, 1500), scale: [0.14, 0.5], alpha: [0.4, 0], fadeIn: 0.3, tint: [0x5a3a34, 0x2a2226], rot: rnd(0, 6), vrot: rnd(-0.6, 0.6), layer: 'entities', owner: own });
+            break;
+          case 'frost':
+            if (Math.random() < 0.35) ctx.p.emit({ frame: pick(SMOKE_FRAMES), x: px, y: fy - rnd(0, 5), vx: rnd(-14, 14), vy: rnd(-5, 0), life: rnd(900, 1500), scale: [0.2, 0.55], scaleY: 0.5, alpha: [0.32, 0], fadeIn: 0.35, rot: rnd(-0.3, 0.3), tint: lighten(P.primary, 0.75), layer: 'front', owner: own });
+            else ctx.p.emit({ frame: pick(['star4', 'star7', 'snowBig']), atlas: 'px', x: px, y: fy - rnd(3, 24), vy: rnd(-8, 6), life: rnd(350, 700), scale: [0.3, 1.1], scaleEase: 'swell', vrot: rnd(-1, 1), tint: [0xffffff, lighten(P.primary, 0.4)], blend: 'add', owner: own });
+            break;
+          case 'water': {
+            const x0 = s.x + rnd(-r, r) * 0.7;
+            for (let i = 0; i < 2; i++) ctx.p.emit({ frame: 'drop', atlas: 'px', x: x0, y: fy - rnd(6, 16), vx: rnd(-50, 50), vy: rnd(-130, -60), ay: 520, floor: fy + rnd(0, 4), bounce: 0.3, life: rnd(450, 800), scale: rnd(0.7, 1.2), alpha: [0.95, 0.5], tint: pick([lighten(P.primary, 0.7), P.primary]), owner: own });
+            if (Math.random() < 0.3) ctx.groundRing(x0, fy + rnd(-3, 5), lighten(P.primary, 0.4), rnd(8, 18), rnd(400, 700), { alpha: [0.6, 0], owner: own });
             break;
           }
+          case 'void':
+            { const a = rnd(0, 6.28); ctx.p.emit({ frame: 'core', x: s.x + Math.cos(a) * r, y: fy + Math.sin(a) * r * 0.28, vx: -Math.cos(a) * r * 1.1 - Math.sin(a) * r * 0.5, vy: -Math.sin(a) * r * 0.3 - rnd(4, 14), life: rnd(500, 800), scale: [0.22, 0.05], tint: [lighten(P.primary, 0.4), P.primary], blend: 'add', layer: 'entities', owner: own }); }
+            break;
+          case 'wind':
+            if (Math.random() < 0.6) { const f = Math.random() < 0.5 ? 1 : -1; ctx.p.emit({ frame: pick(['leaf0', 'dust', 'p2']), atlas: 'px', x: s.x - f * r * 0.9, y: fy - rnd(2, 26), vx: f * r * rnd(1.6, 2.6), vy: rnd(-26, 4), turb: 240, tumble: rnd(1, 2), life: rnd(500, 800), fadeIn: 0.15, tint: pick([P.primary, P.secondary, 0xe8f4e0]), layer: 'entities', owner: own }); }
+            break;
+          case 'earth':
+            if (Math.random() < 0.55) ctx.p.emit({ frame: pick(['chip', 'bit', 'dust']), atlas: 'px', x: px, y: fy - 2, vx: rnd(-26, 26), vy: rnd(-130, -50), ay: 520, floor: fy + rnd(0, 3), vrot: rnd(-10, 10), life: rnd(500, 900), scale: rnd(0.8, 1.5), tint: mix(P.primary, 0x6a5a48, rnd(0, 0.7)), owner: own });
+            else if (Math.random() < 0.5) ctx.p.emit({ frame: pick(SMOKE_FRAMES), x: px, y: fy - 2, vy: rnd(-16, -6), life: rnd(600, 1000), scale: [0.08, 0.34], alpha: [0.4, 0], rot: rnd(0, 6), tint: mix(P.primary, 0xd8ccb8, 0.65), layer: 'entities', owner: own });
+            break;
+          case 'storm': {
+            // current crawls over the floor and now and then climbs into the air
+            const w = rnd(0.35, 0.8) * Math.min(1, r / 40), up = Math.random() < 0.3;
+            ctx.p.emit({ frame: pick(ARC_FRAMES), atlas: PAINT, x: s.x + rnd(-r, r) * 0.65, y: up ? fy - 16 * w : fy + rnd(-r, r) * 0.16, rot: up ? Math.PI / 2 + rnd(-0.4, 0.4) : rnd(-0.12, 0.12), life: rnd(80, 170), scale: w, scaleY: up ? 1 : 0.7, flipX: Math.random() < 0.5, alpha: [1, 0.5], flicker: 0.5, tint: [0xffffff, P.primary], blend: 'add', layer: up ? 'entities' : 'ground', owner: own });
+            if (Math.random() < 0.3) ctx.p.emit({ frame: 'spark', atlas: 'px', x: px, y: fy - 2, vx: rnd(-90, 90), vy: rnd(-170, -70), ay: 500, floor: fy + 1, bounce: 0.5, align: true, stretch: 0.004, life: rnd(350, 600), tint: [0xffffff, P.primary], blend: 'add', owner: own });
+            break;
+          }
+          case 'light': case 'grow': break;
+        }
+        switch (s.visual) {
+          case 'flame': case 'fireball': break;
           case 'cloud':
-            ctx.p.emit({ frame: pick(['smoke0', 'smoke1', 'smoke2']), x: px, y: fy - rnd(4, 20), vx: rnd(-12, 12), vy: rnd(-12, -4), life: rnd(900, 1500), scale: [0.3, 0.7], alpha: [0.45, 0], fadeIn: 0.25, rot: rnd(0, 6), vrot: rnd(-0.5, 0.5), tint: lighten(v.style.primary, 0.5), owner: s.ownerId });
+            ctx.p.emit({ frame: pick(SMOKE_FRAMES), x: px, y: fy - rnd(4, 20), vx: rnd(-12, 12), vy: rnd(-12, -4), life: rnd(900, 1500), scale: [0.3, 0.7], alpha: [0.45, 0], fadeIn: 0.25, rot: rnd(0, 6), vrot: rnd(-0.5, 0.5), tint: lighten(v.style.primary, 0.5), owner: s.ownerId });
             break;
           case 'bubble':
             { const bk = visualTexture(ctx.scene, 'bubble', v.style.primary); ctx.p.emit({ frame: visualFrame(ctx.scene, bk), atlas: bk, x: px, y: py, vy: rnd(-40, -18), wobble: [4, 1], life: rnd(700, 1200), scale: [0.4, rnd(0.7, 1)], fadeIn: 0.2, owner: s.ownerId }); }
@@ -581,15 +817,23 @@ export class EntityFx {
             ctx.p.emit({ frame: 'note', atlas: 'px', x: px, y: fy - rnd(4, 20), vy: rnd(-40, -20), wobble: [5, 0.8], life: rnd(800, 1200), tint: pick([v.style.primary, v.style.secondary, 0xffffff]), fadeIn: 0.2, owner: s.ownerId });
             break;
           default:
+            if (el !== 'light' && el !== 'grow') break; // the other surfaces shed their own matter above
+            if (Math.random() < 0.4) break;
             ctx.p.emit({ ...particleLook(v.style, 0.9), x: px, y: py, vx: rnd(-10, 10), vy: rnd(-50, -15), atlas: particleLook(v.style).atlas ?? 'px', frame: particleLook(v.style).frame ?? 'p2', life: rnd(600, 1000), owner: s.ownerId, layer: 'front' });
-            if (Math.random() < 0.3) ctx.p.emit({ frame: 'core', x: px, y: py, vy: rnd(-30, -10), life: rnd(500, 900), scale: [0.25, 0.04], tint: v.style.glow, blend: 'add', owner: s.ownerId });
+            if (Math.random() < 0.3) ctx.p.emit({ frame: 'core', x: px, y: py, vy: rnd(-30, -10), turb: 50, life: rnd(500, 900), scale: [0.25, 0.04], tint: v.style.glow, blend: 'add', owner: s.ownerId });
         }
       }
       if (v.fading >= 2) {
-        v.decal.destroy(); v.edge.destroy(); for (const e of v.extra) e.destroy(); for (const p of v.props) p.img.destroy();
+        this.dropZone(v);
         this.zones.delete(id);
       }
     }
+  }
+
+  private dropZone(v: ZoneView): void {
+    v.decal.destroy(); v.edge.destroy();
+    for (const i of v.imgs) i.destroy();
+    v.parts.length = 0;
   }
 
   update(dtMs: number): void {
@@ -599,9 +843,9 @@ export class EntityFx {
   }
 
   clear(): void {
-    for (const v of this.proj.values()) { v.sprite.destroy(); v.glow.destroy(); for (const e of v.extras) e.destroy(); for (const e of v.aura) e.destroy(); }
+    for (const v of this.proj.values()) this.dropProjectile(v);
     for (const v of this.summons.values()) { v.sprite.destroy(); v.shadow.destroy(); v.glow.destroy(); v.bar.destroy(); }
-    for (const v of this.zones.values()) { v.decal.destroy(); v.edge.destroy(); for (const e of v.extra) e.destroy(); for (const p of v.props) p.img.destroy(); }
+    for (const v of this.zones.values()) this.dropZone(v);
     this.proj.clear(); this.summons.clear(); this.zones.clear();
   }
 }

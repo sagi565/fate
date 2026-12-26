@@ -65,7 +65,7 @@ function ensureCharacter(scene: Phaser.Scene, look: CharacterLook): string {
     if (aura) {
       const ak = `${key}__aura`;
       addSheet(scene, ak, aura, AURA_W, AURA_H, AURA_FRAMES);
-      addAnim(scene, `${key}:aura`, ak, 0, AURA_FRAMES, L.rank === 'S' ? 10 : 7, true);
+      addAnim(scene, `${key}:aura`, ak, 0, AURA_FRAMES, L.rank === 'S' ? 14 : 10, true);
       auraKeys.set(key, ak);
     } else auraKeys.set(key, null);
   }

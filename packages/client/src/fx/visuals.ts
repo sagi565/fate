@@ -262,11 +262,11 @@ export function playVisualLoop(scene: Phaser.Scene, spr: Phaser.GameObjects.Spri
 /** How a sprite of this visual should be oriented while flying. */
 export function motionStyle(v: VisualBase): 'align' | 'spin' | 'bob' | 'flutter' {
   switch (v) {
-    case 'arrow': case 'fireball': case 'bolt': case 'beam': case 'feather': case 'blade': case 'wave': case 'shard': case 'slash': case 'wing': case 'vine': case 'spike':
+    case 'arrow': case 'fireball': case 'bolt': case 'beam': case 'feather': case 'blade': case 'wave': case 'shard': case 'slash': case 'wing': case 'vine': case 'spike': case 'fist':
       return 'align';
-    case 'shuriken': case 'ball': case 'peel': case 'banana': case 'pan': case 'card': case 'coin': case 'rock': case 'star': case 'anchor': case 'skull': case 'crown': case 'food': case 'book': case 'ring': case 'fist':
+    case 'shuriken': case 'ball': case 'peel': case 'banana': case 'pan': case 'card': case 'coin': case 'rock': case 'star': case 'anchor': case 'crown': case 'food': case 'ring':
       return 'spin';
-    case 'leaf': case 'note': case 'seed':
+    case 'leaf': case 'note': case 'seed': case 'book':
       return 'flutter';
     default:
       return 'bob';
@@ -276,4 +276,10 @@ export function motionStyle(v: VisualBase): 'align' | 'spin' | 'bob' | 'flutter'
 /** Visuals that are "grown" from the ground rather than popped in. */
 export function isGrown(v: VisualBase): boolean {
   return v === 'tree' || v === 'plant' || v === 'vine' || v === 'wall' || v === 'spike' || v === 'rock';
+}
+
+/** A character sprite's scale at rest: its springs squash and stretch it around this, never by more than a third. */
+export function restScale(s: { scaleY: number }): number {
+  const k = Math.abs(s.scaleY);
+  return k > 0.7 && k < 1.4 ? 1 : k;
 }
