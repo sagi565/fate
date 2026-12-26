@@ -33,6 +33,10 @@ describe('kits for every kind of name', () => {
     expect(names('PizzaKing').some((n) => /Kneel|Crown Throw|Royal Decree/.test(n))).toBe(true); expect(names('PizzaKing').some((n) => n.startsWith('Pizza '))).toBe(true); expect(names('PizzaKing').some((n) => /Hot Slice|Pepper Blast|Flying Dishes/.test(n))).toBe(true);
     expect(names('BlackBear')).toContain('Mauling Claws'); expect(names('BlackBear').filter((n) => n.startsWith('Black ')).length).toBeGreaterThan(1);
   });
+  it('nobody is left without a dash after the second job, whatever the order', () => {
+    const all = [...NAMES, ...Array.from({ length: 400 }, (_, i) => `${NAMES[i % NAMES.length]}${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + (i % 23))}`)];
+    for (const n of all) for (const k of [themeOf(analyzeName(n))!, artKitFor(analyzeName(n))!]) expect(k.jobs.slice(0, 2).flat().some((m) => isDash(m.form)), n).toBe(true);
+  });
   it('play from the first job to the last for any name, and stay put once learned', () => {
     for (const n of NAMES) {
       const g = analyzeName(n); if (knownKitFor(g)) continue;

@@ -19,9 +19,12 @@ const LEVELS_AHEAD = 2;
 const RETRY_MS = 5 * 60_000;
 const RETRY_MAX_MS = 2 * 3600_000;
 
+/** Waits after a failed ask, kept with the world: a restart must not spend the quota on asking everybody again. */
+const REST = 'arts_rest';
+interface Rest { until: number; ms: number }
+
 export class ArtWriter {
   private readonly busy = new Map<string, Promise<boolean>>();
-  private readonly rest = new Map<string, { until: number; ms: number }>();
   constructor(private readonly game: Game) {}
 
   /**
@@ -51,16 +54,17 @@ export class ArtWriter {
     if (nextJob === undefined || !ai.online || !ai.designArts || ai.leavesOut?.(c.genome.display)) return Promise.resolve(false);
     const running = this.busy.get(c.id);
     if (running) return running;
-    if ((this.rest.get(c.id)?.until ?? 0) > this.game.now()) return Promise.resolve(false);
+    const store = this.game.store, rest = store.get<Rest>(REST, c.id);
+    if (rest && rest.until > this.game.now()) return Promise.resolve(false);
     const { arts: _arts, ...genome } = c.genome;
     const job = ai.designArts({
       genome, nextJob,
       held: nextJob ? c.skills.map((s) => ({ name: s.name, does: s.description })) : [],
       ...(nextJob ? { deeds: this.game.adapters.forge.deedVectorFromLedger(c.ledger) } : {}),
     }).catch(() => null).then((path) => {
-      if (path) { this.rest.delete(c.id); return this.apply(c.id, path); }
-      const ms = Math.min(RETRY_MAX_MS, (this.rest.get(c.id)?.ms ?? RETRY_MS / 2) * 2);
-      this.rest.set(c.id, { until: this.game.now() + ms, ms });
+      if (path) { if (rest) store.delete(REST, c.id); return this.apply(c.id, path); }
+      const ms = Math.min(RETRY_MAX_MS, (rest?.ms ?? RETRY_MS / 2) * 2);
+      store.set<Rest>(REST, c.id, { until: this.game.now() + ms, ms });
       return false;
     }).catch((err) => { this.game.log('arts', 'could not apply a path', err); return false; }).finally(() => this.busy.delete(c.id));
     this.busy.set(c.id, job);
@@ -74,9 +78,11 @@ export class ArtWriter {
     const from = this.unwritten(c) ? 0 : c.job.index + 1;
     if (from > 5) return false;
     c.genome = { ...c.genome, arts: joinArtPath(c.genome.arts, path, from) };
+    // a title earned before paths existed is theirs to keep; a newborn's was only waiting for this
+    const newborn = !!c.pathPending;
     delete c.pathPending;
     if (from === 0 && this.game.renewSkills(c)) {
-      const title = this.game.adapters.forge.titleFor?.(c.genome, c.job.index, c.job.rankAtAdvancement);
+      const title = newborn && this.game.adapters.forge.titleFor?.(c.genome, c.job.index, c.job.rankAtAdvancement);
       if (title) c.job = { ...c.job, title };
       this.game.progression.refresh(c, p);
       if (p) {

@@ -13,9 +13,9 @@ import { JsonStore } from '../src/persist/store';
 const example = (owner: string) => pathExample(ART_KITS.find((k) => k.names[0] === owner)!);
 const path = (owner: string, name: string): ArtPath => readArtPath(example(owner), name)!;
 
-async function world(answer: (ask: ArtAsk) => ArtPath | null) {
+async function world(answer: (ask: ArtAsk) => ArtPath | null, store = new JsonStore({ dir: '/nonexistent', persist: false })) {
   const asks: ArtAsk[] = []; let now = 1_000_000;
-  const store = new JsonStore({ dir: '/nonexistent', persist: false }), base = await loadAdapters(() => {});
+  const base = await loadAdapters(() => {});
   const ai = { online: true, designArts: async (a: ArtAsk) => { asks.push(a); return answer(a); } } as unknown as AiDirector;
   const game = new Game({ store, adapters: { ...base, createAi: () => ai }, log: () => {}, now: () => now });
   const born = (name: string): CharacterState => {
@@ -26,7 +26,7 @@ async function world(answer: (ask: ArtAsk) => ArtPath | null) {
     return c;
   };
   const load = (c: CharacterState): CharacterState => store.get<CharacterState>('characters', c.id)!;
-  return { game, asks, born, load, pass: (ms: number) => { now += ms; } };
+  return { store, game, asks, born, load, pass: (ms: number) => { now += ms; } };
 }
 
 describe('the path is written by the AI', () => {
@@ -80,6 +80,26 @@ describe('the path is written by the AI', () => {
     expect(now.genome.arts!.from).toBe(1);
     (w.game as unknown as { restyleSkills(c: CharacterState): void }).restyleSkills(now);
     expect(JSON.stringify(now.skills)).toBe(before);
+  });
+});
+
+describe('characters from before the AI wrote paths', () => {
+  it('get new moves and keep the title they earned', async () => {
+    const w = await world((a) => path('elsa', a.genome.display)), c = w.born('Kevin');
+    c.job = { ...c.job, title: 'Crowned Sunbearer' }; c.level = 5;
+    expect(await w.game.arts.ask(c)).toBe(true);
+    const now = w.load(c);
+    expect(now.job.title).toBe('Crowned Sunbearer');
+    expect(now.skills.map((s) => s.name)).toContain(now.genome.arts!.jobs[0]![0]!.name);
+  });
+  it('are not asked for again right after a restart when the AI had no answer', async () => {
+    const a = await world(() => null), c = a.born('Kevin');
+    await a.game.arts.ask(c);
+    const b = await world(() => null, a.store);
+    await b.game.arts.ask(c);
+    expect(b.asks.length).toBe(0);
+    b.pass(6 * 60_000); await b.game.arts.ask(c);
+    expect(b.asks.length).toBe(1);
   });
 });
 
