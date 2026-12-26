@@ -62,6 +62,9 @@ function scratch(n: number) {
   SC_C.fill(0, 0, n); SC_L.fill(0, 0, n);
 }
 
+/** scratch buffers of Raster.pillow */
+const PIL = { IN: new Uint8Array(0), D2: new Float32Array(0), AX: new Float32Array(0), AY: new Float32Array(0), AW: new Float32Array(0) };
+
 export class Raster {
   /** world-unit size */
   readonly w: number;
@@ -91,6 +94,8 @@ export class Raster {
   lineW = 0.4;
   /** opt-in: clipped shapes keep the anti-aliased edge of the paint they sit on (facets, bands reaching the silhouette) */
   softClip = false;
+  /** clipped details (markings, bellies, highlights) keep the contour lines and the soft edges of the form they are painted on */
+  keepInk = false;
   private nextGroup = 1;
   /** signed distance (texels, + inside) written by shape tests */
   private sd = 0;
@@ -218,7 +223,7 @@ export class Raster {
         continue;
       }
       const top = this.mat[i];
-      if (c >= 0.999 && !(this.softClip && clipping && this.cov[i] < 0.999)) {
+      if (c >= 0.999 && !(clipping && this.cov[i] < 0.999 && (this.softClip || (this.keepInk && this.mat2[i] === 0)))) {
         this.mat2[i] = 0; this.cov2[i] = 0; this.cov[i] = 1;
       } else if (clipping && this.cov[i] < 0.999) {
         if (c < 0.5) continue; // inside an existing soft edge: keep its coverage
@@ -238,7 +243,7 @@ export class Raster {
         this.mat2[i] = 0; this.cov2[i] = 0; this.cov[i] = c;
       }
       this.mat[i] = m; this.shade[i] = s; this.force[i] = f; this.group[i] = g;
-      if (!clipping || c >= 0.999 || L[k] > 0) { this.lineA[i] = L[k]; this.lineLv[i] = lineLv; }
+      if (!clipping || (c >= 0.999 && !this.keepInk) || L[k] > 0) { this.lineA[i] = L[k]; this.lineLv[i] = lineLv; }
       if (this.glz && c >= 0.5) { const o4 = i * 4; this.glz[o4] = this.glz[o4 + 1] = this.glz[o4 + 2] = this.glz[o4 + 3] = 0; }
     }
   }
@@ -305,45 +310,70 @@ export class Raster {
   }
 
   /**
-   * One seamless tapered tube along a polyline (tails, tongues, hoses, horns):
-   * pts = [x0,y0,x1,y1,...], radii[i] = radius at point i. Unlike a chain of
-   * capsules the shading flows through the joints without end-cap seams.
+   * Smooth tapered tube along a polyline (tails, necks, serpents, tentacles). Unlike a chain of
+   * capsules it is shaded as ONE form: no seams or scallops at the joints. radii: one per point.
    */
   tube(pts: number[], radii: number[], m: number, o: ShapeOpts = {}) {
-    const n = pts.length / 2, s = this.scl(o.raw);
+    const s = this.scl(o.raw), n = pts.length >> 1;
     const X: number[] = [], Y: number[] = [], R: number[] = [];
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < n; i++) {
-      const [x, y] = this.tt(pts[i * 2], pts[i * 2 + 1], o.raw), q = radii[i] * s;
-      X.push(x); Y.push(y); R.push(q);
-      x0 = Math.min(x0, x - q); y0 = Math.min(y0, y - q); x1 = Math.max(x1, x + q); y1 = Math.max(y1, y + q);
+      const [x, y] = this.tt(pts[i * 2], pts[i * 2 + 1], o.raw), r = Math.max(0.02, radii[i] * s);
+      X.push(x); Y.push(y); R.push(r);
+      x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r);
     }
-    // segments that can reach the current scanline (pixels arrive row by row)
-    let row = NaN;
-    const near: number[] = [];
-    this.commit(x0, y0, x1, y1, m, o, (px, py) => {
-      if (py !== row) {
-        row = py; near.length = 0;
-        for (let i = 0; i < n - 1; i++) { const q = Math.max(R[i], R[i + 1]) + 1; if (py > Math.min(Y[i], Y[i + 1]) - q && py < Math.max(Y[i], Y[i + 1]) + q) near.push(i); }
-      }
-      let best = -Infinity, bx = 0, by = 0, br = 1;
-      for (const i of near) {
-        const dx = X[i + 1] - X[i], dy = Y[i + 1] - Y[i];
-        let t = ((px - X[i]) * dx + (py - Y[i]) * dy) / (dx * dx + dy * dy || 1e-6);
+    x0 = Math.max(0, Math.floor(x0) - 2); y0 = Math.max(0, Math.floor(y0) - 2);
+    x1 = Math.min(this.W - 1, Math.ceil(x1) + 2); y1 = Math.min(this.H - 1, Math.ceil(y1) + 2);
+    if (x1 < x0 || y1 < y0) return;
+    const bw = x1 - x0 + 1, N = bw * (y1 - y0 + 1);
+    // nearest point of the whole tube per texel: signed distance + lighting
+    // tangents at the joints, blended along each segment so bends shade smoothly
+    const TX: number[] = [], TY: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = X[b] - X[a], dy = Y[b] - Y[a], l = Math.hypot(dx, dy) || 1;
+      TX.push(dx / l); TY.push(dy / l);
+    }
+    const D = new Float32Array(N).fill(-1e9), V = new Float32Array(N), Q = new Float32Array(N).fill(1e9);
+    for (let i = 0; i + 1 < n; i++) {
+      const ax = X[i], ay = Y[i], dx = X[i + 1] - ax, dy = Y[i + 1] - ay, L2 = dx * dx + dy * dy || 1e-6;
+      const rm = Math.max(R[i], R[i + 1]) + 2;
+      const u0 = Math.max(x0, Math.floor(Math.min(ax, X[i + 1]) - rm)), u1 = Math.min(x1, Math.ceil(Math.max(ax, X[i + 1]) + rm));
+      const v0 = Math.max(y0, Math.floor(Math.min(ay, Y[i + 1]) - rm)), v1 = Math.min(y1, Math.ceil(Math.max(ay, Y[i + 1]) + rm));
+      for (let y = v0; y <= v1; y++) for (let x = u0; x <= u1; x++) {
+        const px = x + 0.5 - ax, py = y + 0.5 - ay;
+        let t = (px * dx + py * dy) / L2;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const ex = px - X[i] - dx * t, ey = py - Y[i] - dy * t, q = R[i] + (R[i + 1] - R[i]) * t;
-        const sd = q - Math.sqrt(ex * ex + ey * ey);
-        if (sd > best) { best = sd; bx = ex; by = ey; br = q; }
+        const r = R[i] + (R[i + 1] - R[i]) * t, ex = px - dx * t, ey = py - dy * t, e = Math.sqrt(ex * ex + ey * ey);
+        const k = (y - y0) * bw + (x - x0);
+        if (r - e > D[k]) D[k] = r - e;
+        const q = e / r;
+        if (q >= Q[k]) continue;
+        Q[k] = q;
+        const c = e > 0 ? Math.min(1, q) / e : 0;
+        let nx = ex * c, ny = ey * c;
+        if ((i > 0 || t > 0) && (i + 2 < n || t < 1)) {
+          let tx = TX[i] + (TX[i + 1] - TX[i]) * t, ty = TY[i] + (TY[i + 1] - TY[i]) * t;
+          const l = Math.hypot(tx, ty) || 1, side = (dx * ey - dy * ex >= 0 ? 1 : -1) * Math.min(1, q);
+          tx /= l; ty /= l; nx = -ty * side; ny = tx * side;
+        }
+        V[k] = 0.5 + 0.5 * (nx * LX + ny * LY + Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)) * LZ);
       }
-      this.sd = best;
-      if (best < -0.5 || br <= 0) return null;
-      const e = Math.hypot(bx, by), d = Math.min(1, e / br), k = e > 0 ? d / e : 0;
-      return 0.5 + 0.5 * (bx * k * LX + by * k * LY + Math.sqrt(1 - d * d) * LZ);
+    }
+    this.commit(x0, y0, x1, y1, m, o, (px, py) => {
+      const ix = Math.floor(px) - x0, iy = Math.floor(py) - y0;
+      if (ix < 0 || iy < 0 || ix >= bw) return null;
+      const k = iy * bw + ix;
+      if (!(D[k] >= -0.5)) return null;
+      this.sd = D[k];
+      return V[k];
     });
   }
 
-  /** Filled polygon shaded like a vertical cloth tube. pts = [x0,y0,x1,y1,...] */
-  poly(pts: number[], m: number, o: ShapeOpts & { cx?: number; hw?: number; flat?: boolean; /** vertical roundness 0..1 (default 0.35 = cloth tube, 1 = dome) */ vy?: number } = {}) {
+  /**
+   * Filled polygon shaded like a vertical cloth tube. pts = [x0,y0,x1,y1,...]
+   * `puff` (world units) shades it as a soft pillow instead: the edge rolls over that far inward.
+   */
+  poly(pts: number[], m: number, o: ShapeOpts & { cx?: number; hw?: number; flat?: boolean; /** vertical roundness 0..1 (default 0.35 = cloth tube, 1 = dome) */ vy?: number; puff?: number } = {}) {
     const K = this.K;
     const P: number[] = [];
     for (let i = 0; i < pts.length; i += 2) {
@@ -359,6 +389,7 @@ export class Raster {
     const hw = (o.hw !== undefined ? o.hw * K * (o.raw ? 1 : Math.abs(this.T.sx)) : (maxX - minX) / 2 + K);
     const cy = (minY + maxY) / 2, hh = (maxY - minY) / 2 + K;
     const n = P.length / 2;
+    if (o.puff && !o.flat) { this.pillow(P, minX, minY, maxX, maxY, cx, hw, cy, hh, o.puff * this.scl(o.raw), m, o); return; }
     this.commit(minX, minY, maxX, maxY, m, o, (px, py) => {
       let inside = false;
       let best = Infinity;
@@ -382,6 +413,90 @@ export class Raster {
       const ny = ((py - cy) / hh) * (o.vy ?? 0.35);
       const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
       return 0.5 + 0.5 * (nx * LX + ny * LY + nz * LZ);
+    });
+  }
+
+  /** poly() with soft edges rolling over `puff` texels. Each edge only visits the texels it can affect. */
+  private pillow(P: number[], minX: number, minY: number, maxX: number, maxY: number, cx: number, hw: number, cy: number, hh: number, puff: number, m: number, o: ShapeOpts) {
+    const x0 = Math.max(0, Math.floor(minX) - 2), y0 = Math.max(0, Math.floor(minY) - 2);
+    const x1 = Math.min(this.W - 1, Math.ceil(maxX) + 2), y1 = Math.min(this.H - 1, Math.ceil(maxY) + 2);
+    if (x1 < x0 || y1 < y0) return;
+    const bw = x1 - x0 + 1, N = bw * (y1 - y0 + 1), n = P.length / 2, reach = Math.max(puff, 2) + 1;
+    if (PIL.IN.length < N) for (const k of ['D2', 'AX', 'AY', 'AW', 'IN'] as const) (PIL as Record<string, unknown>)[k] = k === 'IN' ? new Uint8Array(N * 2) : new Float32Array(N * 2);
+    const { IN, D2, AX, AY, AW } = PIL;
+    IN.fill(0, 0, N); D2.fill(1e9, 0, N); AX.fill(0, 0, N); AY.fill(0, 0, N); AW.fill(0, 0, N);
+    for (let y = y0; y <= y1; y++) { // even-odd spans
+      const py = y + 0.5, xs: number[] = [];
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const yi = P[i * 2 + 1], yj = P[j * 2 + 1];
+        if ((yi > py) !== (yj > py)) xs.push(((P[j * 2] - P[i * 2]) * (py - yi)) / (yj - yi) + P[i * 2]);
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) IN.fill(1, (y - y0) * bw + Math.max(0, Math.min(bw, Math.ceil(xs[k] - 0.5) - x0)), (y - y0) * bw + Math.max(0, Math.min(bw, Math.ceil(xs[k + 1] - 0.5) - x0)));
+    }
+    // the true outline only decides the anti-aliased rim ...
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const xi = P[i * 2], yi = P[i * 2 + 1], ex = P[j * 2] - xi, ey = P[j * 2 + 1] - yi, l2 = ex * ex + ey * ey || 1e-6;
+      const u0 = Math.max(x0, Math.floor(Math.min(xi, xi + ex) - 5)), u1 = Math.min(x1, Math.ceil(Math.max(xi, xi + ex) + 5));
+      const v0 = Math.max(y0, Math.floor(Math.min(yi, yi + ey) - 5)), v1 = Math.min(y1, Math.ceil(Math.max(yi, yi + ey) + 5));
+      for (let y = v0; y <= v1; y++) for (let x = u0; x <= u1; x++) {
+        const k = (y - y0) * bw + (x - x0), px = x + 0.5 - xi, py = y + 0.5 - yi;
+        let t = (px * ex + py * ey) / l2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const qx = ex * t - px, qy = ey * t - py, d2 = qx * qx + qy * qy;
+        if (d2 < D2[k]) D2[k] = d2;
+      }
+    }
+    // ... the soft roll-over inside reads a lighter outline (corners kept, smooth runs merged)
+    const Q: number[] = [P[0], P[1]], step = puff * 0.3;
+    for (let i = 1; i < n; i++) {
+      const x = P[i * 2], y = P[i * 2 + 1], i1 = (i + 1) % n, ax = x - Q[Q.length - 2], ay = y - Q[Q.length - 1], bx = P[i1 * 2] - x, by = P[i1 * 2 + 1] - y;
+      const la = Math.hypot(ax, ay);
+      if (la >= step || ax * bx + ay * by < 0.94 * la * Math.hypot(bx, by)) Q.push(x, y);
+    }
+    // it is smooth, so big shapes solve it on every second texel and interpolate
+    const nq = Q.length / 2, reach2 = reach * reach, st = puff >= 5 ? 2 : 1;
+    for (let i = 0, j = nq - 1; i < nq; j = i++) {
+      const xi = Q[i * 2], yi = Q[i * 2 + 1], ex = Q[j * 2] - xi, ey = Q[j * 2 + 1] - yi, l2 = ex * ex + ey * ey;
+      if (l2 < 1e-6) continue;
+      const l = Math.sqrt(l2), ux = ex / l, uy = ey / l;
+      const u0 = Math.max(x0, Math.floor(Math.min(xi, xi + ex) - reach)), u1 = Math.min(x1, Math.ceil(Math.max(xi, xi + ex) + reach));
+      const v0 = Math.max(y0, Math.floor(Math.min(yi, yi + ey) - reach)), v1 = Math.min(y1, Math.ceil(Math.max(yi, yi + ey) + reach));
+      for (let y = v0 + ((v0 - y0) % st); y <= v1; y += st) for (let x = u0 + ((u0 - x0) % st); x <= u1; x += st) {
+        const k = (y - y0) * bw + (x - x0);
+        if (!IN[k] && D2[k] > 20) continue;
+        const px = x + 0.5 - xi, py = y + 0.5 - yi, a = -(px * ux + py * uy), b = a + l, h0 = px * uy - py * ux;
+        const o2 = a > 0 ? a : b < 0 ? b : 0, d2 = o2 * o2 + h0 * h0;
+        if (d2 > reach2) continue;
+        if (d2 > 16 && d2 < D2[k]) D2[k] = d2;
+        // pull of the whole edge (inverse-square, integrated exactly, so facets never show)
+        const h = Math.max(0.35, Math.abs(h0)), sg = h0 < 0 ? 1 : -1, ra = Math.sqrt(a * a + h * h), rb = Math.sqrt(b * b + h * h);
+        const along = 1 / ra - 1 / rb, across = (b / rb - a / ra) / h * sg;
+        AX[k] += ux * along + uy * across; AY[k] += uy * along - ux * across;
+        AW[k] += Math.atan2(l * h, h * h + a * b) / h;
+      }
+    }
+    this.commit(x0, y0, x1, y1, m, o, (px, py) => {
+      const ix = Math.floor(px) - x0, iy = Math.floor(py) - y0;
+      if (ix < 0 || iy < 0 || ix >= bw || iy > y1 - y0) return null;
+      const k = iy * bw + ix, sg = IN[k] ? 1 : -1;
+      if (sg < 0 && D2[k] > 0.25) return null;
+      const gx = ix - (ix % st), gy = iy - (iy % st);
+      let fx = 0, fy = 0, fd = 0, fw = 0;
+      for (let c = 0; c < 4; c++) {
+        const qx = gx + (c & 1) * st, qy = gy + (c >> 1) * st, w = (1 - Math.abs(ix - qx) / st) * (1 - Math.abs(iy - qy) / st);
+        if (w <= 0 || qx >= bw || qy > y1 - y0) continue;
+        const q = qy * bw + qx;
+        if (!IN[q] && D2[q] > 20) continue;
+        if (AW[q] > 0) { const e = ((IN[q] ? 1 : -1) * w) / AW[q]; fx += AX[q] * e; fy += AY[q] * e; }
+        fd += Math.min(reach, Math.sqrt(D2[q])) * w; fw += w;
+      }
+      const dist = D2[k] < 16 || fw <= 0 ? Math.min(reach, Math.sqrt(D2[k])) : fd / fw;
+      this.sd = dist * sg;
+      const u = Math.min(1, Math.max(0, this.sd) / puff), e = fw > 0 ? ((1 - u) * 1.57) / fw : 0;
+      const nx = fx * e + Math.max(-1, Math.min(1, (px - cx) / hw)) * 0.5 * u, ny = fy * e + Math.max(-1, Math.min(1, (py - cy) / hh)) * 0.5 * u;
+      const l = Math.hypot(nx, ny), c = l > 1 ? 1 / l : 1;
+      return 0.5 + 0.5 * (nx * c * LX + ny * c * LY + Math.sqrt(Math.max(0, 1 - Math.min(1, l * l))) * LZ);
     });
   }
 

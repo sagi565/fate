@@ -246,8 +246,10 @@ export class MobEntity extends Actor {
     if (def) {
       const key = art.ensureMob(scene, def);
       const frame = scene.textures.getFrame(key);
-      this.height = frame ? frame.height : 32;
-      this.setTexture(key, Math.max(14, Math.round((frame?.width ?? 32) * 0.55)));
+      // mob frames include an animation margin; the art module publishes the resting body size
+      const body = (scene.textures.get(key)?.customData as { body?: [number, number] } | undefined)?.body;
+      this.height = body?.[1] ?? frame?.height ?? 32;
+      this.setTexture(key, Math.max(14, Math.round((body?.[0] ?? frame?.width ?? 32) * 0.55)));
       this.plate.set({ kind: 'mob', name: def.name, level: def.level, color: def.boss ? '#ffb070' : '#e8e0d0' });
       this.sprite.setInteractive();
     }

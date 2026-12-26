@@ -15,7 +15,7 @@ import { lookSeed, ANIM_ORDER, renderPose, LookInput, planCharacterSheet, SHEET_
 import { makeKit } from './character/kit';
 import { buildAnims } from './character/pose';
 import { FRAME_W, FRAME_H } from './character/draw';
-import { planMobSheet, MOB_ANIMS } from './mobs';
+import { planMobSheet, mobBodySize, MOB_ANIMS } from './mobs';
 import { npcLook } from './npc';
 import { buildMap as buildMapImpl } from './map/build';
 import { buildVisualSheet } from './visuals';
@@ -79,6 +79,8 @@ function ensureMob(scene: Phaser.Scene, mob: MobDef): string {
     const starts: number[] = [];
     for (const a of MOB_ANIMS) for (let k = 0; k < P.anims[a].count; k++) starts.push(P.anims[a].start);
     addProgressiveSheet(scene, key, { fw: P.fw, fh: P.fh, K: P.K, cols: P.cols, total: P.total, paint: P.paint, groupStart: (i) => starts[i] }, [0, P.anims.walk.start]);
+    // frames carry an animation margin: actors size bars, shadows and hit effects by the body instead
+    scene.textures.get(key).customData = { body: mobBodySize(mob) };
     for (const a of MOB_ANIMS) { const s = P.anims[a]; addAnim(scene, `${key}:${a}`, key, s.start, s.count, s.fps, s.loop); }
   }
   return key;
