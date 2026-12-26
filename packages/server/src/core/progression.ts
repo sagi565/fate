@@ -3,6 +3,7 @@
 // Strict class hierarchy: rank multiplies stats and damage; rank changes apply
 // immediately and steer every future skill forge.
 // ============================================================================
+import { placeOnHotbar } from './hotbar';
 import {
   ADVANCEMENT_LEVELS, FP_DEMOTE_DEBT, FP_DEMOTE_LANDING, FP_GAIN_MULT, FP_LOSS_MULT, FP_PROMOTE, LEVEL_CAP, NAME_FLOOR_STEPS, RANKS, RANK_CLASS_NAME, RANK_INDEX,
   RANK_UNDERDOG_XP, xpToNext,
@@ -187,11 +188,7 @@ export class Progression {
       for (const s of out.upgradedSkills) byId.set(s.id, s);
       for (const s of out.newSkills) byId.set(s.id, s);
       c.skills = [...byId.values()];
-      for (const s of out.newSkills) {
-        if (s.kind === 'passive' || c.hotbar.includes(s.id)) continue;
-        const slot = c.hotbar.findIndex((h, i) => h === null && i < 8);
-        if (slot >= 0) c.hotbar[slot] = s.id;
-      }
+      placeOnHotbar(c.hotbar, out.newSkills, c.skills);
       c.lastReview = review;
       c.ledger.sinceAdvance = emptySinceAdvance();
       this.refresh(c, p);

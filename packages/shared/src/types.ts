@@ -159,7 +159,8 @@ export type VisualBase =
   | 'wave' | 'peel' | 'pan' | 'blade' | 'arrow' | 'rock' | 'bubble' | 'star'
   | 'feather' | 'coin' | 'skull' | 'note' | 'tree' | 'plant' | 'clone' | 'beast'
   | 'wall' | 'spike' | 'ring' | 'cloud' | 'fist' | 'card' | 'anchor' | 'flame'
-  | 'shard' | 'vine' | 'slash' | 'book' | 'crown' | 'banana' | 'food' | 'wing';
+  | 'shard' | 'vine' | 'slash' | 'book' | 'crown' | 'banana' | 'food' | 'wing'
+  | 'hammer' | 'bird' | 'web';
 
 export type StatusId =
   | 'burn' | 'chill' | 'freeze' | 'shock' | 'poison' | 'bleed' | 'stun'
@@ -263,7 +264,17 @@ export interface SkillVisual {
   pose?: SkillPose;
   /** 0..1 seeded variation so two skills on the same base still look different (scale/rotation/hue jitter). */
   vary?: number;
+  /** A signature move with a drawing of its own (crossing three-blade dash, palm orb, giant fist...). */
+  form?: SkillForm;
 }
+
+/** Signature moves the client knows how to draw. A skill without a form uses the generic renderers. */
+export const SKILL_FORMS = [
+  'crossdash', 'flyslash', 'tornado', 'flurry', 'phantom', 'iai', 'greatcut', 'bigfist', 'fistrain', 'uppercut', 'slam', 'kickarc', 'onepunch',
+  'megabeam', 'orbthrust', 'megaball', 'disc', 'breath', 'dome', 'skybolt', 'spikes', 'grasp', 'aura', 'dragon', 'gunfire', 'timestop', 'whip', 'roar',
+  'meteor', 'wave', 'vortex',
+] as const;
+export type SkillForm = typeof SKILL_FORMS[number];
 
 export const SKILL_POSES = ['punch', 'kick', 'slash', 'thrust', 'throw', 'cast', 'slam', 'shoot', 'summon', 'spin', 'roar', 'channel'] as const;
 export type SkillPose = typeof SKILL_POSES[number];
@@ -302,6 +313,8 @@ export interface SkillDef {
   budget: number;         // power budget it was balanced to
   cost: number;           // computed cost (<= budget)
   key?: string;           // default hotkey suggestion
+  /** Generation of the forge that made it; older stored skills are brought up to date when their character loads. */
+  gen?: number;
 }
 
 export interface JobInstance {

@@ -136,8 +136,8 @@ export function skillTip(s: SkillDef, mpNow?: number): HTMLElement {
     h('div', { class: 'f-tip-desc' }, s.description),
     h('div', { class: 'f-tip-comps' }, s.components.map((c) => h('div', { class: 'f-tip-comp' }, h('i', { style: { '--ec': s.visual.primary } }), componentLine(c)))),
     s.kind !== 'passive' ? h('div', { class: 'f-tip-costs' },
-      h('span', { class: cx('mp', mpNow !== undefined && mpNow < s.mpCost && 'bad') }, `${s.mpCost} MP`),
-      h('span', null, `CD ${fmtSecs(s.cooldownMs)}`),
+      s.mpCost ? h('span', { class: cx('mp', mpNow !== undefined && mpNow < s.mpCost && 'bad') }, `${s.mpCost} MP`) : null,
+      s.cooldownMs ? h('span', null, `CD ${fmtSecs(s.cooldownMs)}`) : h('span', { class: 'free' }, 'No cooldown'),
       s.castMs ? h('span', null, `Cast ${fmtSecs(s.castMs)}`) : null) : null,
     h('div', { class: 'f-tip-fantasy' }, `“${s.fantasy}”`),
   );

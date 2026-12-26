@@ -3,6 +3,7 @@
 // jobs differently so a Sovereign never reads like a Commoner.
 // ============================================================================
 import { hash32, type DeedVector, type JobInstance, type NameGenome, type Rank } from '@fate/shared';
+import { artKitFor } from './arts/arts';
 import { dominantDeeds } from './deeds';
 import { motifsFor, type DeedAxis } from './motifs';
 
@@ -45,8 +46,10 @@ function useAltTitles(alt: { deeds: DeedAxis[] } | undefined, deeds: DeedVector 
 }
 
 export function baseTitle(genome: NameGenome, jobIndex: number, deeds?: DeedVector): string {
-  const { primary } = motifsFor(genome);
   const j = Math.max(0, Math.min(5, jobIndex));
+  const kit = artKitFor(genome);
+  if (kit) return kit.titles[j] ?? kit.titles[0]!;
+  const { primary } = motifsFor(genome);
   const titles = useAltTitles(primary.altTitles, deeds, j) ? primary.altTitles!.titles : primary.titles;
   return titles[Math.min(j, titles.length - 1)] ?? 'Wanderer';
 }

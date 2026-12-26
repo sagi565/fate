@@ -3,6 +3,7 @@
 // the 30Hz simulation loop / 20Hz snapshots, the SystemContext handed to
 // pluggable systems, and routing of client messages.
 // ============================================================================
+import { placeOnHotbar } from './hotbar';
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
 import {
@@ -738,13 +739,31 @@ export class Game {
    */
   private restyleSkills(char: CharacterState): void {
     if (!Array.isArray(char.skills)) return;
-    let changed = false;
+    let changed = this.renewSkills(char);
     char.skills = char.skills.map((sk) => {
       const next = this.adapters.forge.restyleSkill(sk, char.genome);
       if (next !== sk) changed = true;
       return next;
     });
     if (changed) this.store.set('characters', char.id, char);
+  }
+
+  /**
+   * Skills stored by an older forge: known characters receive the moves made for them, everyone else's
+   * attacks stop waiting. Rank, level and jobs are untouched, and the bar keeps every slot that still fits.
+   */
+  private renewSkills(char: CharacterState): boolean {
+    const next = this.adapters.forge.renewSkills?.(char.genome, char.skills, {
+      rank: char.job?.rankAtAdvancement ?? char.rank, rankPower: char.genome.rankPower, level: char.job?.level ?? char.level, jobIndex: char.job?.index ?? 0,
+    });
+    if (!next) return false;
+    const had = new Set(char.skills.map((s) => s.id));
+    const byId = new Map(next.map((s) => [s.id, s]));
+    char.skills = next;
+    char.hotbar = char.hotbar.map((id) => (id && had.has(id) && (byId.get(id)?.kind ?? 'passive') === 'passive' ? null : id));
+    for (const job of [...(char.jobHistory ?? []), char.job]) if (job) job.skillIds = next.filter((s) => s.jobIndex === job.index).map((s) => s.id);
+    placeOnHotbar(char.hotbar, next.filter((s) => !had.has(s.id)), next);
+    return true;
   }
 
   /** Leave the world (the character is saved) and show the home screen. */

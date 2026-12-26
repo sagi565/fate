@@ -59,8 +59,8 @@ describe('fate card', () => {
     expect(top.some((a) => passive.has(a.name))).toBe(false);
     if (me.skills.some((s) => s.kind === 'ultimate')) expect(top[0].ultimate).toBe(true);
     for (const a of top) expect(a.line.length).toBeLessThanOrEqual(55);
-    // a newborn has two, its plain weapon hit last
-    expect(bestAttacks(born('Zeus').skills).map((a) => a.name)).toEqual(['Sky Bolts', 'Sky Spark']);
+    // a newborn has the moves of its first job, the plain weapon hit last
+    expect(bestAttacks(born('Zeus').skills).map((a) => a.name)).toEqual(['Thrown Bolt', 'Judgment', 'Spark Flick']);
     expect(attackLine({ fantasy: 'x'.repeat(90), description: `${'word '.repeat(30)}end` }).length).toBeLessThanOrEqual(55);
     expect(attackLine({ fantasy: '', description: 'Rains down 6 bolts for 40%; 45% to shock (1.2s).' })).toBe('Rains down 6 bolts for 40%');
   });

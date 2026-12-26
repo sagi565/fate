@@ -502,6 +502,17 @@ const DEFS: Record<VisualBase, VDef> = {
       r.ellipse(6 - 3.4 * s, 3, 0.7 * s, 0.7, m.c, RF(2)); r.ellipse(6 + 3.4 * s, 13, 0.7 * s, 0.7, m.c, RF(2));
     }
   } },
+  hammer: { w: 20, h: 20, frames: 1, fps: 1, draw(r, m) {
+    r.rect(8.6, 8, 3, 11.5, m.c, R0); r.rect(2, 1.5, 16, 8, m.metal, R0); r.rect(4.6, 1.5, 1.4, 8, m.w, R0); r.rect(14, 1.5, 1.4, 8, m.w, R0);
+  } },
+  bird: { w: 22, h: 14, frames: 1, fps: 1, draw(r, m) {
+    r.poly([11, 6, 5, 0.6, 0.6, 6, 5, 6, 7, 9.4, 11, 10], m.c, R0); r.poly([11, 6, 17, 0.6, 21.4, 6, 17, 6, 15, 9.4, 11, 10], m.c, R0);
+    r.ellipse(11, 8, 2.4, 4.4, m.c, R0); r.ellipse(11, 4.6, 1, 0.8, m.yellow, R0);
+  } },
+  web: { w: 18, h: 18, frames: 1, fps: 1, draw(r, m) {
+    for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 4, x = Math.cos(a) * 8, y = Math.sin(a) * 8; r.capsule(9 - x, 9 - y, 9 + x, 9 + y, 0.5, 0.5, m.w, R0); }
+    for (const q of [3.4, 6.6]) for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, b = a + Math.PI / 4; r.capsule(9 + Math.cos(a) * q, 9 + Math.sin(a) * q, 9 + Math.cos(b) * q, 9 + Math.sin(b) * q, 0.5, 0.5, m.w, R0); }
+  } },
   anchor: { w: 20, h: 22, frames: 1, fps: 1, draw(r, m) {
     r.ellipse(10, 3.4, 2.4, 2.4, m.metal, R0); r.eraseEllipse(10, 3.4, 1.0, 1.0);
     r.rect(9, 5, 2.4, 13, m.metal, R0);

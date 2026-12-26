@@ -9,7 +9,7 @@
 // cooldown (~4 s). Everything else (CC, mobility, sustain) is converted into
 // the same currency with the weights below.
 // ============================================================================
-import { RANK_BUDGET, type EffectComponent, type Rank, type SkillDef, type SkillKind, type StatusApply, type StatusId } from '@fate/shared';
+import { RANK_BUDGET, RANK_INDEX, canBeFree, isFree, swingMs, type EffectComponent, type Rank, type SkillDef, type SkillKind, type StatusApply, type StatusId } from '@fate/shared';
 
 export const KIND_BUDGET: Record<SkillKind, number> = { active: 1.0, passive: 0.45, ultimate: 2.2, utility: 0.7 };
 
@@ -24,7 +24,7 @@ export const LIMITS = {
   summonCount: 8, summonDurationMs: 30000, summonActionMs: 400, summonHpPct: 150,
   zoneRadius: 260, zoneDurationMs: 12000, zoneTickMs: 250,
   buffPct: 59, passivePct: 39, healPct: 59, slowPct: 70, transformPct: 118, dashDistance: 360,
-  cooldown: { active: [400, 16000], utility: [3000, 40000], ultimate: [25000, 150000], passive: [0, 0] } as Record<SkillKind, readonly [number, number]>,
+  cooldown: { active: [400, 16000], utility: [3000, 40000], ultimate: [20000, 150000], passive: [0, 0] } as Record<SkillKind, readonly [number, number]>,
 };
 
 export function rankCoefficient(rank: Rank, rankPower: number): number {
@@ -35,6 +35,22 @@ export function rankCoefficient(rank: Rank, rankPower: number): number {
 export function skillBudget(level: number, rank: Rank, rankPower: number, kind: SkillKind): number {
   const L = clamp(Math.round(level), 1, 200);
   return round2(100 * (1 + 0.045 * L) * rankCoefficient(rank, rankPower) * KIND_BUDGET[kind]);
+}
+
+/**
+ * Free attacks have no cooldown, so one of them carries the damage a whole rotation used to.
+ * The share grows with level the way a rotation used to grow with the number of skills in it.
+ */
+export function freeShare(level: number, rank: Rank = 'E'): number {
+  const L = clamp(level, 1, 200);
+  // the higher ranks used to have more skills in the rotation; that lead now sits in each attack
+  const lead = 1 + 0.34 * (Math.max(0, RANK_INDEX[rank] - 2) / 3) * Math.min(1, L / 120);
+  return round2((0.72 + 0.08 * Math.sqrt(L)) * lead);
+}
+
+/** The budget a skill is balanced to: free attacks get their own share, everything else the plain budget. */
+export function budgetFor(level: number, rank: Rank, rankPower: number, kind: SkillKind, comps: readonly EffectComponent[]): number {
+  return round2(skillBudget(level, rank, rankPower, kind) * (canBeFree(kind, comps) ? freeShare(level, rank) : 1));
 }
 
 // ---------------------------------------------------------------------------
@@ -130,8 +146,11 @@ export function throughput(kind: SkillKind, cooldownMs: number, castMs: number):
 }
 
 function costParts(skill: Pick<SkillDef, 'kind' | 'cooldownMs' | 'castMs' | 'components'>): CostParts {
-  const t = throughput(skill.kind, skill.cooldownMs, skill.castMs);
   const sum = skill.components.map((c) => componentCost(c, skill.kind)).reduce(add, { power: 0, fixed: 0 });
+  // no cooldown: the budget is what it deals per second of swinging, so a slow heavy blow hits harder than a jab.
+  // Control and reach are not multiplied (repeated control already wears off by itself)
+  if (isFree(skill)) return { power: sum.power / (swingMs(skill) / 1000), fixed: sum.fixed };
+  const t = throughput(skill.kind, skill.cooldownMs, skill.castMs);
   return { power: sum.power * t, fixed: sum.fixed * t };
 }
 
@@ -219,9 +238,10 @@ export function balanceSkill(skill: SkillDef, budget: number): SkillDef {
   const [cdMin0, cdMax] = LIMITS.cooldown[kind];
   let comps = clampComponents(kind, skill.components.map(seedPower));
   // uptime rule: a timed buff / transform can be up at most ~2/3 of the time
+  const free = isFree(skill);
   const longest = Math.max(0, ...comps.map((c) => (c.type === 'buff' || c.type === 'transform' ? c.durationMs : 0)));
   const cdMin = kind === 'passive' ? 0 : Math.min(cdMax, Math.max(cdMin0, hasAoe(comps) ? LIMITS.minAoeCooldownMs : LIMITS.minCooldownMs, longest * 1.5));
-  let cooldownMs = kind === 'passive' ? 0 : clamp(skill.cooldownMs, cdMin, cdMax);
+  let cooldownMs = kind === 'passive' || free ? 0 : clamp(skill.cooldownMs, cdMin, cdMax);
   const castMs = kind === 'passive' ? 0 : clamp(skill.castMs, 0, 2000);
   const target = budget * TARGET_FILL;
   const cost = (cs: EffectComponent[], cd = cooldownMs) => costParts({ kind, cooldownMs: cd, castMs, components: cs });
@@ -251,7 +271,7 @@ export function balanceSkill(skill: SkillDef, budget: number): SkillDef {
   for (let i = 0; i < 12; i++) {
     const tot = total(comps);
     if (tot <= budget && tot >= budget * MIN_FILL) break;
-    if (kind !== 'passive') {
+    if (kind !== 'passive' && !free) {
       const b = cooldownMs / 1000 + castMs / 1000 + 1;
       const want = b * Math.pow(tot / target, 2);
       const next = clamp(Math.round((want - castMs / 1000 - 1) * 1000), cdMin, cdMax);

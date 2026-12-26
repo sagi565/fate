@@ -7,12 +7,12 @@
 // result is legal no matter how wild the idea is.
 // ============================================================================
 import {
-  Rng, hash64,
+  Rng, canBeFree, hash64,
   type BuffComp, type DashComp, type EffectComponent, type Element, type HealComp, type MeleeComp, type NameGenome,
   type ProjectileComp, type Rank, type SkillDef, type SkillIdea, type SkillKind, type SkillRarity, type SkillTier,
   type SkillStyleHint, type SkillVisual, type StatusApply, type SummonComp, type TerrainComp, type TransformComp, type VisualBase, type ZoneComp,
 } from '@fate/shared';
-import { balanceSkill, clamp, mpCostFor, round1, skillBudget } from './budget';
+import { balanceSkill, budgetFor, clamp, mpCostFor, round1 } from './budget';
 import { originalize } from './canon';
 import {
   BUFF_STATS, ELEMENT_WORDS, RE_BUFF, RE_DASH, RE_HEAL, RE_MELEE, RE_PARTY, RE_PROJECTILE, RE_SUMMON_BEHAVIOR,
@@ -22,6 +22,9 @@ import {
 import { applySignature, fightingSignature, type FightingSignature } from './fighting';
 import { sanitizeStyleHint, styleFor } from './style';
 import { skillVisual } from './visual';
+
+/** Generation of the forge's output; raise it when stored skills need rebuilding. */
+export const SKILL_GEN = 2;
 
 export type Mechanic = SkillIdea['mechanics'][number];
 type CompType = EffectComponent['type'];
@@ -369,7 +372,7 @@ function timing(kind: SkillKind, comps: EffectComponent[]): { cooldownMs: number
   let cd = Math.max(...comps.map((c) => TYPE_CD[c.type]));
   if (comps.length > 1) cd *= 1.2;
   if (kind === 'utility') cd = Math.max(cd * 1.2, 5000);
-  if (kind === 'ultimate') cd = Math.max(60000, cd * 2);
+  if (kind === 'ultimate') cd = Math.max(40000, cd * 1.5);
   const cast = Math.max(...comps.map((c) => TYPE_CAST[c.type])) + (kind === 'ultimate' ? 500 : 0);
   return { cooldownMs: Math.round(cd), castMs: cast };
 }
@@ -529,6 +532,18 @@ function nameWords(g: NameGenome): string[] {
   return [d, g.canonical ?? '', ...d.split(/\s+/)].filter(Boolean);
 }
 
+const FREE_MECH = new Map<string, boolean>();
+/** Would a mechanic string come out as a free attack (no cooldown)? */
+export function isFreeMech(mech: string): boolean {
+  let v = FREE_MECH.get(mech);
+  if (v === undefined) {
+    const comps = parseMechanicString(mech).flatMap((m) => buildComponents(m, 'active', 'none', new Rng(mech)));
+    v = canBeFree('active', comps.slice(0, 3));
+    FREE_MECH.set(mech, v);
+  }
+  return v;
+}
+
 const RARITIES: SkillRarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
 export function defaultRarity(kind: SkillKind, tier: SkillTier, rank: Rank): SkillRarity {
   const base = tier === 'signature' ? 2 : tier === 'mutation' ? 2 : tier === 'awakened' ? 4 : tier === 'fusion' ? 3 : 1;
@@ -561,7 +576,10 @@ export function compileIdea(rawIdea: SkillIdea, ctx: CompileContext): SkillDef {
     comps = shaped.comps; cooldownMs = shaped.cooldownMs; castMs = shaped.castMs;
   }
   const tier = ctx.tier ?? 'branch';
-  const budget = (ctx.budget ?? skillBudget(ctx.level, ctx.rank, ctx.rankPower, kind)) * (ctx.budgetMult ?? 1);
+  // an attack waits for nothing but the swing itself
+  const free = !ctx.basic && canBeFree(kind, comps);
+  if (free) { cooldownMs = 0; castMs = Math.min(castMs, 320); }
+  const budget = (ctx.budget ?? budgetFor(ctx.level, ctx.rank, ctx.rankPower, kind, free ? comps : [])) * (ctx.budgetMult ?? 1);
 
   const draft: SkillDef = {
     id: ctx.id ?? `${g.canonical}:j${ctx.jobIndex}:x${seed.slice(0, 6)}`,
@@ -580,7 +598,8 @@ export function compileIdea(rawIdea: SkillIdea, ctx: CompileContext): SkillDef {
     ...(ctx.key ? { key: ctx.key } : {}),
   };
   const balanced = balanceSkill(draft, budget);
-  balanced.mpCost = mpCostFor(kind, balanced.cost);
+  balanced.mpCost = free ? 0 : mpCostFor(kind, balanced.cost);
+  balanced.gen = SKILL_GEN;
   balanced.description = describe(balanced.components, idea.mechanics, kind);
   const style = styleFor({
     comps: balanced.components, text, kind, element, genome: g, seed: balanced.id,

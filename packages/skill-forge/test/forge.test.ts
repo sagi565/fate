@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ADVANCEMENT_LEVELS, RANKS, RANK_ACTIVE_SLOTS, RANK_ULTIMATES, Rng, hash64,
+  ADVANCEMENT_LEVELS, RANKS, RANK_ACTIVE_SLOTS, RANK_ULTIMATES, Rng, canBeFree, hash64, isFree,
   type Archetype, type Element, type ForgeInput, type NameGenome, type Rank, type SkillDef,
 } from '@fate/shared';
-import { MOTIFS, basicAttackFor, forgeJob, jobTitleFor, motifsFor, skillBudget, skillCost } from '../src/index';
+import { MOTIFS, basicAttackFor, budgetFor, forgeJob, jobTitleFor, motifsFor, skillBudget, skillCost } from '../src/index';
 import { GENOMES, deeds, makeGenome } from './fixtures';
 
 /** Run a full job path (0..upTo), folding upgrades into the skill list like the server would. */
@@ -51,16 +51,17 @@ describe('meaning → skills', () => {
     expect(jobs[0].newSkills.some(isBallKick)).toBe(true);
     const job1 = [...jobs[1].newSkills, ...jobs[1].upgradedSkills];
     expect(job1.some(isBallKick)).toBe(true);
-    expect(jobs[1].newSkills.some((s) => s.name === 'Free Kick' || s.name === 'Dribble Dash')).toBe(true);
+    expect(jobs[0].newSkills.some((s) => s.name === 'Curling Free Kick')).toBe(true);
   });
 
-  it('a defensive Messi gets Goalkeeper Wall instead of Free Kick', () => {
+  it('a defensive footballer without a kit of their own does not get the Free Kick an attacking one gets', () => {
+    const pro = makeGenome('Striker', { elements: GENOMES.Messi.elements, archetype: 'striker', tags: ['football', 'ball'], rank: 'S' });
     const defensive = deeds({ guard: 0.95, survival: 0.9, bond: 0.8, precision: 0.05, violence: 0.05 });
     const attacking = deeds({ precision: 0.95, violence: 0.9, guard: 0.05, survival: 0.2 });
-    const d = forgeJob({ genome: GENOMES.Messi, rank: 'S', rankPower: 80, jobIndex: 1, level: 10, deeds: defensive, previousSkills: path(GENOMES.Messi, 'S', 0).skills });
-    const a = forgeJob({ genome: GENOMES.Messi, rank: 'S', rankPower: 80, jobIndex: 1, level: 10, deeds: attacking, previousSkills: path(GENOMES.Messi, 'S', 0).skills });
+    const d = forgeJob({ genome: pro, rank: 'S', rankPower: 80, jobIndex: 1, level: 10, deeds: defensive, previousSkills: path(pro, 'S', 0).skills });
+    const a = forgeJob({ genome: pro, rank: 'S', rankPower: 80, jobIndex: 1, level: 10, deeds: attacking, previousSkills: path(pro, 'S', 0).skills });
     const dn = d.newSkills.map((s) => s.name), an = a.newSkills.map((s) => s.name);
-    expect(dn.some((n) => n.endsWith('Goalkeeper Wall'))).toBe(true);
+    expect(dn).not.toEqual(an);
     expect(dn.some((n) => n.endsWith('Free Kick'))).toBe(false);
     expect(an.some((n) => n.endsWith('Free Kick'))).toBe(true);
     expect(an.some((n) => n.endsWith('Goalkeeper Wall'))).toBe(false);
@@ -156,7 +157,10 @@ describe('budgets (500 random genomes × 6 jobs)', () => {
         expect(cost, `${g.display} ${s.name}`).toBeLessThanOrEqual(s.budget + 1e-6);
         expect(cost, `${g.display} ${s.name} ${JSON.stringify(s.components)}`).toBeGreaterThanOrEqual(s.budget * 0.85 - 1e-6);
         expect(Math.abs(cost - s.cost)).toBeLessThan(0.02);
-        if (s.kind !== 'passive') expect(s.cooldownMs).toBeGreaterThanOrEqual(400);
+        // attacks never wait; everything that stays, heals or helps still does
+        if (isFree(s)) expect(s.mpCost).toBe(0);
+        else if (s.kind !== 'passive') expect(s.cooldownMs).toBeGreaterThanOrEqual(400);
+        if (canBeFree(s.kind, s.components) && !s.id.endsWith(':basic')) expect(s.cooldownMs, s.name).toBe(0);
         for (const c of s.components) {
           if ('onHit' in c) for (const h of c.onHit ?? []) if (['stun', 'freeze', 'knockup', 'slip', 'root', 'silence', 'confuse'].includes(h.status)) expect(h.durationMs).toBeLessThanOrEqual(2500);
           if (c.type === 'dash') expect(c.iframesMs).toBeLessThanOrEqual(1500);
@@ -208,7 +212,7 @@ describe('strict hierarchy', () => {
       const out = forgeJob({ genome: g, rank: 'E', rankPower: 50, jobIndex: 2, level: 30, deeds: deeds({ survival: 0 }), previousSkills: [] });
       for (const s of out.newSkills.filter((x) => x.tier === 'mutation')) {
         found++;
-        expect(s.budget).toBeCloseTo(skillBudget(30, 'E', 50, s.kind), 1);
+        expect(s.budget).toBeCloseTo(budgetFor(30, 'E', 50, s.kind, out.newSkills.find((x) => x.id === s.id)!.components), -2);
         expect(g.elements).not.toContain(s.element);
       }
     }

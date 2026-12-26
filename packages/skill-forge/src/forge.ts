@@ -4,12 +4,14 @@
 // Deterministic: seed = H(genome.seed ‖ jobIndex ‖ deedFingerprint).
 // ============================================================================
 import {
-  RANK_INDEX, RANK_ULTIMATES, Rng, hash32, hash64,
+  RANK_INDEX, RANK_ULTIMATES, Rng, canBeFree, hash32, hash64,
   type DeedVector, type Element, type ForgeInput, type ForgeOutput, type JobInstance, type NameGenome, type Rank,
   type SkillDef, type SkillIdea, type SkillKind, type SkillRarity, type SkillTier, type SkillVisual,
 } from '@fate/shared';
-import { balanceSkill, mpCostFor, skillBudget } from './budget';
-import { compileIdea, describe, parseMechanicString, sanitizeIdea, type CompileContext } from './compile';
+import { artKind, artKitFor, artSkill, artTrait, regrowArt } from './arts/arts';
+import type { ArtKit } from "./arts/kit";
+import { balanceSkill, budgetFor, mpCostFor } from './budget';
+import { SKILL_GEN, compileIdea, describe, isFreeMech, parseMechanicString, sanitizeIdea, type CompileContext } from './compile';
 import { deedFingerprint, neutralDeeds } from './deeds';
 import { RANK_FAMILY, jobFlavor, jobTitleFor } from './jobs';
 import { ROLE_KIND, motifsFor, type DeedAxis, type Motif, type SkillTemplate, type TemplateRole } from './motifs';
@@ -23,15 +25,17 @@ const AWAKENING_BUDGET = 0.8;
 // ---------------------------------------------------------------------------
 export function planJob(jobIndex: number, rank: Rank, ultimatesOwned: number): TemplateRole[] {
   const r = RANK_INDEX[rank];
-  const C = r >= 2, B = r >= 3, A = r >= 4, S = r >= 5, D = r >= 1;
+  const D = r >= 1, C = r >= 2, B = r >= 3, A = r >= 4, S = r >= 5;
   const ultFree = RANK_ULTIMATES[rank] > ultimatesOwned;
+  const more = (yes: boolean, role: TemplateRole): TemplateRole[] => (yes ? [role] : []);
+  // two or three new skills per job, never more
   switch (Math.max(0, Math.min(5, jobIndex))) {
-    case 0: return ['signature'];
-    case 1: return ['branch', 'branch', ...(C ? ['utility' as const] : []), ...(S ? ['branch' as const] : [])];
-    case 2: return ['branch', 'passive', ...(D ? ['branch' as const] : []), ...(S ? ['utility' as const] : [])];
-    case 3: return ['identity', 'passive', 'branch', ...(B ? ['branch' as const] : [])];
-    case 4: return [ultFree ? 'ultimate' : 'branch', 'branch', ...(C ? ['passive' as const] : []), ...(S ? ['branch' as const] : [])];
-    default: return [ultFree ? (ultimatesOwned > 0 ? 'mythic' : 'ultimate') : 'branch', 'passive', ...(A ? ['branch' as const] : [])];
+    case 0: return ['signature', 'branch'];
+    case 1: return ['branch', 'branch', ...more(C, 'utility')];
+    case 2: return ['branch', 'passive', ...more(B, 'branch')];
+    case 3: return ['identity', 'branch', ...more(D, 'passive')];
+    case 4: return [ultFree ? 'ultimate' : 'branch', 'branch', ...more(S, 'passive')];
+    default: return [ultFree ? (ultimatesOwned > 0 ? 'mythic' : 'ultimate') : 'branch', 'branch', ...more(A, 'passive')];
   }
 }
 
@@ -52,6 +56,8 @@ const RARITIES: SkillRarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendar
 // ---------------------------------------------------------------------------
 // Template selection
 // ---------------------------------------------------------------------------
+/** Most of what a job brings should be attacks: they are the part that never makes you wait. */
+const ATTACK_BIAS = 2.4;
 interface Candidate { t: SkillTemplate; motif: Motif; weight: number; firstInGroup: boolean }
 interface Pick { role: TemplateRole; template?: SkillTemplate; motif?: Motif; idea?: SkillIdea }
 
@@ -95,7 +101,7 @@ function candidatesFor(role: TemplateRole, jobIndex: number, sources: { motif: M
       if ((t.minJob ?? DEFAULT_MIN_JOB[t.role]) > jobIndex) continue;
       if (t.group && takenGroups.has(`${src.motif.id}:${t.group}`)) continue;
       if (isTaken(t, g, takenNames)) continue;
-      out.push({ t, motif: src.motif, weight: (si === 0 ? 1 : src.weight) * (1 + beta * deedPull(t.deeds, deeds)), firstInGroup });
+      out.push({ t, motif: src.motif, weight: (si === 0 ? 1 : src.weight) * (1 + beta * deedPull(t.deeds, deeds)) * (isFreeMech(t.mech) ? ATTACK_BIAS : 1), firstInGroup });
     }
   });
   return out;
@@ -112,7 +118,8 @@ function resolveGroups(cands: Candidate[], deeds: DeedVector, rng: Rng): Candida
     const cur = best.get(key);
     if (!cur || s > cur.s) best.set(key, { c, s });
   }
-  return [...rest, ...[...best.values()].map((b) => b.c)];
+  // what the player's deeds chose is not held back for being something else than an attack
+  return [...rest, ...[...best.values()].map(({ c }) => (isFreeMech(c.t.mech) ? c : { ...c, weight: c.weight * ATTACK_BIAS }))];
 }
 
 /** Role fallbacks when no motif has a template for the role. */
@@ -153,7 +160,11 @@ function pickTemplates(plan: TemplateRole[], jobIndex: number, g: NameGenome, de
   plan.forEach((role, roleIndex) => {
     let chosen: Candidate | undefined;
     for (const r of [role, ...ROLE_FALLBACK[role]]) {
-      const cands = resolveGroups(candidatesFor(r, jobIndex, sources, deeds, g, takenNames, takenGroups), deeds, rng);
+      // the second move of the awakening is an early branch attack
+      const opening = jobIndex === 0 && r === 'branch';
+      let cands = resolveGroups(candidatesFor(r, opening ? 1 : jobIndex, sources, deeds, g, takenNames, takenGroups), deeds, rng);
+      // every job brings at least one attack that never makes you wait
+      if (role === 'branch' && roleIndex === plan.lastIndexOf('branch')) { const hits = cands.filter((c) => isFreeMech(c.t.mech)); if (hits.length) cands = hits; }
       if (!cands.length) continue;
       // tiers: the name's own meaning → its other meanings/element/archetype → universal & word-kit
       // in a shared kit the name's own word-kit is a real voice ("Uriel Burst"), not a last resort
@@ -252,6 +263,8 @@ const WEAPON_BASIC: Record<string, [string, string][]> = {
 };
 
 export function basicAttackFor(genome: NameGenome, level = 1, rank: Rank = genome.birthRank, rankPower = genome.rankPower): SkillDef {
+  const kit = artKitFor(genome);
+  if (kit) return artSkill(kit, kit.basic, { genome, rank, rankPower, level, jobIndex: 0, id: `${genome.canonical}:basic`, key: 'Z', budgetMult: BASIC_BUDGET });
   const { primary } = motifsFor(genome);
   const weaponPool = WEAPON_BASIC[genome.appearance?.weapon ?? 'none'] ?? WEAPON_BASIC.none;
   const h = hash32(`${genome.seed}:basicpick`);
@@ -307,10 +320,18 @@ function evolveShape(skill: SkillDef, deeds: DeedVector, rng: Rng): SkillDef {
   return { ...skill, components: comps };
 }
 
+/** Attacks forged before attacks were free lose their cooldown. */
+function unbound(skill: SkillDef): SkillDef {
+  return canBeFree(skill.kind, skill.components) ? { ...skill, cooldownMs: 0, castMs: Math.min(skill.castMs, 320) } : { ...skill };
+}
+
 function upgradeSkill(skill: SkillDef, input: ForgeInput, rng: Rng, namesInUse: Set<string>): SkillDef {
   const { genome: g, rank, rankPower, level, jobIndex, deeds } = input;
   const isBasic = skill.id.endsWith(':basic');
-  let next: SkillDef = { ...skill };
+  const kit = artKitFor(g);
+  const grown = kit && regrowArt(kit, skill, { genome: g, rank, rankPower, level, ...(isBasic ? { budgetMult: BASIC_BUDGET } : {}) });
+  if (grown) return grown;
+  let next: SkillDef = isBasic ? { ...skill } : unbound(skill);
   if (skill.tier === 'signature' && !isBasic) {
     next = evolveShape(next, deeds, rng);
     let name = evolvedName(skill, g, jobIndex);
@@ -319,9 +340,10 @@ function upgradeSkill(skill: SkillDef, input: ForgeInput, rng: Rng, namesInUse: 
     const ri = RARITIES.indexOf(skill.rarity);
     if (jobIndex === 2 || jobIndex === 4) next.rarity = RARITIES[Math.min(5, ri + 1)];
   }
-  const budget = skillBudget(level, rank, rankPower, skill.kind) * (isBasic ? BASIC_BUDGET : 1);
+  const budget = budgetFor(level, rank, rankPower, skill.kind, isBasic ? [] : next.components) * (isBasic ? BASIC_BUDGET : 1);
   const balanced = balanceSkill(next, budget);
-  balanced.mpCost = isBasic ? 0 : mpCostFor(balanced.kind, balanced.cost);
+  balanced.gen = SKILL_GEN;
+  balanced.mpCost = isBasic || (balanced.cooldownMs === 0 && balanced.kind === 'active') ? 0 : mpCostFor(balanced.kind, balanced.cost);
   balanced.description = redescribe(skill, balanced, g);
   return balanced;
 }
@@ -376,6 +398,9 @@ export function forgeJob(input: ForgeInput, ideas?: SkillIdea[] | null): ForgeOu
   const plan = planJob(j, input.rank, ultimatesOwned);
   const { primary } = motifsFor(g);
 
+  const kit = artKitFor(g);
+  if (kit) return forgeArts(kit, input, j, deeds, previous, seed);
+
   // 1) choose ideas: AI ideas first (coerced to the plan), procedural for the rest
   const picks: Pick[] = ideas?.length ? assignIdeas(plan, ideas, input.rank, ultimatesOwned) : plan.map((role) => ({ role }));
   const missing = picks.filter((p) => !p.idea);
@@ -394,7 +419,7 @@ export function forgeJob(input: ForgeInput, ideas?: SkillIdea[] | null): ForgeOu
       id: `${g.canonical}:j${j}:s${i + 1}`,
       tier: tierFor(p.role), rarity: rarityFor(p.role, kind, input.rank, j),
       element: elementFor(p.motif ?? (p.idea ? undefined : primary), g),
-      budgetMult: j === 0 && p.role === 'signature' ? AWAKENING_BUDGET : 1,
+      budgetMult: j === 0 ? AWAKENING_BUDGET : 1,
       visual: visualOverride(p.motif), seed: hash64(`${seed}:${i}`),
     };
     newSkills.push(compileIdea({ ...idea, kind }, ctx));
@@ -435,6 +460,63 @@ export function forgeJob(input: ForgeInput, ideas?: SkillIdea[] | null): ForgeOu
     skillIds: newSkills.map((s) => s.id), flavor: jobFlavor(g, j, title, deeds), seed,
   };
   return { job, newSkills, upgradedSkills };
+}
+
+// ---------------------------------------------------------------------------
+// Known characters: the kit says what every job brings
+// ---------------------------------------------------------------------------
+function artsOfJob(kit: ArtKit, g: NameGenome, j: number, at: { rank: Rank; rankPower: number; level: number }, ultimatesOwned: number): SkillDef[] {
+  const base = { genome: g, ...at, jobIndex: j };
+  const out = kit.jobs[j]!.map((m, i) => {
+    const ultimate = i === 0 && j >= 4 && RANK_ULTIMATES[at.rank] > ultimatesOwned;
+    const kind = ultimate ? 'ultimate' : artKind(m);
+    const role: TemplateRole = ultimate ? (ultimatesOwned ? 'mythic' : 'ultimate') : j === 0 && i === 0 ? 'signature' : 'branch';
+    return artSkill(kit, m, { ...base, id: `${g.canonical}:j${j}:s${i + 1}`, kind, tier: tierFor(role), rarity: rarityFor(role, kind, at.rank, j), budgetMult: j === 0 ? AWAKENING_BUDGET : 1 });
+  });
+  const r = RANK_INDEX[at.rank];
+  const trait = j === 2 && r >= 1 ? kit.traits[0] : j === 4 && r >= 4 ? kit.traits[1] : undefined;
+  if (trait) out.push(artTrait(trait, { ...base, id: `${g.canonical}:j${j}:s3`, rarity: rarityFor('passive', 'passive', at.rank, j) }));
+  return out;
+}
+
+function forgeArts(kit: ArtKit, input: ForgeInput, j: number, deeds: DeedVector, previous: SkillDef[], seed: string): ForgeOutput {
+  const g = input.genome;
+  const newSkills = artsOfJob(kit, g, j, input, previous.filter((s) => s.kind === 'ultimate').length);
+  if (j === 0 && !previous.some((s) => s.id.endsWith(':basic'))) newSkills.unshift(basicAttackFor(g, input.level, input.rank, input.rankPower));
+  assignKeys(newSkills, previous);
+  const upgradedSkills = j === 0 ? [] : previous.map((s) => upgradeSkill(s, { ...input, deeds }, new Rng(hash64(`${seed}:${s.id}`)), new Set()));
+  const title = jobTitleFor(g, j, input.rank, deeds);
+  return {
+    job: { index: j, title, family: RANK_FAMILY[input.rank], rankAtAdvancement: input.rank, level: input.level, skillIds: newSkills.map((s) => s.id), flavor: jobFlavor(g, j, title, deeds), seed },
+    newSkills, upgradedSkills,
+  };
+}
+
+/**
+ * Bring a stored character's skills up to this generation of the forge. Undefined when nothing is out of date.
+ * A known character gets its own kit for every job it already holds; anyone else keeps their skills, without the waiting.
+ */
+export function renewSkills(genome: NameGenome, skills: readonly SkillDef[], at: { rank: Rank; rankPower: number; level: number; jobIndex: number }): SkillDef[] | undefined {
+  if (!skills.some((s) => (s.gen ?? 1) < SKILL_GEN)) return undefined;
+  const kit = artKitFor(genome);
+  const own = (s: SkillDef): boolean => s.id.startsWith(`${genome.canonical}:`);
+  if (kit) {
+    const out: SkillDef[] = [];
+    if (skills.some((s) => s.id.endsWith(':basic'))) out.push(basicAttackFor(genome, at.level, at.rank, at.rankPower));
+    for (let j = 0; j <= Math.max(0, Math.min(5, at.jobIndex)); j++) out.push(...artsOfJob(kit, genome, j, at, out.filter((s) => s.kind === 'ultimate').length));
+    // the first job's moves have long outgrown the awakening
+    const grown = at.jobIndex > 0 ? out.map((s) => (s.jobIndex === 0 && !s.id.endsWith(':basic') ? regrowArt(kit, s, { genome, ...at }) ?? s : s)) : out;
+    const extra = skills.filter((s) => !own(s));
+    assignKeys(grown, extra);
+    return [...grown, ...extra];
+  }
+  return skills.map((s) => {
+    if ((s.gen ?? 1) >= SKILL_GEN) return s;
+    if (s.id.endsWith(':basic') || !own(s) || !canBeFree(s.kind, s.components)) return { ...s, gen: SKILL_GEN };
+    const next = unbound(s);
+    const out = balanceSkill(next, budgetFor(at.level, at.rank, at.rankPower, s.kind, next.components) * (at.jobIndex === 0 ? AWAKENING_BUDGET : 1));
+    return { ...out, mpCost: 0, gen: SKILL_GEN, description: redescribe(s, out, genome) };
+  });
 }
 
 // ---------------------------------------------------------------------------

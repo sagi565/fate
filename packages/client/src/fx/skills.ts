@@ -4,7 +4,7 @@
 // (melee smears, dashes, buffs, heals, transforms, terrain).
 import Phaser from 'phaser';
 import type {
-  BuffComp, DashComp, EffectComponent, HealComp, MeleeComp, ProjectileComp, S2C, SummonComp, TerrainComp, TransformComp, ZoneComp,
+  BuffComp, DashComp, EffectComponent, HealComp, MeleeComp, ProjectileComp, S2C, SkillForm, SummonComp, TerrainComp, TransformComp, ZoneComp,
 } from '@fate/shared';
 import { FxCtx, makeStyle, pick, rnd, type EntityRef, type Style } from './kit';
 import { darken, hueShift, lighten, mix } from './color';
@@ -12,6 +12,7 @@ import { resolveSkillStyle, type SkillStyle } from './style';
 import { bolt, castFlourish, castingCircle, impactFx, shed, skyfall, swing, trailBurst, ultimateScene, type SkinnedStyle } from './signature';
 import { curl, dust, eruption, flame, gather, groundMark, liveBolt, matter, pop } from './moments';
 import { backOut, easeIn, easeOut, stage, type Pt } from './feel';
+import { playForm } from './forms';
 import { visualFrame, visualTexture } from './visuals';
 import type { NumberSpec } from './numbers';
 
@@ -72,13 +73,14 @@ export class SkillFx {
     let dx = msg.aimX - x, dy = msg.aimY - by;
     const len = Math.hypot(dx, dy);
     if (len < 6 || !Number.isFinite(len)) { dx = facing; dy = 0; } else { dx /= len; dy /= len; }
-    const skin = resolveSkillStyle(msg.skill);
+    const skin = resolveSkillStyle(msg.skill), form = msg.skill.visual?.form;
+    const shot = msg.skill.components.find((c): c is ProjectileComp => c.type === 'projectile');
     const base = makeStyle(msg.skill.visual, msg.skill.element);
     // `vary` nudges the hue so two skills on the same base never look identical
     const ultimate = msg.skill.kind === 'ultimate', tier = ref?.boss ? 4 : this.tierOf(ref?.sprite);
     const pw = TIER_POWER[tier] * (ultimate ? 1.25 : msg.skill.kind === 'utility' ? 0.95 : 1) * (0.9 + strength(msg.skill.components));
     const style: SkinnedStyle = {
-      ...base, primary: hueShift(base.primary, skin.hue), secondary: hueShift(base.secondary, skin.hue * 1.3), glow: hueShift(base.glow, skin.hue * 0.7),
+      ...base, ...(form ? { form, shot: shot?.visual } : { primary: hueShift(base.primary, skin.hue), secondary: hueShift(base.secondary, skin.hue * 1.3), glow: hueShift(base.glow, skin.hue * 0.7) }),
       skin, castAt: performance.now(), power: pw, tier, ultimate,
     };
     ctx.ownerStyles.set(msg.casterId, style);
@@ -91,9 +93,21 @@ export class SkillFx {
     if (ultimate) this.cinematic(cast);
     this.castFlash(cast);
     msg.skill.components.forEach((c, i) => {
-      const run = () => this.component(cast, c);
+      const run = () => { if (!form || !this.form(cast, form, c, i)) this.component(cast, c); };
       if (i === 0) run(); else ctx.scene.time.delayedCall(i * 45, run);
     });
+  }
+
+  /** Signature moves have a drawing of their own; false falls back to the general one. */
+  private form(k: Cast, form: SkillForm, c: EffectComponent, i: number): boolean {
+    if (form === 'megabeam') {
+      if (c.type !== 'projectile') return false;
+      this.beamRay(k, { type: 'melee', visual: 'beam', range: Math.min(640, (c.speed * c.lifetimeMs) / 1000), width: 46 * c.size, hits: 4, damagePct: c.damagePct, knockback: 0, lunge: 0 });
+      dust(this.ctx, k.x - k.facing * 8, k.y, 7, 60, { dir: -k.facing, owner: k.owner });
+      if (k.mine) this.ctx.screenFlash(k.style.glow, 0.18, 200);
+      return true;
+    }
+    return playForm(this.ctx, form, { ...k, aimX: k.msg.aimX, aimY: k.msg.aimY }, c, i);
   }
 
   private component(k: Cast, c: EffectComponent): void {
@@ -133,7 +147,7 @@ export class SkillFx {
     }
     // someone else's ultimate stays in the world: their screen is theirs, the fight stays readable
     gather(ctx, k.el, k.hand, 70, 180, s, 1.6);
-    for (const d of [-1, 1]) for (let i = 0; i < 2; i++) eruption(ctx, k.el, k.x + d * (30 + i * 30), k.y, 58 - i * 12, s, { power: 0.8, delay: 110 + i * 80, owner: k.owner });
+    if (!k.style.form) for (const d of [-1, 1]) for (let i = 0; i < 2; i++) eruption(ctx, k.el, k.x + d * (30 + i * 30), k.y, 58 - i * 12, s, { power: 0.8, delay: 110 + i * 80, owner: k.owner });
     ctx.groundRing(k.x, k.y, s.glow, 110, 560, { owner: k.owner, delay: 110 });
     if (named) this.banner({ x: k.x, y: k.by - 46, targetId: `ult:${k.owner}`, text: k.msg.skill.name, kind: 'label', color: lighten(s.glow, 0.1) });
   }
@@ -361,9 +375,9 @@ export class SkillFx {
 
   private beamRay(k: Cast, c: MeleeComp): void {
     const { ctx } = this, s = k.style, st = stage(ctx), el = k.el, tier = k.tier;
-    const len = Math.max(60, Math.min(520, c.range)), hits = Math.min(8, Math.max(1, c.hits));
+    const len = Math.max(60, Math.min(640, c.range)), hits = Math.min(8, Math.max(1, c.hits));
     const ang = Math.atan2(k.dirY, k.dirX), ca = Math.cos(ang), sa = Math.sin(ang);
-    const width = Math.max(6, Math.min(24, c.width * 0.26)) * (0.8 + k.pw * 0.2), life = 260 + hits * 80, dark = el === 'dark' || el === 'void';
+    const width = Math.max(6, Math.min(30, c.width * 0.26)) * (0.8 + k.pw * 0.2), life = 260 + hits * 80, dark = el === 'dark' || el === 'void';
     const o: Pt = { x: 0, y: 0 }, from = (): Pt => { const r = k.caster(); o.x = (r?.x ?? k.x) + ca * 13; o.y = (r ? ctx.bodyY(r.y) : k.by) - 2 + sa * 13; return o; };
     const rough = el === 'fire' || el === 'water' || dark ? 1 : el === 'lightning' ? 1.4 : 0.5, body = dark ? darken(s.primary, 0.72) : s.primary, core = dark ? 0x08040e : 0xffffff;
     const ph = rnd(0, 6), rings = el === 'light' || el === 'none' || el === 'wind' || el === 'spirit' ? 4 : 2;

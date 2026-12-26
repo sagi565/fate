@@ -92,11 +92,11 @@ describe('forgeJob with live-AI ideas', () => {
     { name: 'La Pulga', fantasy: '', description: '', kind: 'utility', mechanics: [{ motion: 'darts forward, tiny and fast' }] },
   ];
   it('compiles the ideas into the plan, coercing kinds the rank may not have', () => {
-    const outE = forgeJob({ genome: GENOMES.Messi, rank: 'E', rankPower: 20, jobIndex: 2, level: 30, deeds: deeds(), previousSkills: [] }, ideas);
+    const outE = forgeJob({ genome: GENOMES.Tree, rank: 'E', rankPower: 20, jobIndex: 2, level: 30, deeds: deeds(), previousSkills: [] }, ideas);
     expect(outE.newSkills.some((s) => s.name === 'Rainbow Flick')).toBe(true);
     expect(outE.newSkills.some((s) => s.kind === 'ultimate')).toBe(false); // E has no ultimate slot
     for (const s of outE.newSkills) expect(inWindow(s)).toBe(true);
-    const outS = forgeJob({ genome: GENOMES.Messi, rank: 'S', rankPower: 80, jobIndex: 4, level: 100, deeds: deeds(), previousSkills: [] }, ideas);
+    const outS = forgeJob({ genome: GENOMES.Tree, rank: 'S', rankPower: 80, jobIndex: 4, level: 100, deeds: deeds(), previousSkills: [] }, ideas);
     expect(outS.newSkills.find((s) => s.name === 'Pitch Invasion')?.kind).toBe('ultimate');
   });
   it('is deterministic given input + ideas', () => {
@@ -106,6 +106,6 @@ describe('forgeJob with live-AI ideas', () => {
   });
   it('fills missing slots procedurally when the AI returns too few ideas', () => {
     const out = forgeJob({ genome: GENOMES.Tree, rank: 'S', rankPower: 50, jobIndex: 1, level: 10, deeds: deeds(), previousSkills: [] }, ideas.slice(0, 1));
-    expect(out.newSkills.length).toBe(4);
+    expect(out.newSkills.length).toBe(3);
   });
 });

@@ -62,9 +62,10 @@ function buildSkills(): { skill: LabSkill; label: string; genome?: NameGenome }[
     for (const n of names) {
       const g = analyzeName(n);
       const a = forgeJob({ genome: g, jobIndex: 0, rank: g.birthRank, rankPower: g.rankPower, level: 1, deeds: neutralDeeds() } as never);
-      const b = forgeJob({ genome: g, jobIndex: 1, rank: g.birthRank, rankPower: g.rankPower, level: 10, deeds: neutralDeeds(), previousSkills: a.newSkills } as never);
-      const skills = [...a.newSkills, ...b.newSkills].filter((s) => s.kind !== 'passive').slice(0, 4);
-      while (skills.length < 4 && skills.length) skills.push(skills[skills.length - 1]);
+      const all = [...a.newSkills], jobs = Number(q.get('jobs') ?? 1), per = Number(q.get('per') ?? 4);
+      for (let j = 1; j <= jobs; j++) all.push(...forgeJob({ genome: g, jobIndex: j, rank: g.birthRank, rankPower: g.rankPower, level: [1, 10, 30, 60, 100, 150][j], deeds: neutralDeeds(), previousSkills: [...all] } as never).newSkills);
+      const skills = all.filter((s) => s.kind !== 'passive').slice(0, per);
+      while (skills.length % 4 && skills.length) skills.push(skills[skills.length - 1]);
       for (const s of skills) out.push({ skill: s, label: `${g.display} · ${s.name}`, genome: g });
     }
   }

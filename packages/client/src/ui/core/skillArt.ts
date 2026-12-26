@@ -7,7 +7,8 @@
 // `drawSkillScene` is a pure function of time, so the same painter gives the still
 // icon (cards, tooltips, drag ghost) and the animated one (hotbar, ceremony).
 // ============================================================================
-import type { EffectComponent, Element, SkillDef, SkillVisual } from '@fate/shared';
+import type { EffectComponent, Element, SkillDef, SkillForm, SkillVisual } from '@fate/shared';
+import { drawForm, hasFormArt } from './formArt';
 import { ELEMENT_COLORS, RARITY_COLORS, skillPrimaryVisual } from './format';
 import { darken, glyphSprite, hexToRgb, lighten, mix, rgba } from './icons';
 
@@ -31,6 +32,8 @@ const EMBLEM = new Set<SceneKind>(['flight', 'arc', 'wave', 'zigzag', 'spiral', 
 const STAT_GLYPH: Record<string, string> = { atk: 'sword', def: 'shield', speed: 'wing', crit: 'star', regen: 'heart', lifesteal: 'drop', mpregen: 'orb', jump: 'feather' };
 
 export interface SceneSpec {
+  /** A signature form is drawn as itself instead of the general scene. */
+  form?: SkillForm;
   kind: SceneKind; glyph: string; count: number; seed: number;
   /** Seeded variation so two skills of the same kind differ: direction, tempo, tilt. */
   flip: 1 | -1; tempo: number; tilt: number; phase: number;
@@ -81,6 +84,7 @@ export function sceneFor(s: SkillArt): SceneSpec {
   const el = ELEMENT_COLORS[s.element] ?? s.visual.glow;
   const rank = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'].indexOf(s.rarity);
   return {
+    ...(hasFormArt(s.visual.form) ? { form: s.visual.form } : {}),
     kind: kindOf(main, s.visual.motion), seed, element: s.element, particle: s.visual.particle,
     glyph: main?.type === 'buff' ? STAT_GLYPH[main.stat] ?? 'star' : skillPrimaryVisual(s),
     count: main && 'count' in main ? Math.max(1, Math.min(5, main.count)) : 1,
@@ -212,6 +216,7 @@ function particles(g: G, sp: SceneSpec, t: number): void {
 
 /** The attack itself. `t` runs 0..1 over one loop. */
 function action(g: G, sp: SceneSpec, t: number): void {
+  if (sp.form && drawForm(g, sp.form, sp, t, (x, y, size, rot, a) => sprite(g, sp, x, y, size, rot, a))) return;
   const spinning = sp.glyph === 'ball' || sp.glyph === 'shuriken' || sp.glyph === 'coin' || sp.glyph === 'ring' || sp.glyph === 'star' || sp.glyph === 'rock' || sp.glyph === 'peel' || sp.glyph === 'pan';
   const roll = spinning ? t * TAU * 2 : sp.tilt * 0.5;
   /** One thing launched along a path, dying in a burst at its end. */

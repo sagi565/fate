@@ -9,7 +9,7 @@
 // ============================================================================
 import Phaser from 'phaser';
 import type { AnimState, CharacterState, Facing, MapDef, MobDef, PlayerSnap, Portal, S2C, SkillDef } from '@fate/shared';
-import { RANK_INDEX, VIEW_H, VIEW_W, physAnim, surfaceBelow } from '@fate/shared';
+import { RANK_INDEX, VIEW_H, VIEW_W, isFree, physAnim, surfaceBelow, swingMs } from '@fate/shared';
 import { paramsFor } from '../physics';
 import type { ClientState } from '../../contracts';
 import { useContext, type GameContext } from '../context';
@@ -77,6 +77,9 @@ export class WorldScene extends Phaser.Scene {
   // local action state
   private facing: Facing = 1;
   private nextAttackAt = 0;
+  /** When the body is back on guard after a free attack, and the attack pressed while it was not. */
+  private swingAt = 0;
+  private queuedSlot = -1;
   private override: { anim: BodyAnim; until: number } | null = null;
   private dead = false;
   /** Last mouse position in canvas (screen) px. */
@@ -518,6 +521,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private basicAttack(now: number): void {
+    if (now < this.swingAt) return;
     this.nextAttackAt = now + ATTACK_REPEAT_MS;
     this.ctx.store.send({ t: 'basicAttack', facing: this.facing });
     this.override = { anim: 'attack', until: now + ATTACK_ANIM_MS };
@@ -573,6 +577,12 @@ export class WorldScene extends Phaser.Scene {
     const skill = me.skills.find((k) => k.id === ref);
     if (skill) {
       if (skill.kind === 'passive') return;
+      if (isFree(skill)) {
+        // pressed a moment early: it comes out as soon as the last swing ends
+        if (now < this.swingAt) { this.queuedSlot = slot; return; }
+        this.swingAt = now + swingMs(skill);
+        this.nextAttackAt = Math.max(this.nextAttackAt, this.swingAt);
+      }
       if (me.mp < skill.mpCost) {
         store.toast('warning', 'Not enough MP.');
         safe(() => this.ctx.mods.audio.sfx('error'), undefined);
@@ -687,6 +697,13 @@ export class WorldScene extends Phaser.Scene {
       ? { left: kb.left, right: kb.right, up: kb.up, down: kb.down, jump: kb.jump }
       : { left: false, right: false, up: false, down: false, jump: false };
 
+    // Free attacks chain: the one pressed early comes out next, and a held key repeats it.
+    if (controlsLive && now >= this.swingAt && this.canAct(s)) {
+      const slot = this.queuedSlot >= 0 ? this.queuedSlot : kb.heldSlot;
+      this.queuedSlot = -1;
+      const held = slot >= 0 ? s.me?.skills.find((k) => k.id === s.me!.hotbar[slot]) : undefined;
+      if (held && isFree(held)) this.useHotbar(slot, now);
+    }
     // Held Z keeps swinging.
     if (controlsLive && kb.isDown('KeyZ') && now >= this.nextAttackAt && this.canAct(s)) this.basicAttack(now);
 

@@ -309,8 +309,9 @@ export class Stage {
     return e.pen;
   }
 
-  paint(life: number, draw: Draw, layer: LayerName = 'front', delay = 0): void {
-    if (this.dead || this.strokes.length >= Stage.STROKES) return;
+  /** `must`: the stroke is the thing itself (a shot in flight), so a crowded screen may not drop it. */
+  paint(life: number, draw: Draw, layer: LayerName = 'front', delay = 0, must = false): void {
+    if (this.dead || (!must && this.strokes.length >= Stage.STROKES)) return;
     this.strokes.push({ draw, age: 0, life, delay, pen: this.penOf(layer) });
   }
 

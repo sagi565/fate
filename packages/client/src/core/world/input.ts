@@ -78,6 +78,13 @@ export class Keyboard {
   get down(): boolean { return this.held.has('ArrowDown'); }
   get jump(): boolean { return this.held.has('Space'); }
 
+  /** The hotbar slot whose key is held (the last one pressed), or -1. */
+  get heldSlot(): number {
+    let slot = -1;
+    for (const c of this.held) if (c.startsWith('Digit')) slot = c === 'Digit0' ? 9 : Number(c.slice(5)) - 1;
+    return slot;
+  }
+
   /** Edge-triggered actions since the last call. */
   drain(): Action[] {
     if (!this.queue.length) return [];

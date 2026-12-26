@@ -2,6 +2,7 @@
 // Everything here is presentation only — server positions stay authoritative; motions are drawn
 // as offsets around the true path and impacts happen where the server says the skill ended.
 import type Phaser from 'phaser';
+import type { SkillForm, VisualBase } from '@fate/shared';
 import { FxCtx, particleLook, pick, rnd, type Style } from './kit';
 import { darken, lighten, mix } from './color';
 import { SIGIL, SMOKE_FRAMES } from './textures';
@@ -16,6 +17,8 @@ export const glyphFrame = (element: string): string => `g_${GLYPH_ELEMENTS.has(e
 
 /** A style that remembers the skill signature it came from (stored per caster in ctx.ownerStyles). */
 export interface SkinnedStyle extends Style {
+  /** The signature form being played, and what its shots look like in snapshots. */
+  form?: SkillForm; shot?: VisualBase;
   skin?: SkillStyle; castAt?: number;
   /** Size/force multiplier from the skill's kind and strength and the caster's rank (~0.75 .. 1.6). */
   power?: number;

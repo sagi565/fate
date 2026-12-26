@@ -22,8 +22,8 @@ export function skillCard(ctx: Ctx | null, s: SkillDef, o: { draggable?: boolean
     h('div', { class: 'f-sk-comps' }, s.components.map((c) => h('div', { class: 'f-sk-comp' }, h('b', null, COMPONENT_LABEL[c.type]), h('span', null, componentLine(c))))),
     h('div', { class: 'f-sk-foot' },
       elementChip(s.element),
-      s.kind !== 'passive' ? h('span', { class: 'f-sk-cost' }, h('i', { class: 'mp' }), `${s.mpCost}`) : plainChip('Always on', '#9be8ff'),
-      s.kind !== 'passive' ? h('span', { class: 'f-sk-cost' }, h('i', { class: 'cd' }), fmtSecs(s.cooldownMs)) : null),
+      s.kind === 'passive' ? plainChip('Always on', '#9be8ff') : s.mpCost ? h('span', { class: 'f-sk-cost' }, h('i', { class: 'mp' }), `${s.mpCost}`) : null,
+      s.kind !== 'passive' && !s.cooldownMs ? plainChip('No cooldown', '#a8f0a0') : s.kind !== 'passive' ? h('span', { class: 'f-sk-cost' }, h('i', { class: 'cd' }), fmtSecs(s.cooldownMs)) : null),
     o.compact ? null : h('div', { class: 'f-sk-fantasy' }, `“${s.fantasy}”`),
   );
   if (o.draggable && ctx && s.kind !== 'passive') {

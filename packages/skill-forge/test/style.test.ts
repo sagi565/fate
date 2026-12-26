@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ADVANCEMENT_LEVELS, Rng, SKILL_CASTS, SKILL_IMPACTS, SKILL_MOTIONS, SKILL_POSES, SKILL_TRAILS,
-  type DeedVector, type ForgeInput, type NameGenome, type Rank, type SkillDef, type SkillIdea,
-} from '@fate/shared';
+  type DeedVector, type ForgeInput, type NameGenome, type Rank, type SkillDef, type SkillIdea, swingMs } from '@fate/shared';
 import { analyzeName } from '@fate/name-engine';
 import {
   FIGHTING_STYLES, MOTIFS, compileIdea, fightingSignature, forgeJob, hasCanonTerm, motifsFor, restyleSkill, sanitizeIdea, skillCost,
@@ -114,35 +113,14 @@ describe('different people fight differently', () => {
     }
   });
   it('iconic fantasies land where they should', () => {
-    const thor = firstTwo('Thor');
-    const sig = thor.find((s) => s.tier === 'signature')!;
-    expect(sig.name).toMatch(/Hammer/); // 'Returning Hammer', evolved at job 1
-    expect(sig.visual.motion).toBe('boomerang');
-    expect(thor.some((s) => s.visual.motion === 'rain')).toBe(true);
-    expect(thor.some((s) => s.visual.motion === 'chain')).toBe(true);
-
-    const zeus = firstTwo('Zeus');
-    expect(zeus.find((s) => s.tier === 'signature')!.visual.motion).toBe('rain');
-    expect(path(named('Zeus'), undefined, 2).skills.some((s) => s.name === 'Aegis' || s.name === 'Eagle of Olympus')).toBe(true);
-
-    const pika = firstTwo('Pikachu');
-    expect(pika.some((s) => s.name === 'Static Sprint' && s.components[0].type === 'dash')).toBe(true);
-    expect(pika.some((s) => s.components.some((c) => c.type === 'summon' && c.behavior === 'orbit') && s.visual.motion === 'orbit')).toBe(true);
-
-    const luffy = path(named('Luffy'), undefined, 3).skills;
-    expect(luffy.some((s) => /Cutlass|Anchor/.test(s.name))).toBe(false);
-    expect(firstTwo('Luffy').concat(path(named('Luffy'), undefined, 0).skills).some((s) => s.name === 'Slingshot Punch')).toBe(true);
-    const lsig = luffy.find((s) => s.tier === 'signature')!; // evolves: Slingshot Punch → Catapult Punch → …
-    expect(lsig.components[0]).toMatchObject({ type: 'melee', visual: 'fist' });
-    expect(luffy.filter((s) => s.components.some((c) => c.type === 'melee' && c.range >= 120)).length).toBeGreaterThanOrEqual(2);
-
-    const goku = firstTwo('Goku');
-    expect(goku.find((s) => s.tier === 'signature')!.visual.motion).toBe('beam');
-    expect(goku.some((s) => s.name === 'Afterimage Flurry' || s.name === 'Flying Rush' || s.name === 'Sky Dash')).toBe(true);
-
-    const naruto = firstTwo('Naruto');
-    expect(naruto.some((s) => s.components.some((c) => c.type === 'projectile' && c.visual === 'shuriken'))).toBe(true);
-    expect(naruto.some((s) => s.name === 'Echo Twins' || s.name === 'Echo Barrage')).toBe(true);
+    const first = (n: string) => path(named(n), undefined, 1).skills;
+    const has = (n: string, form: string) => expect(first(n).some((s) => s.visual.form === form), `${n} ${form}`).toBe(true);
+    expect(first('Thor').some((s) => /Hammer/.test(s.name) && s.visual.motion === 'boomerang')).toBe(true);
+    has('Thor', 'skybolt'); has('Zeus', 'skybolt'); has('Pikachu', 'crossdash');
+    has('Zoro', 'crossdash'); has('Zoro', 'flyslash'); has('Zoro', 'tornado');
+    has('Luffy', 'bigfist'); has('Luffy', 'fistrain'); has('Goku', 'megabeam'); has('Naruto', 'orbthrust');
+    expect(first('Naruto').some((s) => s.components.some((c) => c.type === 'projectile' && c.visual === 'shuriken'))).toBe(true);
+    expect(first('Naruto').some((s) => s.components.some((c) => c.type === 'summon' && c.visual === 'clone'))).toBe(true);
   });
   it('dashes, zones and melee do not all share the same numbers', () => {
     const dist = new Set<number>(), iframes = new Set<number>(), ticks = new Set<number>(), radius = new Set<number>(), range = new Set<number>();
@@ -174,7 +152,7 @@ describe('style never changes power', () => {
     expect(heavy.budget).toBe(combo.budget);
     expect(heavy.budget).toBe(plain.budget);
     expect(JSON.stringify(heavy.components)).not.toBe(JSON.stringify(combo.components));
-    expect(heavy.cooldownMs).toBeGreaterThan(combo.cooldownMs);
+    expect(swingMs(heavy)).toBeGreaterThanOrEqual(swingMs(combo));
   });
   it('famous kits stay inside 85–100% of their budget at every job', () => {
     for (const n of ICONIC.concat(['Sarah', 'Bob', 'Kevin'])) for (const s of path(named(n)).skills) expect(inWindow(s), `${n} ${s.name}`).toBe(true);

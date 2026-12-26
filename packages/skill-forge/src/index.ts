@@ -2,9 +2,10 @@
 // @fate/skill-forge — skills invented from the meaning of a name, balanced by
 // a strict rank/level Power Budget; plus the Advancement Review.
 // ============================================================================
-export { forgeJob, forgeSeed, planJob, basicAttackFor, templateIdea, ENGINE_VERSION } from './forge';
-export { compileIdea, sanitizeIdea, parseMechanicString, classify, describe, type CompileContext, type Mechanic } from './compile';
-export { skillBudget, skillCost, balanceSkill, rankCoefficient, componentCost, mpCostFor, KIND_BUDGET, LIMITS, MIN_FILL } from './budget';
+export { renewSkills, forgeJob, forgeSeed, planJob, basicAttackFor, templateIdea, ENGINE_VERSION } from './forge';
+export { SKILL_GEN, compileIdea, sanitizeIdea, parseMechanicString, classify, describe, type CompileContext, type Mechanic } from './compile';
+export { ART_KITS, artKitFor } from './arts/arts';
+export { budgetFor, freeShare, skillBudget, skillCost, balanceSkill, rankCoefficient, componentCost, mpCostFor, KIND_BUDGET, LIMITS, MIN_FILL } from './budget';
 export { deedVectorFromLedger, deedFingerprint, dominantDeeds, neutralDeeds, DEED_AXES } from './deeds';
 export { reviewAdvancement, performanceScore, categoryScores, nameFloor, untouched, isGraceReview, NEUTRAL_CATEGORY_SCORE } from './review';
 export { jobTitleFor, jobFlavor, baseTitle, RANK_FAMILY } from './jobs';

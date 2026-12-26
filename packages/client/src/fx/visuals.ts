@@ -178,6 +178,24 @@ const DRAW: Record<VisualBase, Draw> = {
     return b.finish();
   },
   card: (p) => new PixelBuf(10, 14).rect(0, 0, 10, 14, 0xf8f4ec).rect(1, 1, 8, 12, 0xf8f4ec).poly([[5, 3], [8, 7], [5, 11], [2, 7]], mix(p, 0xd02040, 0.4)).finish({ light: 0, shade: 0.15 }),
+  hammer: (p) => {
+    const b = new PixelBuf(18, 18), steel = mix(0xb8c0cc, p, 0.15), wood = 0x7a4a2a;
+    b.rect(8, 7, 3, 11, wood).rect(8, 10, 3, 1, darken(wood, 0.3)).rect(8, 13, 3, 1, darken(wood, 0.3)).rect(1, 0, 16, 8, steel);
+    b.rect(1, 0, 16, 2, lighten(steel, 0.45)).rect(1, 6, 16, 2, darken(steel, 0.3)).rect(4, 2, 1, 4, darken(steel, 0.25)).rect(13, 2, 1, 4, darken(steel, 0.25));
+    return b.finish();
+  },
+  bird: (p) => {
+    const b = new PixelBuf(20, 12), c = darken(p, 0.25);
+    b.poly([[10, 5], [4, 0], [0, 5], [4, 5], [6, 8], [10, 9]], c).poly([[10, 5], [16, 0], [20, 5], [16, 5], [14, 8], [10, 9]], c).ellipse(10, 7, 2.2, 4, c);
+    b.px(9, 5, 0xffe08a).px(11, 5, 0xffe08a);
+    return b.finish({ light: 0.1 });
+  },
+  web: () => {
+    const b = new PixelBuf(15, 15), w = 0xf4f8ff;
+    for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 4, x = Math.cos(a) * 7, y = Math.sin(a) * 7; b.line(7.5 - x, 7.5 - y, 7.5 + x, 7.5 + y, w); }
+    for (const r of [3, 6]) for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, q = a + Math.PI / 4; b.line(7.5 + Math.cos(a) * r, 7.5 + Math.sin(a) * r, 7.5 + Math.cos(q) * r, 7.5 + Math.sin(q) * r, w); }
+    return b.finish({ light: 0, shade: 0, outline: 0x8a98b8 });
+  },
   anchor: (p) => {
     const b = new PixelBuf(15, 17), iron = mix(0x6a7080, p, 0.2);
     b.rect(6.5, 3, 2, 12, iron).disc(7.5, 2.5, 2.5, iron).rect(3, 5, 9, 2, iron);
@@ -264,7 +282,7 @@ export function motionStyle(v: VisualBase): 'align' | 'spin' | 'bob' | 'flutter'
   switch (v) {
     case 'arrow': case 'fireball': case 'bolt': case 'beam': case 'feather': case 'blade': case 'wave': case 'shard': case 'slash': case 'wing': case 'vine': case 'spike': case 'fist':
       return 'align';
-    case 'shuriken': case 'ball': case 'peel': case 'banana': case 'pan': case 'card': case 'coin': case 'rock': case 'star': case 'anchor': case 'crown': case 'food': case 'ring':
+    case 'shuriken': case 'ball': case 'peel': case 'banana': case 'pan': case 'card': case 'coin': case 'rock': case 'star': case 'hammer': case 'web': case 'anchor': case 'crown': case 'food': case 'ring':
       return 'spin';
     case 'leaf': case 'note': case 'seed': case 'book':
       return 'flutter';

@@ -9,6 +9,8 @@ import { isGrown, motionStyle, playVisualLoop, restScale, visualFrame, visualTex
 import { impact } from './moments';
 import { impactFx, motionOffset, newMotion, newTrail, trailStep, bolt, type MotionState, type SkinnedStyle, type TrailState } from './signature';
 import { resolveSkillStyle, type Motion, type SkillStyle } from './style';
+import { fliesAs, flyForm, type Flight } from './forms';
+import { stage } from './feel';
 import type { Ribbon, RibbonOpts } from './particles';
 import { ARC_FRAMES, CRYSTAL_FRAMES, FLAME_FRAMES, FLOOR, GUST_FRAMES, PAINT, RUBBLE_FRAMES, SMOKE_FRAMES, VAPOR_FRAMES } from './textures';
 
@@ -47,6 +49,8 @@ interface ProjView {
   el: string; ribbon: Ribbon | null;
   /** light thrown on the ground below (energy) or a shadow (solid objects) */
   floor: Phaser.GameObjects.Image; floorY: number; probe: number;
+  /** Drawn by its signature form instead of a sprite. */
+  flight?: Flight; done?: boolean;
 }
 
 const ENERGY: ReadonlySet<VisualBase> = new Set(['orb', 'fireball', 'bolt', 'star', 'flame', 'bubble']);
@@ -207,6 +211,14 @@ export class EntityFx {
       el, ribbon: motion === 'beam' ? null : ctx.p.ribbon(opts), floor, floorY: NaN, probe: 0,
     };
     v.mo.blinkAt = -1e9;
+    const form = fliesAs(style, s.visual, near);
+    if (form) {
+      v.ribbon?.end(); v.ribbon = null; v.skin = { ...v.skin, motion: 'straight', trail: form === 'flyslash' || form === 'disc' ? v.skin.trail : 'none' };
+      for (const o of [sprite, glow, floor, ...extras, ...aura]) o.setAlpha(0).setScale(0);
+      const fl: Flight = v.flight = { x: s.x, y: s.y, dir: Math.atan2(s.vy, s.vx), age: 0, size: Math.max(0.5, Math.min(3.4, s.size || 1)), floor: NaN, seed: hashId(s.id) % 7 };
+      if (form !== 'megabeam') stage(ctx).paint(6000, (p) => { if (!v.done) flyForm(form, p, style, el, fl); }, 'entities', 0, true);
+      return v;
+    }
     ctx.p.emit({ frame: 'core', x: s.x, y: s.y, life: 120, scale: [0.6, 0.2], tint: 0xffffff, blend: 'add' });
     return v;
   }
@@ -245,6 +257,7 @@ export class EntityFx {
   }
 
   private dropProjectile(v: ProjView): void {
+    v.done = true;
     v.sprite.destroy(); v.glow.destroy(); v.floor.destroy();
     v.ribbon?.end();
     for (const e of v.extras) e.destroy();
@@ -286,6 +299,15 @@ export class EntityFx {
           v.mo.blinkAt = v.age; v.mo.bx = tx; v.mo.by = ty;
         }
         x = v.mo.bx; y = v.mo.by;
+      }
+      if (v.flight) {
+        const fl = v.flight;
+        v.probe -= dtMs;
+        if (v.probe <= 0) { v.probe = 60; v.floorY = ctx.groundAt?.(tx, ty - 4) ?? NaN; }
+        fl.x = tx; fl.y = ty; fl.dir = dir; fl.age = v.age; fl.floor = v.floorY;
+        if (skin.trail !== 'none') trailStep(ctx, skin.trail === 'ribbon' ? 'none' : skin.trail, v.tr, tx, ty, dtMs, v.style, size, owner, undefined);
+        v.lastX = tx; v.lastY = ty;
+        continue;
       }
       const ddx = x - v.tr.lastX, ddy = y - v.tr.lastY;
       const shown = Math.hypot(ddx, ddy) > 0.3 ? Math.atan2(ddy, ddx) : dir;

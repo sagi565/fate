@@ -32,6 +32,8 @@ export class Player implements OnlinePlayer, Combatant {
   invulnUntil = 0;
   transform: TransformInst | null = null;
   cooldowns = new Map<string, number>();
+  /** Free attacks and the basic attack share one body: when it is back on guard. */
+  swingAt = 0;
   casting: Casting | null = null;
   combo = { count: 0, lastAt: 0 };
   lastCombatAt = 0;

@@ -22,6 +22,7 @@ import type {
   AiDirector, ConceptEntry, DeedVector, EventContext, EventDecision, ForgeInput, LookDesign, QuestContext, QuestDraft, Rank, SkillIdea,
 } from '@fate/shared';
 import { sanitizeDesign } from '@fate/name-engine';
+import { artKitFor, planJob } from '@fate/skill-forge';
 import { RANK_CLASS_NAME, RANK_ULTIMATES, hash64 } from '@fate/shared';
 import type { KeyValueStore } from '../core/system';
 import { AiGate, LruCache, memoryKv, withDeadline, type AiKv, type AiPriority } from './limits';
@@ -233,6 +234,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
 
     ideateSkills(input: ForgeInput): Promise<SkillIdea[] | null> {
       const g = input.genome;
+      if (artKitFor(g)) return Promise.resolve(null); // their moves are already written
       const prevUlts = input.previousSkills.filter((s) => s.kind === 'ultimate').length;
       const maxUltimates = input.jobIndex >= 2 ? Math.max(0, RANK_ULTIMATES[input.rank] - prevUlts) : 0;
       const payload = {
@@ -243,7 +245,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
         deeds: topDeeds(input.deeds),
         previousSkills: input.previousSkills.slice(-10).map((s) => ({ name: s.name, kind: s.kind, does: s.description })),
         ultimateAllowed: maxUltimates > 0,
-        count: input.jobIndex === 0 ? 3 : input.jobIndex >= 4 ? 5 : 4,
+        count: planJob(input.jobIndex, input.rank, prevUlts).length,
       };
       return run('ideateSkills', `${g.canonical}:${input.jobIndex}:${input.rank}`, payload, (raw) => sanitizeSkillIdeas(raw, { maxUltimates }));
     },

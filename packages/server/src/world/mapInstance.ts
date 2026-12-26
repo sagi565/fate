@@ -3,7 +3,7 @@
 // the game loop; produces 20Hz snapshots.
 // ============================================================================
 import {
-  Rng, SnapshotPacker, hash32, physAnim, physParamsFor, stepPlayer, surfaceBelow,
+  Rng, SnapshotPacker, hash32, isFree, physAnim, physParamsFor, stepPlayer, surfaceBelow, swingMs,
   type AnimState, type DamageEvent, type MapDef, type MobDef, type PhysMap, type Platform, type PlayerSnap, type S2C,
   type SkillDef, type WorldEventSnap, type Facing,
 } from '@fate/shared';
@@ -150,13 +150,17 @@ export class MapInstance {
     if (p.casting) return 'busy';
     if (skill.kind === 'passive') return 'passive';
     if (p.isLocked()) return 'stunned';
-    if (p.has('silence') && skill.mpCost > 0) return 'silenced';
+    if (p.has('silence') && !basic) return 'silenced';
+    // no cooldown on free attacks: only the swing itself paces them, whichever keys are pressed
+    const free = basic || isFree(skill);
+    if (free && now < p.swingAt - 40) return 'cooldown';
     const ready = p.cooldowns.get(skill.id) ?? 0;
     if (now < ready - 40) return 'cooldown';
     const mp = Math.max(0, Math.round(skill.mpCost));
     if (p.char.mp < mp) return 'mp';
     p.spendMp(mp);
-    p.cooldowns.set(skill.id, now + Math.max(skill.cooldownMs, basic ? 350 : 250));
+    if (free) p.swingAt = now + (basic ? 350 : swingMs(skill));
+    if (basic || !free) p.cooldowns.set(skill.id, now + Math.max(skill.cooldownMs, basic ? 350 : 250));
     p.phys = { ...p.phys, facing };
     const cast = { skill, aimX, aimY, facing, at: now + Math.max(0, Math.min(3000, skill.castMs)), basic };
     if (skill.castMs > 0) { p.casting = cast; p.animOverride = 'cast'; p.animUntil = cast.at; }
