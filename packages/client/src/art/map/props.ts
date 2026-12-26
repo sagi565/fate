@@ -7,7 +7,7 @@ import { Raster } from '../core/raster';
 import { RGB, hexToRgb, mix, ramp, adjust } from '../core/color';
 import { Rng } from '../core/rng';
 import { Theme, PropKind } from './theme';
-import { WILD_PROPS, WILD_PROP_SIZE } from './themes-wild';
+import { WILD_PROPS, WILD_PROP_SIZE, wildHouseFor } from './themes-wild';
 import { ARCANE_PROPS, ARCANE_PROP_SIZE } from './themes-arcane';
 
 export interface PropLight { x: number; y: number; r: number; color: string; flicker: number }
@@ -172,6 +172,7 @@ const PROPS: Partial<Record<PropKind, (P: PCtx) => void>> = {
     r.px(cx, by - 34, m.cloth, 1, { raw: true });
   },
   house(P) {
+    if (wildHouseFor(P)) return;
     const { r, m, cx, by, R } = P;
     const w = 70 + R() * 20, wh = 40, x0 = cx - w / 2;
     r.rect(x0, by - wh, w, wh, m.plaster, { raw: true });

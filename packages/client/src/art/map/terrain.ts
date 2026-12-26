@@ -14,6 +14,7 @@ import { makeCanvas, ctx2d } from '../core/raster';
 import { RGB, hexToRgb, mix, ramp, rgba, adjust } from '../core/color';
 import { noise2, rng, hashStr, fbm1 } from '../core/rng';
 import { tagRes } from '../core/res';
+import { wildSurface, isPort, paintPier, pierPlatform } from './themes-wild';
 
 export const CELL = 16;
 const MASONRY = new Set(['cobble', 'marble', 'stone']);
@@ -242,8 +243,10 @@ export function renderGround(map: MapDef, t: Theme, P: TerrainPalette, x0: numbe
   const x = ctx2d(base);
   x.scale(K, K);
   x.translate(-x0, -top);
+  if (isPort(seed)) { paintPier(x, x0, w, gy, map.height, seed); return { x: x0, y: top, w, h, canvas: base }; }
   if (!masonry) soilDetail(x, t, P, x0, x0 + w, gy, map.height, seed);
   surfaceDetail(x, t, P, x0 - 2, x0 + w + 2, gy, seed);
+  wildSurface(x, t, P, x0 - 2, x0 + w + 2, gy, seed, true);
   return { x: x0, y: top, w, h, canvas: base };
 }
 
@@ -347,6 +350,7 @@ function surfaceDetail(x: CanvasRenderingContext2D, t: Theme, P: TerrainPalette,
 
 /** A floating (one-way) or solid platform as its own anti-aliased piece. */
 export function renderPlatform(t: Theme, P: TerrainPalette, p: Platform, seed: number, K: number): TerrainPiece {
+  if (isPort(seed)) return pierPlatform(p, seed, K);
   const solid = !p.oneWay;
   const thick = solid ? 24 : 12;
   const R = rng(hashStr(`${p.x},${p.y},${seed}`));
@@ -433,6 +437,7 @@ export function renderPlatform(t: Theme, P: TerrainPalette, p: Platform, seed: n
   x.strokeStyle = rgba(P.capLight, 0.9); x.lineWidth = 0.7;
   x.beginPath(); x.moveTo(p.x + 1.6, p.y + 0.35); x.lineTo(p.x + p.w - 1.6, p.y + 0.35); x.stroke();
   surfaceDetail(x, t, P, p.x + 1.5, p.x + p.w - 1.5, p.y, seed);
+  wildSurface(x, t, P, p.x + 1.5, p.x + p.w - 1.5, p.y, seed, false);
   return { x: x0, y: y0, w, h, canvas: cv };
 }
 
