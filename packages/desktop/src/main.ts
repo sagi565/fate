@@ -305,6 +305,7 @@ ipcMain.handle('fate:lan:info', () => ({
   joinedUrl: lanState.joinedUrl,
   online: lanState.online,
   hasOnline: ONLINE_SERVER !== '',
+  hasOwnWorld: existsSync(join(userDir, 'data', 'characters.json')),
   pcName: hostname(),
   addresses: lanState.hosting ? lanAddresses().map((a) => a.address) : [],
   games: foundGames().map(({ name, host, port, url }) => ({ name, host, port, url })),
@@ -318,6 +319,11 @@ ipcMain.handle('fate:lan:join', (_e, address: unknown) => {
 });
 ipcMain.handle('fate:lan:leave', () => {
   saveSettings({ serverUrl: '' });
+  setTimeout(relaunch, 50);
+  return { ok: true };
+});
+ipcMain.handle('fate:lan:own', () => {
+  saveSettings({ serverUrl: 'local' });
   setTimeout(relaunch, 50);
   return { ok: true };
 });

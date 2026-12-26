@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('fateDesktop', {
     info: (): Promise<unknown> => ipcRenderer.invoke('fate:lan:info'),
     join: (address: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('fate:lan:join', String(address)),
     leave: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('fate:lan:leave'),
+    ownWorld: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('fate:lan:own'),
     allowFirewall: (): Promise<boolean> => ipcRenderer.invoke('fate:lan:firewall'),
   },
 });

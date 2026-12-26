@@ -64,7 +64,8 @@ function lanPanel(ctx: Ctx, scope: Scope): HTMLElement | null {
   let busy = false;
 
   const body = h('div', { class: 'f-lan-body' });
-  const el = h('div', { class: 'f-lan' }, h('div', { class: 'f-lan-head' }, 'Play together at home'), body);
+  const head = h('div', { class: 'f-lan-head' }, 'Play together at home');
+  const el = h('div', { class: 'f-lan' }, head, body);
 
   const input = h('input', { class: 'f-input f-lan-input', type: 'text', placeholder: 'e.g. 192.168.1.23', spellcheck: false, autocomplete: 'off' });
   const msg = h('div', { class: 'f-lan-msg' });
@@ -84,9 +85,19 @@ function lanPanel(ctx: Ctx, scope: Scope): HTMLElement | null {
 
   const render = () => {
     if (!info) return;
-    // In the online world everyone is already together: no home-network card.
-    el.style.display = info.online ? 'none' : '';
-    if (info.online) return;
+    // In the online world everyone is already together: only a door to the characters saved on this PC.
+    const ownWorld = info.online && info.hasOwnWorld && bridge.ownWorld;
+    el.style.display = info.online && !ownWorld ? 'none' : '';
+    text(head, info.online ? 'Characters on this PC' : 'Play together at home');
+    if (info.online) {
+      if (ownWorld && !body.childElementCount) {
+        body.replaceChildren(
+          h('div', { class: 'f-lan-hint' }, 'You are in the online world. Names you made earlier on this PC wait in your own world.'),
+          h('div', { class: 'f-lan-row' }, button(ctx, 'Open my own world', () => { if (!busy) { busy = true; void bridge.ownWorld!(); } }, { small: true })),
+        );
+      }
+      return;
+    }
     if (joining) {
       gameList.replaceChildren(...(info.games.length
         ? info.games.map((g) => button(ctx, `${g.name}  ·  ${g.host}`, () => void join(g.url), { small: true, kind: 'gold', cls: 'f-lan-game' }))
@@ -127,6 +138,7 @@ function lanPanel(ctx: Ctx, scope: Scope): HTMLElement | null {
         : h('div', { class: 'f-lan-host' }, 'Your world is not open to the network.'),
       h('div', { class: 'f-lan-row' },
         button(ctx, 'Join a friend\'s game', startJoining, { small: true, kind: 'gold' }),
+        info.hasOnline ? button(ctx, 'Go to the online world', () => { if (!busy) { busy = true; void bridge.leave(); } }, { small: true }) : null,
         info.hosting ? button(ctx, 'Friend can\'t connect?', async () => {
           text(msg, 'Windows will ask for permission…');
           const ok = await bridge.allowFirewall().catch(() => false);
