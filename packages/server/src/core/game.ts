@@ -14,7 +14,7 @@ import type { Adapters } from './adapters';
 import { Accounts, type Account } from './accounts';
 import { Progression, canAdvance } from './progression';
 import { Inventory } from './inventory';
-import { createCharacterState, bumpDeed, STAT_KEYS, emptyLedger } from './character';
+import { createCharacterState, bumpDeed, fpThreshold, STAT_KEYS, emptyLedger } from './character';
 import { withTimeout } from './adapters/load';
 import { MAPS, MAP_INDEX, TOWN_MAP_ID, startMapFor } from '../content/maps';
 import { MOB_MAP } from '../content/mobs';
@@ -676,6 +676,7 @@ export class Game {
     this.online.set(p.id, p);
     this.byName.set(p.name.toLowerCase(), p);
     this.sessionOf.set(p.id, s);
+    char.fpToPromote = fpThreshold(char.rank); // saved characters follow the current ladder
     this.progression.refresh(char);
     if (char.hp <= 0) char.hp = Math.max(1, Math.round(char.derived.maxHp * 0.5));
     let mapId = this.maps.has(char.mapId) ? char.mapId : TOWN_MAP_ID;

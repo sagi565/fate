@@ -16,6 +16,9 @@ twist: the unique English name you choose decides everything.
   economy, PvP) and can move you one rank up or down. Paths you have not tried yet (no clan, no boss,
   no trades, no duels) are left out of the score: they can shield you but never lift you. The first
   advancement never demotes.
+- **Rank is hard to move, both ways.** Rising through Fate Points takes a long ladder (2,500 FP from E up to
+  30,000 FP from A). Falling takes a lasting collapse: a rank survives a Fate debt (300 FP at D up to 1,500 at S)
+  before it drops.
 - **A live AI director.** With an Anthropic API key, Claude judges unknown names, ideates skills,
   directs world events (Luffy + Naruto on one map → *Clash of Legends*), writes name quests and NPC
   lines. Everything it says is JSON, validated and clamped by game code. Without a key, procedural

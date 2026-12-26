@@ -4,7 +4,7 @@
 // ============================================================================
 import type { ClientState } from '../../contracts';
 import type { PlayerSnap, SkillDef, ItemDef, StatusId, Rank } from '@fate/shared';
-import { RANKS } from '@fate/shared';
+import { FP_DEMOTE_DEBT, RANKS } from '@fate/shared';
 import { h, Scope, text, toggle, setVar, pulse, cx, keyedList } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { safe } from '../core/ctx';
@@ -38,13 +38,15 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
     h('div', { class: 'f-pf-pic' }, pfPortrait, pfBadge),
     h('div', { class: 'f-pf-info' }, pfName, h('div', { class: 'f-pf-line' }, pfClass, h('span', { class: 'f-dot-sep' }, '·'), pfJob),
       h('div', { class: 'f-pf-fp', tip: () => fpTip() }, h('span', { class: 'f-pf-fp-label' }, 'FATE'), fpBar.el, fpNext), fpText));
+  const debtTip = (me: { rank: Rank; fatePoints: number }) => (me.fatePoints >= 0 ? null
+    : h('div', { class: 'f-tip-desc' }, `You are in Fate debt. Below -${fmtNum(FP_DEMOTE_DEBT[me.rank])} you fall one rank.`));
   const fpTip = () => {
     const me = ctx.s().me; if (!me) return null;
-    if (me.rank === 'S') return h('div', { class: 'f-tipc' }, h('div', { class: 'f-tip-title' }, 'Fate Points'), h('div', { class: 'f-tip-desc' }, 'You stand at the summit. Fate Points defend your Sovereign seat.'), h('div', { class: 'f-tip-stat' }, h('span', null, 'Fate Points'), h('b', null, fmtNum(me.fatePoints))));
+    if (me.rank === 'S') return h('div', { class: 'f-tipc' }, h('div', { class: 'f-tip-title' }, 'Fate Points'), h('div', { class: 'f-tip-desc' }, 'You stand at the summit. Fate Points defend your Sovereign seat.'), h('div', { class: 'f-tip-stat' }, h('span', null, 'Fate Points'), h('b', null, fmtNum(me.fatePoints))), debtTip(me));
     const next = RANKS[RANKS.indexOf(me.rank) + 1];
     return h('div', { class: 'f-tipc' }, h('div', { class: 'f-tip-title' }, 'Fate Points'),
       h('div', { class: 'f-tip-desc' }, `Earned by deeds: quests, bosses, clan, survival. Fill the bar and your next Advancement Review can raise you to ${RANK_CLASS_NAME[next]} (${next}).`),
-      h('div', { class: 'f-tip-stat' }, h('span', null, 'Progress'), h('b', null, `${fmtNum(me.fatePoints)} / ${fmtNum(me.fpToPromote)}`)));
+      h('div', { class: 'f-tip-stat' }, h('span', null, 'Progress'), h('b', null, `${fmtNum(me.fatePoints)} / ${fmtNum(me.fpToPromote)}`)), debtTip(me));
   };
   const buffs = h('div', { class: 'f-buffs' });
 
