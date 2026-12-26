@@ -128,6 +128,12 @@ answered each call.
 | Esc | Close the top window or dialog |
 | Click | Talk to an NPC, inspect a player |
 
+## Adults only
+
+Google's terms allow Gemini only in apps that are not likely to be used by under-18s, so the client asks
+for the month and year of birth before it connects (`packages/client/src/core/adults.ts`). The answer stays on
+the device. Test scripts skip it with `localStorage.setItem('fate.adult', 'yes')`.
+
 ## Names among names
 
 What two names mean to each other is judged by the AI, once per pair that really met, and kept
