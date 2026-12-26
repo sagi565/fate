@@ -23,6 +23,7 @@ import { poseAnimFor } from '../../fx/style';
 import { Keyboard, type Action } from '../world/input';
 import { SnapshotClock } from '../world/interp';
 import { Predictor } from '../world/prediction';
+import { Soundscape } from '../world/soundscape';
 import { FONT_LABEL, FONT_UI } from '../world/nameplate';
 import { FONT_TITLE } from '../fonts';
 
@@ -56,6 +57,7 @@ export class WorldScene extends Phaser.Scene {
   private director!: CameraDirector;
   private dust!: Dust;
   private backdrop!: Backdrop;
+  private soundscape!: Soundscape;
   private latest: Snapshot | null = null;
   private latestAt = 0;
   private snapInterval = 50;
@@ -123,6 +125,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.teardown());
 
+    this.soundscape = new Soundscape(store, mods.audio); // after the scene's own listeners
     // The map may have arrived while we were booting.
     const pending = lastMapEnter();
     this.backdrop.show(true);
@@ -134,6 +137,7 @@ export class WorldScene extends Phaser.Scene {
     for (const u of this.unsubs) u();
     this.unsubs = [];
     this.keyboard.destroy();
+    this.soundscape.destroy();
     this.clearWorld();
     this.dust.destroy();
     this.backdrop.destroy();
@@ -611,6 +615,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.dust.update(dt);
     const cam = this.cameras.main;
+    safe(() => this.soundscape.update(dt, this.dead ? null : this.predictor?.body ?? null, cam.worldView.centerX, cam.worldView.width), undefined);
     this.backdrop.pin(cam);
     if (this.banner) pinToScreen(cam, this.banner);
     for (const c of this.pinned) pinToScreen(cam, c);
