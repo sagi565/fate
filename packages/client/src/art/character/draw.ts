@@ -755,6 +755,19 @@ function drawBackAccessory(c: GCtx) {
       const flap = Math.sin((pose.sway + pose.y) * 1.3) * 1.5 + pose.lift * 0.7;
       const m = dark ? id.ink : id.white;
       const bx = -2, by = n + 3;
+      if (app.headwear === 'horns' || c.st.pattern === 'scales' || c.st.headVariant === 'mouse') {
+        // leathery wings: a bony arm, webbed skin with a scalloped edge
+        const skin = c.st.bodyTint ? id.skin : id.prim, web = id.sec;
+        for (const [ox, oy, b] of [[0, 0, -0.2], [3, -1, 0]] as const) {
+          const x0 = bx + ox, y0 = by + oy, ex = x0 - 7, ey = y0 - 11 - flap, T: V2[] = [[x0 - 17, y0 - 6 - flap], [x0 - 14.5, y0 + 1 - flap * 0.6], [x0 - 9, y0 + 6 - flap * 0.3]];
+          const g2 = r.newGroup();
+          r.poly([x0, y0, ex, ey, T[0][0], T[0][1], x0 - 13.6, y0 - 3.6 - flap * 0.7, T[1][0], T[1][1], x0 - 10, y0 + 1.6 - flap * 0.3, T[2][0], T[2][1], x0 - 4.5, y0 + 3.6, x0, y0 + 6], web, { g: g2, bias: b });
+          for (const t of T) r.capsule(ex, ey, t[0], t[1], 0.8, 0.4, skin, { g: g2, bias: b });
+          r.capsule(x0, y0 + 1, ex, ey, 1.5, 1, skin, { g: g2, bias: b });
+          r.capsule(ex, ey, ex + 0.6, ey - 2.6, 0.9, 0.2, id.white, { g: g2 });
+        }
+        break;
+      }
       for (const k of [0, 1]) {
         const ox = k ? 3 : 0, oy = k ? -1 : 0, b = k ? 0 : -0.15;
         const tipX = bx - 13 - ox * 0.3, tipY = by - 10 - flap + oy;

@@ -92,7 +92,7 @@ export function paintBodyBack(P: Painter, M: Model) {
 }
 
 function paintWings(P: Painter, M: Model) {
-  const bat = M.look.elements.some((e) => e === 'dark' || e === 'void') || M.head === 'horns';
+  const bat = M.look.elements.some((e) => e === 'dark' || e === 'void') || M.head === 'horns' || M.app.style?.pattern === 'scales';
   const T = bat ? tone(mix(M.prim.deep, [40, 20, 50], 0.5)) : tone(mix([244, 242, 250], M.glow, 0.25), 0.8);
   const wing = (side: 1 | -1) => {
     const bx = CX + side * (M.shoulder * 0.55), by = 82;

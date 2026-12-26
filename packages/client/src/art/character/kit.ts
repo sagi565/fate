@@ -68,6 +68,7 @@ export function makeKit(app: Appearance, pal: Palette, elements: string[], seedS
   def('prim', prim, { flatten: 0.1 });
   def('sec', sec, { flatten: 0.1 });
   def('acc', acc, { spec: true });
+  if (style.hatTint) def('hat', hexToRgb(style.hatTint), { flatten: 0.1 });
   // darker variant of secondary for trousers so legs read separately from torso
   def('pants', style.pantsTint ? hexToRgb(style.pantsTint) : mix(adjust(sec, -0.12, -0.05), [40, 36, 60], 0.25), { flatten: 0.1 });
   def('primDark', adjust(prim, -0.14, 0.02), {});

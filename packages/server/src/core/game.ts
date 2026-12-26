@@ -130,8 +130,8 @@ export class Game {
 
   /**
    * Genomes are frozen at creation, but their *look* follows the current look designer:
-   * characters dressed by an older version are re-dressed once on load (appearance only;
-   * rank, scores, elements, archetype and palette are untouched) and saved back.
+   * characters dressed by an older version are re-dressed once on load (colours and appearance;
+   * rank, scores, elements and archetype are untouched) and saved back.
    */
   private restyleStoredCharacters(): void {
     const restyle = this.adapters.names.restyleGenome;

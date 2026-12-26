@@ -31,6 +31,13 @@ export function drawHeadwear(c: Ctx) {
   try { paintHeadwear(cs); } finally { r.setT(T0); }
 }
 
+/** Material ids with the hat's own colour in place of the clothes' ones. */
+function hatIds(c: Ctx, hv: string): Record<string, number> {
+  const id = c.kit.id, h = id.hat;
+  if (h === undefined) return id;
+  return { ...id, prim: h, felt: h, leather: h, metalT: h, cloth: h, ...(hv === 'cap' ? { sec: h } : {}), ...(hv === 'beanie' ? { acc: h } : {}) };
+}
+
 function paintHeadwear(c: Ctx) {
   const { r, S, kit, app, pose } = c;
   const id = kit.id, g = c.G.hat;
@@ -44,12 +51,12 @@ function paintHeadwear(c: Ctx) {
   if (hv && isWearHat(hv)) { drawWearHat(c as GCtx, hv); return; }
   switch (app.headwear) {
     case 'hood': {
-      r.ellipse(hx - 0.8, hy - 0.8, B.headRx + 1.6, B.headRy + 1.4, id.prim, {
+      r.ellipse(hx - 0.8, hy - 0.8, B.headRx + 1.6, B.headRy + 1.4, (id.hat ?? id.prim), {
         g, keep: (lx, ly) => back || ((lx - hx - 4.2) / 6.8) ** 2 + ((ly - hy - 2.4) / 6.4) ** 2 > 1,
       });
-      r.poly([hx - 8, hy - 3, hx - 5, hy - 6, hx - 11 - sw * 0.8, hy + 1 - lf * 0.5], id.prim, { g });
+      r.poly([hx - 8, hy - 3, hx - 5, hy - 6, hx - 11 - sw * 0.8, hy + 1 - lf * 0.5], (id.hat ?? id.prim), { g });
       if (!back) {
-        arc(r, hx + 4.2, hy + 2.4, 7.0, 6.6, 150, 285, 0.45, 0.2, id.prim, 1, g);
+        arc(r, hx + 4.2, hy + 2.4, 7.0, 6.6, 150, 285, 0.45, 0.2, (id.hat ?? id.prim), 1, g);
         arc(r, hx + 4.2, hy + 2.4, 7.2, 6.8, 190, 290, 0.3, 0.3, id.trim, 3, g);
         const hg = c.G.hair;
         for (const [tx, ty] of [[-0.4, -1.2], [2.4, -0.7], [5.0, -1.1], [7.3, -2.0]] as const) {
@@ -213,7 +220,7 @@ function paintHeadwear(c: Ctx) {
 
 function drawBandana(c: Ctx) {
   const { r, S, kit, pose } = c;
-  const id = kit.id, g = c.G.hat;
+  const id = hatIds(c, 'bandana'), g = c.G.hat;
   const hx = S.hx, hy = S.hy, sw = pose.sway, lf = pose.lift;
   const m = id.cloth;
   // cloth over the crown, edge across the forehead, knot + tails at the back
@@ -228,7 +235,7 @@ function drawBandana(c: Ctx) {
 
 function drawHat(c: Ctx, hv: string) {
   const { r, S, kit, pose } = c;
-  const id = kit.id, g = c.G.hat;
+  const id = hatIds(c, hv), g = c.G.hat;
   const hx = S.hx, hy = S.hy, sw = pose.sway, lf = pose.lift;
   switch (hv) {
     case 'witch': {
@@ -310,7 +317,7 @@ function drawHat(c: Ctx, hv: string) {
 
 function drawHelmet(c: Ctx, hv: string) {
   const { r, S, kit, pose } = c;
-  const id = kit.id, g = c.G.hat;
+  const id = hatIds(c, hv), g = c.G.hat;
   const hx = S.hx, hy = S.hy, B = kit.body, sw = pose.sway, lf = pose.lift;
   const back = c.back;
   const open = hv === 'open';

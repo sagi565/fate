@@ -15,7 +15,7 @@ import {
 import { hairIndex, type LookHint } from './lexicon/dsl';
 import { FIRST_NAMES } from './lexicon/names';
 
-export interface NameWord { text: string; pos?: string; kind?: string; tags: string[] }
+export interface NameWord { text: string; pos?: string; kind?: string; tags: string[]; /** hand-tuned look or a god: keep its own costume */ dressed?: boolean }
 
 // ---------------------------------------------------------------------------
 // vocabulary
@@ -220,11 +220,12 @@ coach referee trainer | o:tee h:cap hc:c8372d p:f4f1ea s:22242e a:c8372d t:22242
 footballer striker goalkeeper | o:jersey w:ball ft:cleats st:athletic em:number
 skater skateboarder | o:hoodie h:beanie p:3fb08a s:4a4a5a a:ffd23a w:none ft:shoes st:swagger
 skier snowboarder | o:puffer h:beanie p:3f7fe0 s:22345e a:ff8a2a t:ff8a2a e:goggles w:paddle ft:boots
-ninja shinobi assassin | o:gi p:23242e s:3a3d4a a:c81f3f t:c81f3f w:shuriken
+ninja shinobi assassin | o:gi p:23242e s:3a3d4a a:c81f3f t:c81f3f h:plate-band ft:sandals w:shuriken
 robber thief burglar | o:tee h:beanie hc:22242e p:f4f1ea s:22242e a:22242e t:22242e pt:22242e pa:hoops ac:mask b:backpack w:torch ft:shoes st:sneaky em:none
 prisoner convict | o:pajamas p:f27a1f s:f27a1f t:c8581f a:f4f1ea w:anchor ft:shoes st:sneaky em:number
 beggar hermit hobo | o:cloak h:hood p:6a5a48 s:8a7a60 a:5a4636 pa:patches fh:full w:cane ft:barefoot st:sneaky em:none
 genie djinn | bo:5a9ae8 o:vest h:turban p:7a3fb8 s:e8b93a a:e8b93a t:e8b93a w:lantern wc:ffd25a ft:barefoot fh:goatee st:regal
+pirate buccaneer corsair | o:admiral h:tricorn hc:2a2430 p:8a2430 s:f4ecdc a:e8b93a t:e8b93a pt:2a2430 w:sword mk:eyepatch ft:boots st:swagger em:none
 mermaid siren | g:female o:sundress p:2fb8a8 s:2f8fc8 a:f7a8c8 t:bff0e0 pa:scales h:shell hs:waves hr:e2583a b:fin w:trident sk:f4d4bc ft:barefoot ey:2fb8c8 em:none
 merman triton | g:male o:bodysuit p:2f8fa8 s:2fb8a8 a:e8b93a t:e8b93a pa:scales h:spiked b:fin w:trident fh:full ft:barefoot
 wizard sorcerer warlock mage magus | o:robe h:wizard p:3f3a9a s:6a3fb0 a:e8b93a t:e8b93a pa:stars w:staff
@@ -245,6 +246,7 @@ fairy pixie nymph sprite | g:female bu:small o:sundress p:f7a8d8 s:a8e8b8 a:ffe1
 giant titan colossus | bu:broad o:fur p:7a5a3a s:9a8a6a w:hammer st:heavy ft:barefoot
 ogre troll orc goblin | bo:7fa84a o:fur p:6a4a2f s:8a7a4a h:small w:bone hs:bald ft:barefoot st:feral
 slime blob jelly goo | bo:6ad88a o:costume p:6ad88a s:c4f4cc a:3fa85a h:none hs:bald w:none ft:barefoot mk:blush ey:22342a em:none
+golem gargoyle colossus | bo:9a948a o:costume p:857f76 s:aaa498 a:ffb02a t:5f5c54 pa:cracks h:none hs:bald ey:ffb02a w:fists bu:broad ft:barefoot st:heavy em:sigil
 cyclops | bo:a88ac8 o:fur w:bone mk:eyepatch hs:bald ft:barefoot
 medusa gorgon | g:female o:toga p:3f8a5a s:c8a84a a:e8b93a t:e8b93a pa:scales hs:braid hr:3f9a4a ht:9ad84a bo:a8c88a ey:f0d02a w:mirror ft:sandals
 `);
@@ -431,7 +433,7 @@ gorilla | bo:4a4650 bu:broad w:fists hr:2a2830
 elephant mammoth rhino hippo | bo:9aa4b4 h:elephant o:costume p:9aa4b4 s:c4ccd8 a:e8b93a hr:7a8494 w:pail bu:broad ft:barefoot st:heavy em:none
 giraffe | bo:f2c25a h:small p:f2c25a s:a8642a pa:patches ac:tail bu:slim o:tunic
 deer moose reindeer stag elk | bo:b8804f h:antlers ac:tail o:tunic p:4a7a4a s:e8d0a8 a:c8372d hr:7a4f2f w:none ft:barefoot
-duck duckling goose swan chick chicken hen rooster turkey | bo:fbdc4a h:crest hc:fbdc4a o:costume p:fbdc4a s:fff4c0 a:f28a1f t:f28a1f hr:fbdc4a ac:tail bu:small w:none ft:boots em:none mk:blush
+duck duckling goose swan chick chicken hen rooster turkey | bo:fbdc4a h:crest hc:fbdc4a o:costume p:fbdc4a s:fff4c0 a:f28a1f t:f28a1f hr:fbdc4a bu:small w:none ft:boots em:none mk:blush
 chicken rooster hen turkey | bo:fbf6ee hc:d8302c p:fbf6ee s:f4e0c0 hr:fbf6ee a:d8302c
 swan goose | bo:fbfbfd p:fbfbfd hc:fbfbfd ac:wings o:gown
 bird sparrow robin canary parrot crow raven pigeon dove hummingbird peacock flamingo toucan | ac:wings h:crest o:tunic p:3f9fd8 s:ffd23a a:e2483d hr:3f9fd8 hs:spiky w:none ft:barefoot
@@ -460,6 +462,74 @@ phoenix | ac:wings h:flame o:gown p:e8481f s:ffb02a a:ffe14d t:ffe14d hr:ff7a1f 
 beast monster creature | bo:7a6a9a h:curled ac:tail o:fur p:4a3f6a s:9a8ac0 hr:3a2f5a w:claws ft:barefoot st:feral
 `);
 
+/** The best known of the famous names: their colours and silhouette (everyone else is dressed by the lexicon or the AI). */
+const FAMOUS = table(`
+batman | g:male o:bodysuit h:cat hc:22242e p:4a505e s:22242e a:f2c230 t:f2c230 ac:cape w:fists e:none hr:15131a hs:slick sk:f4cfb2 bu:broad ft:boots st:heavy em:sigil
+batgirl catwoman | g:female o:bodysuit h:cat hc:22242e p:22242e s:4a3f6a a:f2c230 t:f2c230 w:claws hs:long ft:boots st:sneaky em:none
+superman | g:male o:bodysuit p:2458c8 s:d8242c a:ffd23a t:ffd23a pt:2458c8 ac:cape w:fists hr:15131a hs:slick ey:3f8ae0 sk:f6d4bc bu:broad ft:boots st:heavy em:crest h:none
+supergirl | g:female o:bodysuit p:2458c8 s:d8242c a:ffd23a t:ffd23a ac:cape w:fists hr:f0d078 hs:long ey:3f8ae0 sk:f6d4bc ft:boots em:crest h:none
+wonderwoman | g:female o:bodysuit p:c8242c s:24489a a:f2c230 t:f2c230 h:circlet w:sword hr:1a1518 hs:waves sk:ecc09c ft:boots st:regal em:star
+spiderman | g:male bo:d8282c o:bodysuit p:d8282c s:2450b8 a:22242e t:22242e pt:2450b8 pa:checks h:hood hc:d8282c ac:none e:none ey:f4f6fa w:fists bu:slim ft:boots st:sneaky em:sigil
+ironman | g:male bo:c8242c o:bodysuit h:robot hc:c8242c p:c8242c s:f2b82a a:9ff4ff t:f2b82a e:visor w:fists ft:greaves st:heavy em:circle pa:circuit
+hulk | g:male bo:6ab84a o:tank p:6a4a9a s:6a4a9a a:4a3270 pt:6a4a9a hr:1a2416 hs:messy ey:3fa83a w:fists bu:broad ft:barefoot st:heavy h:none em:none
+captainamerica | g:male o:bodysuit h:open hc:2450a8 p:2450a8 s:c8242c a:f4f6fa t:f4f6fa pa:none w:tray wc:c8242c hr:e0b868 bu:broad ft:boots em:star
+deadpool | g:male bo:c8242c o:bodysuit h:hood hc:c8242c p:c8242c s:22242e a:22242e t:22242e w:sword ey:f4f6fa ft:boots st:swagger em:none
+joker | g:male o:suit p:6a2f9a s:3f8a3f a:f28a1f t:f28a1f pt:6a2f9a sk:f8f2ee hr:4aa83f hs:slick mk:blush w:fan ft:shoes st:swagger h:none em:none
+harleyquinn harley | g:female o:bodysuit p:d8283a s:22242e a:f4f4f6 t:f4f4f6 pa:checks hr:f4e4b0 ht:f05a8a hs:twintails w:bat ft:boots st:swagger h:none em:none
+flash | g:male bo:d8241f o:bodysuit p:d8241f s:f2c230 a:f2c230 t:f2c230 h:hood hc:d8241f w:none st:athletic em:bolt
+mario | g:male o:overalls h:cap hc:d8242c p:2f5ac8 s:d8242c a:f2d23a t:f2d23a hr:5a3018 hs:short ey:3f8ae0 sk:f8d0ac fh:mustache w:hammer bu:broad ft:boots st:casual em:none
+luigi | g:male o:overalls h:cap hc:3fa83f p:2f4a9a s:3fa83f a:f2d23a t:f2d23a hr:4a2818 hs:short ey:3f8ae0 sk:f8d0ac fh:mustache w:lantern bu:slim ft:boots st:casual em:none
+bowser | bo:e8b04a h:curled o:armor p:3f8a3f s:e8b04a a:f28a1f b:shell ac:tail hr:e8481f hs:mohawk w:claws bu:broad ft:barefoot st:feral
+yoshi | bo:5ac84a h:small o:costume p:5ac84a s:f4f6fa a:d8362f b:shell ac:tail hr:d8362f hs:mohawk w:none ft:boots st:casual em:none
+peach | g:female o:gown h:circlet p:f790c0 s:fbc8de a:3f8ae0 t:ffe6a8 hr:f4d870 hs:long ey:3f8ae0 w:umbrella ft:shoes st:regal em:none
+link | g:male o:tunic h:elf p:3f9a4a s:e8dcb0 a:e8b93a t:e8b93a hr:e4b85a hs:messy ey:3f8ae0 w:sword ft:boots st:martial em:none
+zelda | g:female o:gown h:elf p:f7c8dc s:7a5aa8 a:e8b93a t:e8b93a hr:e8c060 hs:long ey:3f8ae0 w:staff ft:shoes st:regal em:none
+sonic | bo:2f5ae0 h:wolf ac:tail o:costume p:2f5ae0 s:f4cfa8 a:d8242c hr:2f5ae0 hs:spiky ey:3fb84a w:none ft:boots st:athletic em:none
+kirby | bo:f8a0c0 o:costume p:f8a0c0 s:fbc4d8 a:d8285a hs:bald mk:blush bu:small w:none ft:boots em:none h:none ey:2f5ac8
+steve minecraft | g:male o:tee p:2fa8a8 s:3f3fa0 a:7a5a3a pt:3f3fa0 pa:bricks hr:3a2416 hs:short sk:b87a54 fh:goatee w:pickaxe ft:shoes em:none h:none
+shrek | g:male bo:9ac83a o:vest h:small p:7a5a34 s:ece0c0 a:5a3a20 hs:bald w:fists bu:broad ft:boots st:heavy em:none
+elsa | g:female o:gown h:none p:8fd8f4 s:c8ecfa a:ffffff t:ffffff hr:f4ecc8 hs:braid ey:4a9ae0 sk:fbe4d8 ac:cape w:gem wc:9fe4ff ft:shoes st:regal em:star
+barbie | g:female o:sundress p:f74aa0 s:fbb0d4 a:ffffff t:ffffff hr:f7dc7a hs:long ey:3f8ae0 h:bow hc:f74aa0 w:phone wc:f74aa0 ft:shoes em:none
+cinderella | g:female o:gown h:circlet p:9fc8f4 s:d8e8fb a:ffffff t:ffffff hr:f2cc6a hs:bun w:gem ft:shoes st:regal em:none
+moana | g:female o:tunic h:bloom p:d8482f s:f0dcb0 a:3fb8b0 pa:zigzag hr:1f1614 hs:waves sk:b8784c w:paddle ft:barefoot em:none
+mulan | g:female o:kimono p:3f8a6a s:c83a34 a:f2c230 t:f2c230 hr:15131a hs:bun w:sword ft:shoes em:none
+einstein | g:male o:sweater p:7a6a58 s:e8dcc0 a:5a4a3a hr:f0f0ee hs:messy fh:mustache sk:f4d0b4 w:pencil h:none ft:shoes st:casual em:none
+newton | g:male o:coat p:7a2f34 s:e8dcc0 a:e8b93a hr:c8c0b8 hs:waves w:quill ft:shoes h:fruit hc:d8302c em:none
+tesla | g:male o:suit p:2f3448 s:2f3448 a:9fd8ff t:9fd8ff pa:none hr:15131a hs:slick fh:mustache w:torch wc:9fd8ff ft:shoes h:none em:bolt
+cleopatra nefertiti | g:female o:toga h:circlet p:f8f0dc s:2f7fb8 a:e8b93a t:e8b93a ac:necklace hr:15121a hs:bob ey:3f9a7a sk:c08a58 w:staff ft:sandals st:regal em:none
+napoleon | g:male o:admiral h:tricorn hc:1f2434 p:24365e s:f4f1ea a:c8372d t:e8b93a pt:f4f1ea hr:3a2418 hs:short sk:f4d0b4 bu:small w:sword ft:boots st:regal em:none
+caesar augustus | g:male o:toga h:laurel p:f8f4ea s:a8242c a:e8b93a t:e8b93a hr:3a2418 hs:short w:staff ft:sandals st:regal em:none
+sherlock holmes | g:male o:coat h:flatcap p:9a7a50 s:6a4a34 a:c8a86a pa:checks hr:2a1c14 hs:short w:magnifier ft:shoes st:sneaky em:none
+gandalf dumbledore | g:male o:robe h:wizard hc:7a808a p:8a909a s:5a606a a:c8ccd4 fh:full hr:e8e8ee hs:long w:staff ft:boots st:arcane em:none
+merlin | g:male o:robe h:wizard hc:3a3f9a p:3a3f9a s:5a2f8a a:ffe14d t:ffe14d pa:stars fh:full hr:e8e8ee hs:long w:staff em:none
+frodo bilbo | g:male bu:small o:vest p:6a4a2f s:e8dcc0 a:4a6a3a h:elf ac:cape hr:3a2416 hs:curly w:sword ft:barefoot em:none
+legolas | g:male o:tunic h:elf p:5a7a4a s:7a6a4a a:c8c0a0 hr:f0dc9a hs:long b:quiver w:bow ft:boots em:leaf
+harrypotter potter | g:male o:cloak p:26242e s:8a1f2a a:e8b93a t:e8b93a ac:scarf e:round-glasses hr:1a1518 hs:messy ey:3f9a4a w:baton wc:7a4a24 mk:scar ft:shoes st:casual h:none em:crest
+hermione | g:female o:uniform p:3a3640 s:8a1f2a a:e8b93a t:e8b93a hr:8a5a34 hs:curly w:book ft:shoes h:none em:crest
+vader darthvader | g:male bo:22242e o:armor h:open hc:1a1c24 p:1f2028 s:2a2c36 a:c8242c t:5a606e ac:cape ey:e8302c w:sword bu:broad ft:boots st:heavy em:none
+yoda | g:male bo:8ab85a bu:small h:elf o:robe p:b89a6a s:7a5a3a a:e8dcc0 hs:bald w:cane ft:barefoot st:arcane em:none
+jacksparrow sparrowjack | g:male o:vest h:bandana hc:c8242c p:4a3f38 s:ece0c0 a:c8242c hr:2a1c18 hs:braid fh:goatee w:sword sk:d8a070 ft:boots st:swagger em:none
+beyonce rihanna | g:female o:bodysuit p:e8b93a s:e8b93a a:fff0b0 t:fff0b0 pa:scales hr:c8904a hs:waves sk:9a6440 w:mic h:none ft:boots st:swagger em:none
+elvis | g:male o:tuxedo p:f8f6f0 s:f8f6f0 a:c8242c t:e8b93a pa:none hr:15131a hs:slick e:sunglasses w:mic ft:boots st:swagger h:none em:none
+michaeljackson | g:male o:tuxedo h:fedora hc:22242e p:22242e s:22242e a:f4f6fa hr:15131a hs:curly w:mic ft:shoes st:swagger em:none
+taylorswift | g:female o:bodysuit p:8a7ae0 s:f4a8d0 a:ffffff t:ffffff pa:stars hr:f2dc9a hs:bob ey:3f8ae0 w:mic ft:boots h:none em:none
+elonmusk musk stevejobs billgates zuckerberg bezos | g:male o:tee p:26283a s:26283a a:9fd8ff pt:3a4a6a hs:short w:phone e:none ft:shoes st:casual h:none em:none
+trump | g:male o:suit p:22305a s:22305a a:c8242c t:c8242c hr:f2c860 hs:sideswept sk:f4b888 w:mic bu:broad ft:shoes st:regal h:none em:none
+obama | g:male o:suit p:22305a s:22305a a:3f7fd0 hr:2a2828 hs:buzz sk:9a6644 w:mic ft:shoes st:regal h:none em:none
+picasso vangogh davinci michelangelo | g:male o:tunic h:beret p:3f6ab8 s:e8c040 a:e2743d pa:splatter w:brush fh:full ft:shoes em:none
+mozart beethoven bach | g:male o:admiral p:a8242c s:f4f1ea a:e8b93a t:e8b93a hr:f0f0ee hs:curly w:baton wc:f4f1ea ft:shoes st:regal h:none em:none
+tarzan | g:male o:tank p:9a6a3a s:7a4a24 a:5a8a3a hr:4a2c18 hs:long sk:d89c68 w:fists ft:barefoot st:athletic h:none em:none
+godzilla | bo:4a6a5a h:small o:costume p:3f5a4e s:7aa88a a:3fd8ff pa:scales b:fin ac:tail hs:bald ey:ffb02a w:claws bu:broad ft:barefoot st:feral em:none
+stitch | bo:4a7ae0 h:rabbit o:costume p:4a7ae0 s:a8c8f8 a:f4a8c8 hs:spiky hr:2f5ab8 bu:small w:none ft:barefoot em:none
+sailormoon | g:female o:uniform p:f4f6fa s:2f4ab8 a:d8285a t:f2c230 hr:f4d85a hs:twintails w:staff ft:boots h:bow em:none
+nami | g:female o:tank p:3f8ad8 s:f4f6fa a:f28a1f hr:f0801f hs:long w:staff ft:sandals h:none em:none
+zoro | g:male o:kimono p:2f6a4a s:22342a a:c8242c hr:5ab85a hs:short sk:dca878 w:sword mk:scar bu:broad ft:boots st:martial h:none em:none
+nezuko | g:female o:kimono p:f49ab8 s:7a4a34 a:f4f1ea pa:petals hr:2a1a1a ht:f0803f hs:long ey:f07aa8 w:claws ft:sandals h:none em:none
+tanjiro | g:male o:kimono p:2f8a6a s:22242e a:c8242c pa:checks hr:7a2a24 hs:messy mk:scar w:sword b:box ft:sandals st:martial h:none em:none
+cristiano ronaldo | g:male o:jersey p:c8242c s:2f7a3f a:f2c230 hr:2a1a14 hs:slick sk:d8a070 w:ball ft:cleats st:athletic h:none em:number
+lebron jordan michaeljordan kobe shaq | g:male o:tank p:e8b02a s:5a2f8a a:f4f6fa t:f4f6fa hr:1a1412 hs:buzz sk:7a4a2e w:basketball ft:shoes st:athletic em:number h:sweatband
+`.replace(' b:box ft', ' b:backpack ft'));
+
 /** Colour and material words: [cloth, second cloth, trim, hair, metal look] */
 const HUES: Record<string, [string, string, string, string?]> = {
   black: ['#24222c', '#3a3844', '#c81f3f', '#16141c'], white: ['#f4f4f6', '#c8d0dc', '#8ab0e0', '#f0f0f4'], red: ['#cc2a2a', '#5a1a1e', '#ffc23a', '#a82a1f'], blue: ['#2f62c8', '#1f2f5a', '#9fd8ff', '#2f4f9a'],
@@ -475,7 +545,8 @@ angry mad furious rage wrath savage brutal cruel evil wicked | ey:e8303a mk:scar
 happy smiling jolly cheerful merry funny silly | mk:blush st:swagger pa:dots a:ffd23a h:party
 sad lonely gloomy blue crying | p:4a5a8a s:2f3a5a o:raincoat h:hood ey:5a8ac8 st:casual
 tiny small little mini micro baby short | bu:small mk:blush
-big giant huge mega large massive fat heavy strong mighty super ultra | bu:broad st:heavy
+big giant huge mega large massive fat heavy strong mighty ultra | bu:broad st:heavy
+super hyper turbo | ac:cape bu:broad st:heavy em:star
 crazy insane mad wild | hs:messy pa:splatter e:goggles st:swagger
 holy divine sacred blessed pure | h:halo p:fbf8f0 s:f4e0a8 a:e8b93a t:e8b93a ac:wings st:regal
 cursed haunted dead evil fallen | p:2a2434 s:4a1a34 a:8ad83a t:8ad83a ey:8ad83a hr:1f1a24 pa:cracks
@@ -519,9 +590,15 @@ const words = (s: string): string[] => s.trim().split(/\s+/);
 const cutAt = FIRST_NAMES.indexOf('mary patricia');
 const MALE = new Set([...words(FIRST_NAMES.slice(0, cutAt)), ...words(`yossi yosef yosi moshe moishe avi avraham itay itai omer eitan eytan ariel uri ori yoav gal guy tal roi roei nadav ido idan lior amit assaf asaf gil gilad ron ronen shai shay sagi ofir elad erez tomer yair yaron yuval barak dov haim shlomo shimon reuven yehuda yaakov itzik dudu eyal nir matan harel aviv alon amir oded
   greg alex zack zach josh jake luca dante marcus otis ned ted ralph hank walt ross chad brad kurt dirk gus rex duke omar ahmad mohamed muhammad mehmet hamza bilal khalid jamal kwame kofi malik tyrone darius andre pierre jacques louis francois antoine giovanni giuseppe paolo luca matteo leonardo lorenzo klaus jurgen gunter bjorn leif ragnar igor boris oleg kim sanjay arjun krishna rahul
+  jonah uriel clay earl fang troy ryu harold martin ran ofer ohad niv aharon eliyahu naveh eitan bohdan aitor khaled sami rashid faisal idris saleh said jamil ziad kwesi chidi emeka tunde themba tendai baraka aditya aryan ishaan rohit vijay anil sunil aarav haruki kazuki yuta shin yan jie minjun jihoon minh anh budi rizal joao thiago felipe andres enrique joaquin raul francesco alessandro giulio marcel claude remi mathieu heinrich wolfgang helmut johannes lukas gustav harald jonas mikhail andrei maxim kirill misha sasha piotr pawel milos milan luka nikola dimitri yannis emre reza mehdi dariush rhys gareth ezekiel dominic xavier tobias elias tobi toby nate andy jeff phil ricky mikey joey trevor
+  yahel yaniv yanai yiftach yigal yogev shaked shaul shmuel tzvi zeev amos arik aviad emanuel hagai hen nahum nuriel shmulik tuvia yishai abdullah fares habib hadi jabir qasim riad talal taha yahya yasser zaki babajide chinua obi sekou akshay ashok gaurav hari lalit manoj mukesh pankaj ramesh rishi sandeep siddharth vinay yash chiyo eiji hikaru ichiro masao shigeru shinji taichi takashi tatsuya jianguo yifan gang guang jaehyun jinwoo sangwoo bayu bima cahya dimas eka fajar yudi duc quang tuyet armando braulio consuelo jaime mariano maximo rodrigo rogelio santino tomas vicente alessio enrico federico giacomo gino pasquale raffaele tullio valerio alain armand baptiste benoit bernard cedric clement emile gilles guillaume jules leon marc patrice raoul regis rene thierry yves detlef emil ernst franz gerhard heinz henrik herbert jorg konrad markus rainer rolf rudolf uwe wilhelm aksel einar filip kjell kristian mogens per sondre stig tormod trygve ulf anatoly arkady evgeny fedor nikita pasha stas tolya vasily vitaly andrzej janusz kamil krzysztof rafal dusan hrvoje miroslav sasa tihana achilleas apostolos aris petros spiros vasilis ahmet fatih gokhan kemal koray mert onur tolga ugur volkan yigit abbas alireza behnam pegah ramin sina andras csaba gabor gyorgy jozsef sandor szabolcs tamas zsolt catalin cristian dragos gheorghe horia ionut mircea nicolae eino ilmari jari juha lauri markku paavo petri cian cormac dermot graham hamish rory tadhg albie alistair ansel arlo barney barry bennett bert blake bradley brady brett brody bryce cecil chase chester clint clyde cody colby colin cooper cory curtis dale darian dawson derek dwayne dwight elliot ellis emery emmett ernest ernie finley flynn ford garrett geoffrey gilbert glenn grady grant hal harris harvey humphrey jamie jay jayce jeremiah jody jon josiah justine kerry kingsley layton leigh leroy lewis lyle maddox marshall maxwell mitch mitchell montgomery myles nash neville nigel noel oswald pierce quincy rafe remy rocky roderick rodney romeo ronnie rowan rudy rufus rupert rusty sanford sawyer scottie shane shannon sherwin sidney stacy stanley sterling sylvester theodore tommie tony waylon wesley weston woody zane lance troy tora
   johnny jimmy tommy timmy kenny lenny freddy teddy eddie archie charlie ollie alfie benny danny goku naruto sasuke luffy zoro messi ronaldo thor odin loki zeus ares hades apollo poseidon hercules achilles superman batman spiderman mario luigi link kratos pikachu einstein newton tesla napoleon caesar shrek joker vader luke gandalf frodo legolas harry sherlock dracula sonic adam david goliath`)]);
 const FEMALE = new Set([...words(FIRST_NAMES.slice(cutAt, FIRST_NAMES.indexOf('bobbie bobby'))), 'frankie', 'bobbie', ...words(`noa shira yael tamar michal maya maayan hila hadas inbal liat sivan keren orly orit ronit galit einat efrat rotem adi noga yarden shaked talia tali rivka rachel leah miriam chava dina dana dafna daphne ella eden neta moran sapir lihi shir gili romi ziva zohar shoshana hadar liora
   medusa athena aphrodite hera artemis persephone demeter hestia nike gaia selene hecate nyx pandora helen freya frigg hel sif skadi isis bastet hathor nefertiti cleopatra kali lakshmi durga saraswati parvati amaterasu izanami venus minerva juno diana elsa anna moana mulan ariel belle cinderella rapunzel tiana jasmine pocahontas merida barbie zelda samus lara peach rosalina tifa aerith chunli sakura hinata tsunade mikasa nami nico robin bulma videl asuka rei usagi hermione katniss leia rey wanda gamora harley catwoman wonderwoman batgirl supergirl beyonce rihanna adele madonna shakira gaga billie
+  dawn hope patience summer autumn piper melody ivory esther mercedes dalia meital ayelet talya karin hallel leilani maryam nandi kavya diya anjali mira asha sunita kiran anaya saanvi yoko emi miki nanami kaori tomoko huong lan putri dewi siti ayu dolores pilar beatriz martina manon lotte frieda galina zofia ania goran vesna eleni elif fatma selin leyla nasrin roya andreea ioana aino aoife skye delilah genevieve vivian eliza elise becca mayan hailey kendall kim kimmy liz yula anat ariella hagar dorit elinor geva limor nehama nili rivki shachar shalev shani shelly tehila tzipi meirav
+  eman reem muna ebele lindiwe nkechi wangari yetunde zanele aarti amrita reena shreya sneha tanvi uma junko kaede kumiko mariko mayumi michiko momo nao natsuki sayuri shizuka umeko yoshiko daiyu huiling meiling lihua xiaoming xiulan xiu yulan xia xue haeun hyejin jihye seoyeon somin sunhee yeji yoon intan kadek sari khanh phuong thao thu trang candela eugenia graciela itzel lourdes rocio soledad violeta yolanda giada nicoletta sandra simona clemence delphine laurence gudrun birgit birgitte britta hannelore katrin kerstin anke renate silke asta astri bente dag elin gerda gro hedvig inger kari kirsten maren marit mette ragnhild solveig alla elizaveta larisa marina polina ulyana veronika yelena yulia bogusia mirjana snezana kalliope xenia zoi betul ceren gul hande hatice irem nazli ozge pinar sibel farzaneh forough golnaz ladan mandana sahar saman sepideh taraneh eszter ildiko kata katalin sorina stefania eeva ailsa aisling caitlin deirdre eimear gwyneth mairead mhairi morag muriel oonagh roisin sinead sorcha adelaide april arielle caitlyn carrie coral darcy darlene deanna debbie delia doreen edna eileen elaine enid erin ethel eunice florence georgia gina gretchen harper harriet hilary ibby imogen isadora jillian joanne jolene jordyn juniper kiara kyra lana larissa latoya laurel leann lillian loretta louisa lucille mabel mallory marian marion marissa marla marlene maureen may melinda meredith merle mildred millicent mindy miranda mona nell ophelia pam penny phyllis prudence reagan rhoda rhonda rosalind rowena shauna sheila sierra susanna sydney taylor teagan trisha trudy vicki vicky winifred zena zora
+  aurora eos rhea iris eris hebe victoria valkyrie sekhmet inari kannon guanyin nuwa morrigan morana eve mary lilith rukia ponyo nausicaa kiki anya yor makima laracroft croft jinx jaina aloy blackwidow scarletwitch
+  minnie dory curie blackpink nemesis tyche psyche ceres vesta fortuna idun maat nephthys pachamama epona danu ishtar tiamat inanna brigid benzaiten nezuko chihiro asuna sailormoon ryuko malenia ciri yennefer sylvanas kerrigan tracer ahri harleyquinn morgana joanofarc taylorswift
   tammy wendy cindy mandy candy trixie pixie roxy lexi luna stella ivy olive pearl opal gwen meg peg kate kat jess steph sue tess bea dot maddie abby aisha amina khadija layla mariam zainab fatou nia zuri imani mei ling yuna sora hana eun soo chiara giulia francesca bianca lola carmen ines camille amelie celine margot odette brigitte helga ursula hilda svetlana anastasia ekaterina`)]);
 const FEMALE_WORD = new Set(words('queen princess empress duchess lady girl woman mother mom mommy grandma granny aunt sister daughter wife bride goddess priestess nun witch sorceress mermaid siren nymph fairy pixie valkyrie banshee maid nurse ballerina geisha actress waitress heroine huntress tigress lioness vixen diva madam miss mistress ivy rose lily daisy violet iris jasmine ruby pearl amber crystal hen cow swan butterfly ladybug flower tulip blossom'));
 const MALE_WORD = new Set(words('king prince emperor lord duke baron man boy father dad daddy grandpa uncle brother son husband groom god monk priest wizard warlock sir mister pharaoh sultan santa gladiator viking lumberjack butler fireman policeman fisherman mailman postman superman cowboy bull rooster stallion bro dude guy'));
@@ -542,7 +619,8 @@ export function genderOf(ws: readonly NameWord[], canonical: string, rng: Rng): 
   const head = [...ws].reverse();
   for (const w of head) { if (FEMALE_WORD.has(w.text)) return 'female'; if (MALE_WORD.has(w.text)) return 'male'; if (w.text.length > 4 && /woman$|girl$/.test(w.text)) return 'female'; if (w.text.length > 4 && /man$|boy$/.test(w.text)) return 'male'; }
   for (const w of [...head, { text: canonical }]) { const f = FEMALE.has(w.text), m = MALE.has(w.text); if (f !== m) return f ? 'female' : 'male'; if (f && m) return rng.chance(0.5) ? 'female' : 'male'; }
-  const known = ws.some((w) => w.kind && w.kind !== 'name');
+  if (ws.some((w) => w.kind === 'icon' || w.dressed)) return 'male';
+  const known = ws.some((w) => w.kind && w.kind !== 'name' && !w.tags.includes('given_name'));
   if (known) return rng.chance(0.42) ? 'female' : 'male';
   // a name nobody knows: how it ends is how it sounds
   if (/(a|ah|ia|ya|elle|ette|ine|lyn|lynn|issa|ique|ora|ina|ella|ie|ee|y)$/.test(canonical)) return rng.chance(0.8) ? 'female' : 'male';
@@ -570,6 +648,7 @@ function lookUp(word: string, rng: Rng): Part | undefined {
     // several full designs for one word are alternatives; a partial one refines the family it follows
     const full = all.filter((d) => d.outfit), extra = all.filter((d) => !d.outfit);
     const d = Object.assign({}, full.length ? rng.pick(full) : {}, ...extra) as LookDesign;
+    if (m === FOOD && !d.outfit) d.outfit = 'costume';
     return { d, role: 'form', creature: creature || !!d.body };
   }
   return undefined;
@@ -589,7 +668,11 @@ function stems(w: string): string[] {
 }
 
 export function partOf(w: NameWord, rng: Rng): Part | undefined {
-  for (const s of stems(w.text)) {
+  const star = FAMOUS.get(w.text);
+  if (star) return { d: { ...star[0] }, role: 'form', creature: !!star[0].body };
+  if (PERSON.has(w.text) || w.dressed) return undefined;
+  const given = w.tags.includes('given_name') || w.tags.includes('surname');
+  for (const s of given ? [w.text] : stems(w.text)) {
     const hue = HUES[s];
     if (hue && !(w.text === 'orange' && w.pos !== 'adj')) return { d: { primary: hue[0], secondary: hue[1], trim: hue[2], accent: hue[2], hair: hue[3] }, role: 'hue', hue };
     const f = lookUp(s, rng);
@@ -597,7 +680,7 @@ export function partOf(w: NameWord, rng: Rng): Part | undefined {
     const mo = MOODS.get(s);
     if (mo) return { d: Object.assign({}, ...mo) as LookDesign, role: 'mood' };
   }
-  if (w.kind === 'icon' || w.kind === 'name') return undefined;
+  if (w.kind === 'name' || given) return undefined;
   for (const [tags, as] of TAGS) if (w.tags.some((t) => tags.includes(t))) {
     const f = lookUp(as, rng);
     if (f) { const d = { ...f.d }; for (const k of ['primary', 'hatColor'] as const) if (w.tags.includes('food') || w.tags.includes('gem')) delete d[k]; return { ...f, d }; }
@@ -622,9 +705,27 @@ function recolor(d: LookDesign, hue: [string, string, string, string?], creature
   return o;
 }
 
+/** Says who, not what: SwordGirl is dressed by the sword. */
+const PERSON = new Set(words('girl boy man woman guy dude bro lad person human people mister miss mrs dad mom father mother brother sister son daughter friend'));
+const known = (w: string): boolean => HUES[w] !== undefined || MOODS.has(w) || FAMOUS.has(w) || FAMILIES.some(([m]) => m.has(w));
+/** "Dragonfire" is one word to the dictionary and two to the eye. */
+function splitCompound(w: NameWord): NameWord[] {
+  if (w.dressed || w.kind === 'name' || w.tags.includes('given_name') || w.text.length < 6 || stems(w.text).some(known)) return [w];
+  for (let i = w.text.length - 3; i >= 3; i--) {
+    const a = w.text.slice(0, i), b = w.text.slice(i);
+    if (known(a) && stems(b).some(known)) return [{ ...w, text: a }, { ...w, text: b }];
+  }
+  return [w];
+}
+
+export const hasCostume = (word: string): boolean => JOBS.has(word);
+export const isFamous = (ws: readonly NameWord[]): boolean => ws.some((w) => FAMOUS.has(w.text));
+
 /** The whole name: the last form word is what it is, everything before it is how it is. */
-export function dressWords(ws: readonly NameWord[], rng: Rng): { design: LookDesign; creature: boolean } | undefined {
-  const parts = ws.map((w) => partOf(w, rng)).filter((p): p is Part => !!p);
+export function dressWords(names: readonly NameWord[], rng: Rng, canonical = ''): { design: LookDesign; creature: boolean } | undefined {
+  // "Janitor" may reach us as jan + itor; the eye reads the whole word first
+  if (known(canonical) && !names.some((w) => w.text === canonical || w.dressed && names.length > 1)) names = [{ text: canonical, kind: 'concept', tags: [] }];
+  const parts = names.flatMap((w) => splitCompound(w)).map((w) => partOf(w, rng)).filter((p): p is Part => !!p);
   if (!parts.length) return undefined;
   const at = parts.map((p) => p.role).lastIndexOf('form');
   if (at < 0) return { design: Object.assign({}, ...parts.map((p) => p.d)) as LookDesign, creature: false };
@@ -668,7 +769,7 @@ export function everyday(rng: Rng, gender: 'male' | 'female', strong: boolean, w
   d.pattern = pick(rng, [['none', 6], ['stripes', 1], ['hoops', 1], ['checks', 1.2], ['dots', f ? 1 : 0.3], ['zigzag', 0.4], ['petals', f ? 0.9 : 0], ['stars', 0.4], ['hearts', f ? 0.4 : 0]]);
   d.hat = pick(rng, [['none', 9], ['cap', f ? 0.4 : 1], ['beanie', 0.7], ['flatcap', f ? 0.1 : 0.6], ['beret', f ? 0.6 : 0.2], ['headphones', 0.5], ['bow', f ? 0.9 : 0], ['flower-crown', f ? 0.6 : 0]]);
   if (d.hat !== 'none' && d.hat !== 'flower-crown') d.hatColor = rng.pick([c[2], c[1], c[0]]);
-  d.eyewear = pick(rng, [['none', 8], ['glasses', 1.1], ['round-glasses', 0.8], ['sunglasses', 0.6]]);
+  d.eyewear = pick(rng, [['none', 8], ['glasses', 1.1], ['round-glasses', 0.8], ['sunglasses', 0.3]]);
   d.back = pick(rng, [['none', 8], ['backpack', 1.4], ['guitar', 0.4]]);
   d.holds = strong ? pick(rng, [['sword', 3], ['staff', 2], ['spear', 1], ['book', 1], ['bow', 1], ['fan', f ? 1 : 0.2]])
     : pick(rng, [['none', weak ? 4 : 3], ['fists', 1], ['phone', 0.8], ['cup', 0.8], ['book', 0.8], ['umbrella', 0.6], ['camera', 0.5], ['guitar', d.back === 'guitar' ? 0 : 0.5], ['bat', f ? 0.2 : 0.5], ['bouquet', f ? 0.6 : 0.05], ['racket', 0.4], ['basketball', 0.4], ['icecream', 0.4], ['gamepad', 0.4]]);

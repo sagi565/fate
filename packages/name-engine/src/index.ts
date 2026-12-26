@@ -8,12 +8,13 @@
 //   explainScores(genome)            → human readable breakdown
 //   lookupConcept(word)              → ConceptEntry | undefined
 // ============================================================================
-import { hash64, type ConceptEntry, type ConceptTier, type Element, type Archetype, type NameGenome } from '@fate/shared';
+import { hash64, type ConceptEntry, type ConceptTier, type Element, type Archetype, type LookDesign, type NameGenome } from '@fate/shared';
 import { lookupEntry, type LexEntry } from './lexicon/index';
 import { segmentName, type Overrides, type Segment } from './segment';
 import { ALGO_VERSION, BANDS, SEED_VERSION, COHERENCE_K, scoreSegments, type ScoreResult } from './score';
-import { ARCHETYPES_ALL, ELEMENTS_ALL, buildGenomeParts, lookHintsOf, lookTagsOf } from './genome';
-import { LOOK_VERSION, designLook } from './look';
+import { ARCHETYPES_ALL, ELEMENTS_ALL, buildGenomeParts, dressName } from './genome';
+import { sanitizeDesign } from './dress';
+import { LOOK_VERSION } from './look';
 import { validateName } from './validate';
 import { omenFor } from './omen';
 import { tierForP } from './lexicon/dsl';
@@ -23,6 +24,7 @@ export { validateName } from './validate';
 export { omenFor } from './omen';
 export { segmentName } from './segment';
 export { LOOK_VERSION } from './look';
+export { DESIGN_COLORS, DESIGN_VOCAB, sanitizeDesign } from './dress';
 export type { Segment } from './segment';
 
 /** Internal analysis (exposed for tests and the server's naming-rite logs). */
@@ -59,14 +61,14 @@ function flagsFor(segs: Segment[], r: ScoreResult, canonical: string): Set<strin
   return flags;
 }
 
-function analyzeInternal(display: string, overrides?: Overrides): NameAnalysis {
+function analyzeInternal(display: string, overrides?: Overrides, design?: LookDesign): NameAnalysis {
   const clean = (display ?? '').normalize('NFKC').trim().replace(/[^A-Za-z]/g, '');
   const canonical = clean.toLowerCase();
   const segments = segmentName(clean || 'x', overrides);
   const result = scoreSegments(segments, canonical, clean);
   const seed = hash64(`fate-seed|${canonical}|${SEED_VERSION}`);
   const flags = flagsFor(segments, result, canonical);
-  const parts = buildGenomeParts(result, flags, canonical, seed);
+  const parts = buildGenomeParts(result, flags, canonical, seed, design);
   const genome: NameGenome = {
     canonical,
     display: clean,
@@ -89,6 +91,7 @@ function analyzeInternal(display: string, overrides?: Overrides): NameAnalysis {
     seed,
     lookVersion: LOOK_VERSION,
   };
+  if (design) genome.design = design;
   return { genome, segments, result };
 }
 
@@ -106,35 +109,35 @@ export function analyzeNameDetailed(display: string): NameAnalysis {
 // Restyle: re-dress a stored genome with the current look designer
 // ---------------------------------------------------------------------------
 
-const HEX6 = /^#[0-9a-f]{6}$/i;
-
 /**
- * Recompute only the visual layer (appearance + style) of a stored genome with the
+ * Recompute only the visual layer (colours, appearance, style) of a stored genome with the
  * current look designer. Rank, scores, elements, archetype, tags, temperament, concept,
- * flags and seed are kept exactly; the palette is kept (missing colours are filled).
+ * flags, seed and the AI's own design are kept exactly.
  * Deterministic; returns the same object when it is already current (unless `force`).
  */
 export function restyleGenome(g: NameGenome, opts: { force?: boolean } = {}): NameGenome {
   if (!opts.force && (g.lookVersion ?? 0) >= LOOK_VERSION && g.appearance?.style) return g;
   const fresh = analyzeInternal(g.display || g.canonical);
-  const palette = { ...g.palette };
-  for (const k of Object.keys(fresh.genome.palette) as (keyof typeof palette)[]) {
-    if (typeof palette[k] !== 'string' || !HEX6.test(palette[k])) palette[k] = fresh.genome.palette[k];
-  }
-  const flags = Array.isArray(g.flags) ? [...g.flags].sort() : [];
-  const tags = Array.isArray(g.tags) ? g.tags : fresh.genome.tags;
-  const appearance = designLook({
-    archetype: g.archetype ?? fresh.genome.archetype,
-    elements: g.elements?.length ? g.elements : fresh.genome.elements,
-    tags: lookTagsOf(tags, flags),
-    flags,
+  const f = fresh.genome;
+  const { palette, appearance } = dressName({
+    result: fresh.result,
+    canonical: f.canonical,
+    seed: g.seed ?? f.seed,
+    elements: g.elements?.length ? g.elements : f.elements,
+    archetype: g.archetype ?? f.archetype,
+    tags: Array.isArray(g.tags) ? g.tags : f.tags,
+    flags: Array.isArray(g.flags) ? [...g.flags].sort() : [],
     rank: g.birthRank,
-    temperament: g.temperament ?? fresh.genome.temperament,
-    palette,
-    seed: g.seed ?? fresh.genome.seed,
-    looks: lookHintsOf(fresh.result),
+    temperament: g.temperament ?? f.temperament,
+    design: sanitizeDesign(g.design),
   });
   return { ...g, palette, appearance, lookVersion: LOOK_VERSION };
+}
+
+/** The same character, dressed the way the AI sees the name. */
+export function applyDesign(g: NameGenome, raw: unknown): NameGenome {
+  const design = sanitizeDesign(raw);
+  return design ? restyleGenome({ ...g, design }, { force: true }) : g;
 }
 
 // ---------------------------------------------------------------------------

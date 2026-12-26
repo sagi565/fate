@@ -1,7 +1,8 @@
 // Genome generation: elements, archetype, tags, concept, temperament, palette,
 // appearance and flags — everything other systems read from a name.
-import { Rng, type Appearance, type Archetype, type Element, type NameGenome, type Palette } from '@fate/shared';
+import { Rng, type Appearance, type Archetype, type Element, type LookDesign, type NameGenome, type Palette, type Rank } from '@fate/shared';
 import type { LookHint } from './lexicon/dsl';
+import { complexionOf, dressWords, everyday, genderOf, hasCostume, hintOf, isFamous, type NameWord } from './dress';
 import { designLook } from './look';
 import { soundProfile } from './phonetics';
 import type { ScoreResult, ScoredSegment } from './score';
@@ -173,8 +174,6 @@ const ELEMENT_HUE: Record<Element, HueSpec> = {
   spirit: { h: 176, s: 52, l: 60 },
 };
 
-const SKIN = ['#f6d7c3', '#eec4a4', '#e0ac8a', '#c98e6a', '#a86f4e', '#7d5036', '#5a3a28', '#f3e1d4'];
-
 function hsl(h: number, s: number, l: number): string {
   h = ((h % 360) + 360) % 360;
   s = Math.max(0, Math.min(100, s)) / 100;
@@ -186,7 +185,7 @@ function hsl(h: number, s: number, l: number): string {
   return `#${hex(f(0))}${hex(f(8))}${hex(f(4))}`;
 }
 
-function pickPalette(elements: Element[], archetype: Archetype, rng: Rng, look: Partial<Palette>): Palette {
+function pickPalette(elements: Element[], archetype: Archetype, rng: Rng, human: { skin: string; hair: string; natural: boolean }, look: Partial<Palette>): Palette {
   const e1 = ELEMENT_HUE[elements[0] ?? 'none'];
   const e2 = ELEMENT_HUE[elements[1] ?? elements[0] ?? 'none'];
   const baseHue = elements[0] === 'none' || !elements[0] ? rng.int(0, 359) : e1.h + rng.range(-8, 8);
@@ -199,15 +198,14 @@ function pickPalette(elements: Element[], archetype: Archetype, rng: Rng, look: 
   const accent = hsl(accentHue, 58 + rng.range(0, 16), 56 + rng.range(-4, 8));
   const glowSrc = elements.includes('light') ? ELEMENT_HUE.light : elements.includes('void') || elements.includes('dark') ? { h: 275, s: 80, l: 70 } : e1;
   const glow = hsl(glowSrc.h, Math.min(100, glowSrc.s + 10), Math.min(86, glowSrc.l + 22));
-  const skin = archetype === 'glitch' ? hsl(rng.pick([190, 280, 300]), 20, 78) : rng.pick(SKIN);
+  const skin = archetype === 'glitch' ? hsl(rng.pick([190, 280, 300]), 20, 78) : human.skin;
   const hairByEl: Partial<Record<Element, string[]>> = {
     fire: ['#b8321f', '#d1561e', '#7a1f14'], ice: ['#e8f4ff', '#bcd9ee', '#f2f2f2'], light: ['#f4d77a', '#fff1c1', '#e8c062'],
     dark: ['#1a1622', '#2b2236', '#0f0f14'], nature: ['#3f6d2e', '#6b4a2b', '#8a6a3a'], lightning: ['#f6d33c', '#e9e2a0', '#2a2a2a'],
     water: ['#2a5ca8', '#1d3557', '#4a3b2a'], void: ['#3a1d5c', '#120a1e', '#e8e8f0'], metal: ['#a6adb8', '#dcdfe4', '#4a4f57'],
     spirit: ['#9fe3d8', '#f2f2f2', '#4a6b8a'], wind: ['#c5e8d6', '#6b4a2b', '#e8d8b0'], earth: ['#5a3a22', '#7a5230', '#2b1d14'],
   };
-  const natural = ['#2b1d14', '#4a3020', '#7a5230', '#c49a5a', '#1a1a1a'];
-  const hair = rng.chance(0.55) && hairByEl[elements[0] ?? 'none'] ? rng.pick(hairByEl[elements[0]]!) : rng.pick(natural);
+  const hair = !human.natural && rng.chance(0.55) && hairByEl[elements[0] ?? 'none'] ? rng.pick(hairByEl[elements[0]]!) : human.hair;
   return { primary, secondary, accent, skin, hair, glow, ...look };
 }
 
@@ -228,6 +226,54 @@ export interface GenomeParts {
   appearance: Appearance;
 }
 
+/** The words of a scored name, in name order, as the dresser reads them. A mirrored word borrows meaning, not costume. */
+function wordsOf(r: ScoreResult, tags: readonly string[]): NameWord[] {
+  return r.content.filter((s) => s.seg.via !== 'mirror').map((s) => {
+    const e = s.entry;
+    // a word only the AI knew: a stored character remembers its tags, not its entry
+    if (!e || e.tags.includes('ai')) return { text: s.seg.text, kind: tags.includes('ai') ? 'concept' : undefined, tags: tags.includes('ai') ? [...tags] : [] };
+    const dressed = !!e.look && Object.keys(e.look.style).length > 0 && (e.kind === 'icon' || e.tags.some((t) => t === 'divine' || t === 'god' || t === 'demigod'));
+    return { text: s.seg.via === 'exact' ? s.seg.text : e.word, pos: e.pos, kind: e.kind, tags: e.tags, dressed: (dressed || e.tags.includes('divine')) && !hasCostume(e.word) };
+  });
+}
+
+export interface DressInput {
+  result: ScoreResult; canonical: string; seed: string; elements: Element[]; archetype: Archetype; tags: string[]; flags: string[]; rank: Rank; temperament: Temperament;
+  /** what the AI decided for this name, if it was asked */
+  design?: LookDesign;
+}
+
+/** Colours and clothes of a name: the AI's design, then its famous costume, then its words, then a wardrobe of everyday clothes. */
+export function dressName(d: DressInput): { palette: Palette; appearance: Appearance } {
+  const rng = new Rng(`dress|${d.seed}`);
+  const words = wordsOf(d.result, d.tags);
+  const famous = orderedContent(d.result).filter((s) => s.seg.via !== 'mirror' && s.entry?.look && words.some((w) => w.dressed && w.text === (s.seg.via === 'exact' ? s.seg.text : s.entry!.word))).map((s) => s.entry!.look!);
+  const others = lookHintsOf(d.result).filter((l) => !famous.includes(l));
+  const byWords = dressWords(words, rng, d.canonical);
+  if (byWords?.design.outfit && famous.length && isFamous(words)) famous.length = 0;
+  const gender = d.design?.gender ?? byWords?.design.gender ?? genderOf(words, d.canonical, rng);
+  const human = complexionOf(words, d.canonical, rng);
+  const strong = d.rank === 'S' || d.rank === 'A', weak = d.rank === 'E' || d.rank === 'D';
+  const looks: LookHint[] = [];
+  if (d.design) looks.push(hintOf(d.design));
+  if (famous.length) {
+    // DarkGoku is Goku, in the dark's colours
+    if (byWords && !byWords.design.body) { const { primary, secondary, trim, eyes, back } = byWords.design; looks.push(hintOf({ primary, secondary, trim, eyes, back })); }
+    looks.push(...famous);
+  } else if (byWords) looks.push(hintOf(byWords.design));
+  const whole = !famous.length && !!(d.design?.outfit || byWords?.design.outfit);
+  if (!whole) looks.push(...others); else looks.push(...others.map((l) => ({ appearance: l.appearance.auraStyle ? { auraStyle: l.appearance.auraStyle } : {}, colors: l.colors, style: {} })));
+  const plain = !whole && !famous.length && !others.some((l) => l.appearance.outfit) && (d.archetype === 'ordinary' || words.some((w) => w.kind === 'name' || w.tags.includes('given_name')));
+  const base = plain ? hintOf(everyday(rng, gender, strong, weak)) : undefined;
+  const palette = pickPalette(d.elements, d.archetype, rng, { ...human, natural: whole || plain }, Object.assign({}, ...[base, ...[...looks].reverse()].map((l) => l?.colors)));
+  // The look designer reads only what the genome stores, so stored characters can be restyled identically.
+  const appearance = designLook({
+    archetype: d.archetype, elements: d.elements, tags: lookTagsOf(d.tags, d.flags), flags: d.flags, rank: d.rank, temperament: d.temperament, palette, seed: d.seed,
+    looks, base, gender, dressed: whole,
+  });
+  return { palette, appearance };
+}
+
 /** Lexicon looks of a scored name, strongest word first. A mirrored word borrows meaning, not costume. */
 export function lookHintsOf(r: ScoreResult): LookHint[] {
   return orderedContent(r).filter((s) => s.seg.via !== 'mirror').map((s) => s.entry?.look).filter((l): l is LookHint => !!l);
@@ -239,18 +285,13 @@ export function lookTagsOf(tags: readonly string[], flags: readonly string[] | S
   return mirrored ? tags.filter((t) => !INVERTED_AWAY.has(t)) : [...tags];
 }
 
-export function buildGenomeParts(r: ScoreResult, flags: Set<string>, canonical: string, seed: string): GenomeParts {
+export function buildGenomeParts(r: ScoreResult, flags: Set<string>, canonical: string, seed: string, design?: LookDesign): GenomeParts {
   const rng = new Rng(`genome|${seed}`);
   const elements = pickElements(r, flags, canonical, rng);
   const archetype = pickArchetype(r, flags, canonical, rng);
   const tags = pickTags(r, flags);
   const concept = pickConcept(r, flags);
   const temperament = pickTemperament(elements, archetype, tags, rng);
-  const looks = lookHintsOf(r);
-  const palette = pickPalette(elements, archetype, rng, Object.assign({}, ...[...looks].reverse().map((l) => l.colors)));
-  // The look designer reads only what the genome stores, so stored characters can be restyled identically.
-  const appearance = designLook({
-    archetype, elements, tags: lookTagsOf(tags, flags), flags: [...flags].sort(), rank: r.rank, temperament, palette, seed, looks,
-  });
+  const { palette, appearance } = dressName({ result: r, canonical, seed, elements, archetype, tags, flags: [...flags].sort(), rank: r.rank, temperament, design });
   return { elements, archetype, tags, concept, temperament, palette, appearance };
 }
