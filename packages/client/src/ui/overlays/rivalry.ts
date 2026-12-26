@@ -25,7 +25,10 @@ export function createRivalry(ctx: Ctx): { el: HTMLElement; update(s: ClientStat
   const scope = new Scope();
   const stage = h('div', { class: 'f-rival-stage' });
   const strip = h('div', { class: 'f-rival-strip' });
-  const el = h('div', { class: 'f-rivalry' }, strip, stage);
+  const el = h('div', { class: 'f-rivalry' }, stage);
+  // it stays up for minutes, so it belongs to the HUD: an open window lies above it, never under
+  const hudEl = h('div', { class: 'f-rivalry' }, strip);
+  ctx.layers.hud.appendChild(hudEl);
   scope.add(followServerClock(ctx.store));
 
   // ---- posters ----------------------------------------------------------------
@@ -142,6 +145,6 @@ export function createRivalry(ctx: Ctx): { el: HTMLElement; update(s: ClientStat
         if (r.phase === 'done' && isLive(was) && r.winnerId && inside) finale(r);
       }
     },
-    destroy: () => scope.dispose(),
+    destroy: () => { hudEl.remove(); scope.dispose(); },
   };
 }
