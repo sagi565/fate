@@ -14,6 +14,8 @@ import type { Game } from './game';
 import type { Player } from '../world/player';
 
 export const IDEATE_TIMEOUT_MS = 6000;
+/** The ceremony covers the whole screen: nothing may hurt you while you read it. */
+export const ADVANCE_SHELTER_MS = 20_000;
 
 export function nextAdvanceLevel(char: CharacterState): number | undefined {
   return ADVANCEMENT_LEVELS[char.job.index + 1];
@@ -75,7 +77,7 @@ export class Progression {
       p.send({ t: 'levelUp', level: c.level, canAdvance: canAdvance(c) });
       this.game.hook('onLevelUp', (s) => s.onLevelUp?.(p.id, c.level));
       if (canAdvance(c) && c.level === nextAdvanceLevel(c)) {
-        p.send({ t: 'notify', kind: 'rank', text: `Your story is ready for a new chapter. Visit Archivist Oren in Hearthmere.` });
+        p.send({ t: 'notify', kind: 'rank', text: 'A new job with new attacks is ready for you. Archivist Oren in Hearthmere can grant it.' });
       }
     }
     if (c.level >= LEVEL_CAP) c.xp = 0;
@@ -158,6 +160,7 @@ export class Progression {
     const need = nextAdvanceLevel(c);
     if (need === undefined) { p.send({ t: 'error', code: 'advance_max', message: 'Your story has reached its final chapter.' }); return; }
     if (!force && c.level < need) { p.send({ t: 'error', code: 'advance_level', message: `Reach level ${need} to advance.` }); return; }
+    if (!p.alive) { p.send({ t: 'error', code: 'advance_dead', message: 'Rise first. Your new job will wait for you.' }); return; }
     p.advancing = true;
     const forge = this.game.adapters.forge;
     try {
@@ -193,6 +196,7 @@ export class Progression {
       c.ledger.sinceAdvance = emptySinceAdvance();
       this.refresh(c, p);
       c.hp = c.derived.maxHp; c.mp = c.derived.maxMp;
+      p.invulnUntil = Math.max(p.invulnUntil, this.game.now() + ADVANCE_SHELTER_MS);
       p.send({ t: 'advancement', job: out.job, newSkills: out.newSkills, review });
       p.send({ t: 'self', character: this.game.items.dressed(c) });
       this.game.ctx.broadcastMap(p.mapId, { t: 'notify', kind: 'event', text: `${c.genome.display} became ${out.job.title}!` });

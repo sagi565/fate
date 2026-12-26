@@ -118,6 +118,7 @@ answered each call.
 | Z | Basic attack |
 | X | Pick up loot (also collected automatically when you walk near it) |
 | 1 … 0 | Hotbar (skills and potions) |
+| F | Claim a new job, from the level it opens (10, 30, 60, 100, 150); works anywhere |
 | I / K / J | Inventory / Skills / Character |
 | L / P / G | Quests / Party / Clan |
 | M / O | World map / Settings |

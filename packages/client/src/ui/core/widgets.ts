@@ -7,7 +7,8 @@ import type { Ctx, UiSfx } from './ctx';
 import {
   RANK_COLORS, RANK_CLASS_NAME, RARITY_COLORS, ELEMENT_COLORS, SLOT_LABEL, WARDROBE_LABEL, cap, componentLine, fmtNum, fmtSecs, elementLabel, archetypeLabel,
 } from './format';
-import { elementIcon, glyphImg, skillIcon } from './icons';
+import { elementIcon, glyphImg } from './icons';
+import { skillIcon } from './skillArt';
 
 export interface BtnOpts { kind?: 'default' | 'gold' | 'danger' | 'ghost'; small?: boolean; key?: string; sfx?: UiSfx | null; disabled?: boolean; title?: string; cls?: string }
 

@@ -40,7 +40,7 @@ export function createBanners(ctx: Ctx): { el: HTMLElement; update(s: ClientStat
   let lvShown: { node: HTMLElement; num: HTMLElement; sub: HTMLElement } | null = null;
   scope.add(ctx.store.on('levelUp', (m) => {
     const subFor = (adv: boolean) => adv
-      ? h('div', { class: 'f-lvup-adv' }, glyphImg('star', '#ffd84a', 'f-glyph-sm'), 'A new path opens. Seek Archivist Oren in Hearthmere.')
+      ? h('div', { class: 'f-lvup-adv' }, glyphImg('star', '#ffd84a', 'f-glyph-sm'), 'New job unlocked! Press ', h('span', { class: 'f-key' }, 'F'), ' to claim it and its new attacks')
       : h('div', { class: 'f-lvup-sub' }, '+5 attribute points');
     if (lvShown && (lvShown.node.isConnected || queue.some((q) => q.node === lvShown!.node)) && !lvShown.node.classList.contains('out')) {
       text(lvShown.num, String(m.level));

@@ -70,11 +70,13 @@ const SCENES: Record<string, Scene> = {
   levelup: { title: 'Level up (can advance)', group: 'Events', initial: game(), run(st) { setTimeout(() => st.emit({ t: 'levelUp', level: 30, canAdvance: true }), 100); } },
   rankup: { title: 'Rank change (up)', group: 'Events', initial: game('Tree'), run(st) { setTimeout(() => st.emit({ t: 'rankChange', from: 'C', to: 'B', reason: 'Your deeds outgrew your name.' }), 100); } },
   duel: { title: 'Duel countdown', group: 'Events', initial: game(), run(st) { setTimeout(() => st.emit({ t: 'duel', duelId: 'd', a: 'Messi', b: 'Kevin', status: 'countdown' }), 100); } },
+  jobcall: { title: 'New job ready to claim', group: 'Advancement', initial: game('Messi', { me: { ...characterFor('Messi', 31), job: { ...characterFor('Messi').job, index: 1 } } }), run(st) { snapshot(st); } },
+  freshskills: { title: 'New attacks marked in the hotbar', group: 'Advancement', initial: game(), run(st) { snapshot(st); const sk = skillsFor('Messi'); setTimeout(() => st.emit({ t: 'advancement', job: st.get().me!.job, newSkills: [sk[1], sk[3]], review: reviewFor('none', 'S', 'S') }), 50); setTimeout(() => st.set({ me: { ...st.get().me! } }), 120); } },
   death: { title: 'Death', group: 'Events', initial: game(), run(st) { snapshot(st); st.emit({ t: 'mapEnter', map: MAP, mobDefs: [], itemDefs: [], youId: 'me', spawnX: 0, spawnY: 0 }); setTimeout(() => { st.set({ me: { ...st.get().me!, hp: 0 } }); st.emit({ t: 'death', entityId: 'me', killerId: 'x3' }); }, 100); } },
   'adv-up': { title: 'Advancement: rank up', group: 'Advancement', initial: game('Tree'), run(st) { adv(st, 'Tree', 'up', 'C', 'B'); } },
   'adv-down': { title: 'Advancement: rank down', group: 'Advancement', initial: game('Kevin'), run(st) { adv(st, 'Kevin', 'down', 'D', 'E'); } },
   'adv-none': { title: 'Advancement: holds', group: 'Advancement', initial: game('Messi'), run(st) { adv(st, 'Messi', 'none', 'S', 'S'); } },
-  'adv-skills': { title: 'Advancement: skills page', group: 'Advancement', initial: game('Messi'), run(st) { adv(st, 'Messi', 'up', 'A', 'S'); setTimeout(() => { press(' '); press('Enter'); }, 300); } },
+  'adv-skills': { title: 'Advancement: skills page', group: 'Advancement', initial: game('Messi'), run(st) { adv(st, 'Messi', 'up', 'A', 'S'); setTimeout(() => { press(' '); press(' '); press('Enter'); }, 300); } },
 };
 
 function adv(st: MockStore, name: string, change: 'up' | 'down' | 'none', a: Rank, b: Rank) {

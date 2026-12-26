@@ -6,12 +6,12 @@ import { h, replace, cx } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { elementChip, plainChip, emptyState, skillTip } from '../core/widgets';
 import { RARITY_COLORS, cap, componentLine, COMPONENT_LABEL, fmtSecs } from '../core/format';
-import { skillIcon } from '../core/icons';
+import { liveSkillIcon, skillIcon } from '../core/skillArt';
 import { beginDrag } from '../core/drag';
 import type { WinDef } from './manager';
 
 export function skillCard(ctx: Ctx | null, s: SkillDef, o: { draggable?: boolean; compact?: boolean } = {}): HTMLElement {
-  const icon = h('img', { class: 'f-sk-icon', src: skillIcon(s), alt: '', draggable: false });
+  const icon = liveSkillIcon('f-sk-icon', s).el;
   const card = h('div', { class: cx('f-sk', `rar-${s.rarity}`, `kind-${s.kind}`, o.compact && 'compact'), style: { '--rar': RARITY_COLORS[s.rarity], '--sc': s.visual.primary, '--sg': s.visual.glow } },
     h('div', { class: 'f-sk-top' },
       h('div', { class: 'f-sk-iconwrap', tip: () => skillTip(s, ctx?.s().me?.mp) }, icon, s.kind === 'ultimate' ? h('span', { class: 'f-sk-ult' }, 'ULT') : null),
@@ -28,7 +28,7 @@ export function skillCard(ctx: Ctx | null, s: SkillDef, o: { draggable?: boolean
   );
   if (o.draggable && ctx && s.kind !== 'passive') {
     card.classList.add('draggable');
-    icon.parentElement!.addEventListener('pointerdown', (e) => beginDrag(e, { kind: 'skill', ref: s.id }, icon.src));
+    icon.parentElement!.addEventListener('pointerdown', (e) => beginDrag(e, { kind: 'skill', ref: s.id }, skillIcon(s)));
   }
   return card;
 }

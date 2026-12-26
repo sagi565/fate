@@ -36,6 +36,7 @@ import { createTrade } from './social/trade';
 import { createPlayerCard } from './social/playercard';
 import { createBanners } from './overlays/banners';
 import { createAdvancement } from './overlays/advancement';
+import { createJobCall } from './overlays/jobcall';
 
 interface Part { el: HTMLElement; update(s: ClientState, prev: ClientState): void; destroy(): void }
 
@@ -145,9 +146,11 @@ export function createUi(): UiApi & { unmount(): void } {
       layers.overlay.appendChild(trade.el);
       const card = createPlayerCard(ctx);
       layers.overlay.appendChild(card.el);
+      const jobCall = createJobCall(ctx);
+      layers.hud.appendChild(jobCall.el);
       const adv = createAdvancement(ctx);
       layers.modal.appendChild(adv.el);
-      game = [hud, chat, banners, invites, dialog, trade, card, adv];
+      game = [hud, chat, banners, invites, dialog, trade, card, jobCall, adv];
       wm = createWindowManager(ctx, [inventoryWindow, characterWindow, skillsWindow, questsWindow, partyWindow, clanWindow, settingsWindow, mapWindow]);
       const s = store.get();
       const blank = { ...s, windows: { ...s.windows, ...Object.fromEntries(Object.keys(s.windows).map((k) => [k, false])) }, dialog: null, trade: null, targetInfo: null, advancement: null, invites: [], chat: [], toasts: [] } as ClientState;
