@@ -444,7 +444,7 @@ export class Game {
         return ok;
       },
       setRank: (id, rank, reason) => { const c = charFor(id); if (c && RANKS.includes(rank)) this.progression.setRank(c, rank, reason); },
-      pushSelf: (id) => { const p = this.online.get(id); if (p) p.send({ t: 'self', character: p.char }); },
+      pushSelf: (id) => { const p = this.online.get(id); if (p) p.send({ t: 'self', character: this.items.dressed(p.char) }); },
       setPvpFlag: (id, flag, on, meta) => {
         const p = this.online.get(id);
         if (!p) return;
@@ -582,7 +582,7 @@ export class Game {
       this.log('core', `created ${genome.display} (${genome.birthRank}${rank !== genome.birthRank ? `→${rank}` : ''}, power ${genome.rankPower}, ${genome.archetype})`);
 
       s.send({
-        t: 'characterCreated', token: account.token, character: char,
+        t: 'characterCreated', token: account.token, character: this.items.dressed(char),
         reveal: { rank: genome.birthRank, rankPower: genome.rankPower, concept: genome.concept, omen: names.omenFor(genome) },
       });
       // creating while already playing switches to the new character (the old one is saved)
@@ -604,10 +604,10 @@ export class Game {
     const char = charId ? this.store.get<CharacterState>('characters', charId) : undefined;
     if (!char) { this.err(s, 'no_character', 'This account has no character yet.'); return; }
     this.restyleSkills(char);
-    if (s.player && s.player.id === char.id) { s.send({ t: 'loggedIn', character: char }); return; }
+    if (s.player && s.player.id === char.id) { s.send({ t: 'loggedIn', character: this.items.dressed(char) }); return; }
     if (s.player) { this.leaveWorld(s.player); s.player = undefined; }
     this.accounts.notePlayed(account, char.id, this.now());
-    s.send({ t: 'loggedIn', character: char });
+    s.send({ t: 'loggedIn', character: this.items.dressed(char) });
     this.enterWorld(s, char, account);
   }
 
@@ -646,7 +646,7 @@ export class Game {
       for (const id of account.characterIds) {
         const c = this.store.get<CharacterState>('characters', id);
         if (!c) continue;
-        const g = c.genome;
+        const g = this.items.dressed(c).genome;
         characters.push({
           id: c.id, name: g.display, rank: c.rank, rankPower: g.rankPower, birthRank: g.birthRank,
           level: c.level, jobTitle: c.job.title, mapId: c.mapId, mapName: MAP_INDEX.get(c.mapId)?.name ?? 'Hearthmere',
@@ -706,6 +706,7 @@ export class Game {
     if (!l.mapsVisited.includes(mapId)) { l.mapsVisited.push(mapId); l.sinceAdvance.mapsVisited += 1; }
     const mobDefs = inst.mobDefIds().map((id) => this.mobDef(id)).filter((m): m is MobDef => !!m);
     p.send({ t: 'mapEnter', map: inst.map, mobDefs, itemDefs: [...this.itemIndex.values()], youId: p.id, spawnX: x, spawnY: y });
+    this.items.introduceLooks(p, [...inst.players.values()]);
     for (const other of inst.players.values()) if (other.transform) p.send({ t: 'transform', entityId: other.id, visual: other.transform.visual });
     if (from && from !== mapId) this.hook('onMapChange', (s) => s.onMapChange?.(p, from, mapId));
   }

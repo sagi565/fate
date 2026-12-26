@@ -4,7 +4,7 @@
 // ============================================================================
 import type { ClientState } from '../../contracts';
 import type { NpcDef } from '@fate/shared';
-import { RANK_SHOP_DISCOUNT, RANK_MARKET_TAX } from '@fate/shared';
+import { RANK_SHOP_DISCOUNT } from '@fate/shared';
 import { h, Scope, replace, cx } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { DEFAULT_APPEARANCE, DEFAULT_PALETTE, safe } from '../core/ctx';
@@ -75,14 +75,14 @@ export function createDialog(ctx: Ctx): { el: HTMLElement; update(s: ClientState
   // ---------- shop ----------
   const renderShop = (s: ClientState, body: HTMLElement) => {
     const d = s.dialog!; const me = s.me!;
-    const disc = RANK_SHOP_DISCOUNT[me.rank]; const tax = RANK_MARKET_TAX[me.rank];
+    const disc = RANK_SHOP_DISCOUNT[me.rank];
     const tabs = h('div', { class: 'f-tabs' },
       h('button', { class: cx('f-tab', shopTab === 'buy' && 'on'), type: 'button', onclick: () => { shopTab = 'buy'; render(ctx.s()); } }, 'Buy'),
       h('button', { class: cx('f-tab', shopTab === 'sell' && 'on'), type: 'button', onclick: () => { shopTab = 'sell'; render(ctx.s()); } }, 'Sell'));
     const perk = h('div', { class: 'f-shop-perk', style: { '--rc': RANK_COLORS[me.rank] } },
       shopTab === 'buy'
         ? (disc > 0 ? h('span', null, `${RANK_CLASS_NAME[me.rank]} discount `, h('b', null, `−${Math.round(disc * 100)}%`)) : h('span', { class: 'f-dim' }, 'No rank discount'))
-        : h('span', null, `Market tax `, h('b', { class: 'tax' }, `${Math.round(tax * 100)}%`), h('span', { class: 'f-dim' }, ` (${me.rank}-rank)`)));
+        : h('span', { class: 'f-dim' }, 'Merchants pay a quarter of the price'));
     let rows: HTMLElement[];
     if (shopTab === 'buy') {
       rows = (d.shop ?? []).map(({ itemId, price }) => {
@@ -107,7 +107,7 @@ export function createDialog(ctx: Ctx): { el: HTMLElement; update(s: ClientState
       const inv = me.inventory.filter((e) => { const df = ctx.item(e.itemId); return df && !df.bound; });
       rows = inv.length ? inv.map((e) => {
         const def = ctx.item(e.itemId)!;
-        const v = sellValue(def.price, tax);
+        const v = sellValue(def.price);
         return h('div', { class: 'f-shop-row' },
           itemSlot(ctx, e),
           h('div', { class: 'f-shop-main' }, h('div', { class: 'f-shop-name', style: { color: RARITY_COLORS[def.rarity] } }, def.name, e.qty > 1 ? h('span', { class: 'f-dim' }, ` ×${e.qty}`) : null),

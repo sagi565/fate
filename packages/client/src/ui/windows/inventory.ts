@@ -1,7 +1,6 @@
 // Inventory: tabbed grid with rarity borders, tooltips, equip/use/sell, drag to hotbar.
 import type { ClientState } from '../../contracts';
 import type { InventoryEntry } from '@fate/shared';
-import { RANK_MARKET_TAX } from '@fate/shared';
 import { h, replace, cx, text } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { button, itemSlot, money, emptyState } from '../core/widgets';
@@ -12,7 +11,8 @@ import type { WinDef } from './manager';
 const COLS = 6, ROWS = 6;
 type Tab = 'all' | 'equip' | 'use' | 'etc';
 
-export function sellValue(price: number, rankTax: number): number { return Math.max(1, Math.floor(price * 0.5 * (1 - rankTax))); }
+/** What an NPC pays per unit: the server's flat rate (content/shops.ts SELL_BACK_RATE). */
+export function sellValue(price: number): number { return Math.floor(price * 0.25); }
 
 /** Roving-focus arrow navigation over a grid of focusable children. */
 export function gridNav(grid: HTMLElement, cols: number, onEnter?: (i: number) => void): void {
@@ -58,13 +58,12 @@ export const inventoryWindow: WinDef = {
       const d = e && ctx.item(e.itemId);
       if (!e || !d) { replace(detail, h('div', { class: 'f-inv-hint' }, 'Double-click to use or equip · drag to hotbar')); return; }
       const shopOpen = !!s.dialog?.shop;
-      const tax = RANK_MARKET_TAX[s.me!.rank];
       replace(detail,
         h('div', { class: 'f-inv-sel', style: { '--rar': RARITY_COLORS[d.rarity] } }, h('b', null, d.name), e.qty > 1 ? h('span', { class: 'f-dim' }, ` ×${e.qty}`) : null),
         h('div', { class: 'f-inv-actions' },
           d.kind === 'equip' || d.kind === 'cosmetic' ? button(ctx, 'Equip', () => primary(e), { small: true, sfx: null, key: 'Enter' }) : null,
           d.kind === 'consumable' ? button(ctx, 'Use', () => primary(e), { small: true, sfx: null, key: 'Enter' }) : null,
-          shopOpen && !d.bound ? button(ctx, h('span', null, 'Sell ', money(sellValue(d.price, tax) * e.qty)), () => sell(e), { small: true, sfx: null }) : null));
+          shopOpen && !d.bound ? button(ctx, h('span', null, 'Sell ', money(sellValue(d.price) * e.qty)), () => sell(e), { small: true, sfx: null }) : null));
     };
 
     const render = (s: ClientState) => {

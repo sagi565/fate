@@ -17,10 +17,12 @@ import { provideContext, type GameContext } from './core/context';
 import { BootScene } from './core/scenes/BootScene';
 import { WorldScene } from './core/scenes/WorldScene';
 import { trackSession } from './core/session';
+import { trackLooks } from './core/looks';
 
 async function start(): Promise<void> {
   const store = createStore();
   trackSession(store);
+  trackLooks(store);
   const net = createNet(store);
   // Connect right away: the UI shows the title while the socket handshakes.
   net.connect();

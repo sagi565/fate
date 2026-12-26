@@ -13,6 +13,7 @@ import { fallbackAudio } from './fallbacks/audio';
 import { createFallbackFx } from './fallbacks/fx';
 import { fallbackUi } from './fallbacks/ui';
 import { fallbackAnalyzeName } from './fallbacks/genome';
+import { withLiveLooks } from './looks';
 
 type Loader = () => Promise<unknown>;
 
@@ -189,7 +190,7 @@ export async function loadModules(): Promise<Modules> {
     // The placeholder fx is attached too, so it can stand in for any call the real one throws on.
     fx: fx ? guard('fx', fx, fxFallback, FX_KEYS, ['attach', 'update']) : fxFallback,
     audio: audio ? guard('audio', audio, fallbackAudio, AUDIO_KEYS) : fallbackAudio,
-    analyzeName: analyzeName ?? fallbackAnalyzeName,
+    analyzeName: withLiveLooks(analyzeName ?? fallbackAnalyzeName),
     fxExtras: fx ? extrasOf(fx) : {},
     artExtras: artExtrasOf(artNs),
     real: { art: !!art, ui: !!ui, fx: !!fx, audio: !!audio, nameEngine: !!analyzeName },

@@ -139,6 +139,7 @@ export class Progression {
     const p = this.game.online.get(char.id);
     this.refresh(char, p);
     if (p) {
+      this.game.items.refreshLook(p); // rank-bound cosmetics appear and vanish with the rank
       p.send({ t: 'rankChange', from, to: target, reason });
       p.send({ t: 'selfPatch', patch: { rank: target, fatePoints: char.fatePoints, derived: char.derived, hp: char.hp, mp: char.mp } });
       p.send({ t: 'notify', kind: 'rank', text: `${up ? 'Ascended' : 'Fallen'}: ${RANK_CLASS_NAME[from]} → ${RANK_CLASS_NAME[target]} (${target})` });
@@ -192,7 +193,7 @@ export class Progression {
       this.refresh(c, p);
       c.hp = c.derived.maxHp; c.mp = c.derived.maxMp;
       p.send({ t: 'advancement', job: out.job, newSkills: out.newSkills, review });
-      p.send({ t: 'self', character: c });
+      p.send({ t: 'self', character: this.game.items.dressed(c) });
       this.game.ctx.broadcastMap(p.mapId, { t: 'notify', kind: 'event', text: `${c.genome.display} became ${out.job.title}!` });
       this.game.saveChar(c);
       this.game.log('progress', `${c.genome.display} advanced to job ${out.job.index} "${out.job.title}" (${out.newSkills.length} new skills, ideas: ${ideas ? 'ai' : 'procedural'})`);
