@@ -56,7 +56,7 @@ export function fallbackAnalyzeName(display: string): NameGenome {
   const P = known?.P ?? Math.round(rng.range(10, 60));
   const Q = Math.round(Math.max(10, 90 - Math.abs(canonical.length - 6) * 6));
   const J = Math.round(rng.range(-4, 4));
-  const fusion = Math.pow(0.88, words - 1);
+  const fusion = Math.pow(0.85, words - 1);
   const score = Math.max(0, Math.min(100, (0.4 * C + 0.3 * A + 0.15 * P + 0.15 * Q + J) * fusion));
   const birthRank = rankOf(score, C, A);
   const [lo, hi] = BANDS[birthRank];

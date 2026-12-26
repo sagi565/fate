@@ -1,14 +1,18 @@
-// Scoring: Score = (0.40 C + 0.30 A + 0.15 P + 0.15 Q + J) × 0.88^(words − 1)
+// Scoring: Score = (0.40 C + 0.30 A + 0.15 P + 0.15 Q + J) × 0.85^(words − 1)
 // (ARCHITECTURE override #2). Classicness & aura dominate; fused names pay.
-import { hash32, type Rank } from '@fate/shared';
-import type { LexEntry } from './lexicon/index';
-import { pronounceability, tokenQuality } from './phonetics';
+// Names are unique, so classicness also means "how early would someone claim this name":
+// one well-known word or first name beats a cool pair, and a pair beats a pile of words.
+import { RANK_INDEX, hash32, type Rank } from '@fate/shared';
+import { LEXICON, type LexEntry } from './lexicon/index';
+import { nameLikeness, pronounceability, tokenQuality } from './phonetics';
 import type { Segment } from './segment';
 
-export const ALGO_VERSION = 'fate-name-2.0.0';
+export const ALGO_VERSION = 'fate-name-3.0.0';
+/** Seeds (and so looks) do not reshuffle when only the scoring changes. */
+export const SEED_VERSION = 'fate-name-2.0.0';
 
 export const WEIGHTS = { C: 0.4, A: 0.3, P: 0.15, Q: 0.15 } as const;
-export const FUSION_BASE = 0.88;
+export const FUSION_BASE = 0.85;
 
 /** Score bands, low inclusive. S additionally needs C ≥ 85; A needs C ≥ 60 or Aura ≥ 75. */
 export const BANDS: Record<Rank, [number, number]> = {
@@ -17,6 +21,10 @@ export const BANDS: Record<Rank, [number, number]> = {
 export const S_GATE_C = 85;
 export const A_GATE_C = 60;
 export const A_GATE_AURA = 75;
+/** Highest rank by number of content words: two words can be great, but the summit belongs to single names. */
+export const WORD_CAP: readonly Rank[] = ['S', 'S', 'B', 'C'];
+/** A listed pair this unclassic ("Dragonslayer") is still two words, unlike "Moonlight". */
+export const OPEN_PAIR_C = 70;
 
 /** Modifiers applied to a segment's entry by how it was matched. */
 const VIA_MOD: Record<Segment['via'], { C: number; A: number; P: number; Q: number }> = {
@@ -33,7 +41,7 @@ const VIA_MOD: Record<Segment['via'], { C: number; A: number; P: number; Q: numb
 export type Coherence = 'single' | 'idiom' | 'phrase' | 'title' | 'person' | 'coherent' | 'duality' | 'random' | 'unknown';
 
 export const COHERENCE_K: Record<Coherence, number> = {
-  single: 1, idiom: 0.9, phrase: 0.78, title: 0.82, person: 0.92, coherent: 0.72, duality: 0.74, random: 0.63, unknown: 0.62,
+  single: 1, idiom: 0.9, phrase: 0.78, title: 0.82, person: 0.86, coherent: 0.72, duality: 0.74, random: 0.63, unknown: 0.62,
 };
 
 /** Additional coherence decay for piling words on: 3 words ×0.82, 4 ×0.72, 5+ ×0.64. */
@@ -71,12 +79,34 @@ export function jitterFor(canonical: string): number {
   return (hash32(`fate-j|${canonical}`) % 9) - 4;
 }
 
+/** A lone dictionary word is one of a kind: plain words ("Table") gain classicness, classics already have it. */
+function claimLift(C: number): number {
+  return 22 * clamp((78 - C) / 45, 0, 1);
+}
+
+/** Short handles go first: 3-4 letters are the most wanted, from 9 letters on there is no rush. */
+function shortness(len: number): number {
+  return len < 3 ? 0 : clamp((9 - len) / 5, 0, 1);
+}
+
+/** Two dictionary words written as one listed entry, without the fame of a real compound. */
+function isOpenPair(e: LexEntry | undefined): boolean {
+  if (!e || e.icon || e.C >= OPEN_PAIR_C) return false;
+  for (let i = 3; i <= e.word.length - 3; i++) {
+    const a = LEXICON.get(e.word.slice(0, i)), b = LEXICON.get(e.word.slice(i));
+    if (a && b && a.kind !== 'connector' && b.kind !== 'connector') return true;
+  }
+  return false;
+}
+
 /** Values for an unknown (invented) token from its phonetics. */
 function inventedValues(text: string): { C: number; A: number; P: number; Q: number; pron: number } {
   const pron = pronounceability(text);
   const Q = tokenQuality(text, false);
-  const C = 4 + 26 * Math.pow(pron, 1.3);
-  const A = 8 + 26 * pron;
+  const like = nameLikeness(text);
+  const wanted = shortness(text.length) * pron;
+  const C = 4 + 26 * Math.pow(pron, 1.3) + 24 * wanted + 20 * like;
+  const A = 8 + 26 * pron + 14 * wanted + 12 * like;
   const P = 4 + 8 * pron;
   return { C, A, P, Q, pron };
 }
@@ -99,8 +129,9 @@ function classify(content: ScoredSegment[], connectors: number): Coherence {
   if (content.length <= 1) return 'single';
   if (content.some((s) => !s.entry)) return 'unknown';
   const es = content.map((s) => s.entry!);
+  const isGiven = (e: LexEntry): boolean => e.kind === 'name' || (e.tags.includes('given_name') && !e.tags.includes('title'));
   if (es.every((e) => e.kind === 'name')) return 'person';
-  if (es[0].kind === 'name' && es.slice(1).every((e) => e.tags.includes('surname'))) return 'person';
+  if (isGiven(es[0]) && es.slice(1).every((e) => e.tags.includes('surname'))) return 'person';
   if (es.some((e) => e.tags.includes('title')) && content.length <= 3) return 'title';
   if (content.length === 2 && es[0].pos === 'adj' && es[1].pos !== 'adj') return 'phrase';
   const elSets = es.map((e) => new Set(e.elements.filter((x) => x !== 'none')));
@@ -160,6 +191,11 @@ export function scoreSegments(segs: Segment[], canonical: string, displayCase: s
   const byP = [...content].sort((a, b) => b.P - a.P);
   const second = <T extends ScoredSegment>(arr: T[], key: 'C' | 'A' | 'P'): number => (arr[1] ? arr[1][key] : 0);
 
+  const lone = words === 1 && connectors === 0 && noise === 0 ? content[0] : undefined;
+  if (lone?.entry && (lone.seg.via === 'exact' || lone.seg.via === 'ai') && lone.entry.pos !== 'other' && lone.entry.kind !== 'blocked') {
+    lone.C += claimLift(lone.C);
+  }
+
   let C = (byC[0].C + 0.05 * second(byC, 'C')) * k;
   let A = (byA[0].A + 0.04 * second(byA, 'A')) * k;
   let P = (byP[0].P + 0.08 * second(byP, 'P')) * Math.sqrt(k);
@@ -179,7 +215,10 @@ export function scoreSegments(segs: Segment[], canonical: string, displayCase: s
   const fusion = Math.pow(FUSION_BASE, words - 1);
   const raw = WEIGHTS.C * C + WEIGHTS.A * A + WEIGHTS.P * P + WEIGHTS.Q * Q + J;
   const score = round1(clamp(raw * fusion, 0, 100));
-  const { rank, gated } = rankFor(score, C, A);
+  let { rank, gated } = rankFor(score, C, A);
+  const pair = words === 1 && RANK_INDEX[rank] > RANK_INDEX.B && isOpenPair(content[0].entry);
+  const cap = WORD_CAP[Math.min(pair ? 2 : words, WORD_CAP.length - 1)];
+  if (RANK_INDEX[rank] > RANK_INDEX[cap]) { rank = cap; gated = true; }
   const rankPower = rankPowerFor(rank, score, P, A, gated);
 
   const main = [...content].sort((a, b) => (b.C + b.P + b.A) - (a.C + a.P + a.A))[0];

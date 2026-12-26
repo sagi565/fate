@@ -15,6 +15,8 @@ import { ICONS_SCREEN, ICONS_HISTORY, ICONS_STARS } from './icons-world';
 import { COMPOUNDS } from './compounds';
 import { NOUNS_CONCRETE, NOUNS_ABSTRACT, ADJS, VERBS, MISC_WORDS, SAFE_WORDS } from './common';
 import { FIRST_NAMES, SURNAMES, CONNECTORS } from './names';
+import { NAMES_CLASSIC, NAMES_KNOWN, NAMES_RARE } from './names-world';
+import { BRANDS } from './brands';
 import { EXPLICIT_SUBSTRING, EXPLICIT_WORD } from './explicit';
 
 export type { LexEntry } from './dsl';
@@ -28,7 +30,7 @@ export const CURATED: readonly LexEntry[] = [
   ...ADJECTIVES, ...PLACES, ...FOREIGN,
 ];
 
-export const ICONS: readonly LexEntry[] = [...ICONS_ANIME, ...ICONS_GAMES, ...ICONS_SCREEN, ...ICONS_HISTORY, ...ICONS_STARS];
+export const ICONS: readonly LexEntry[] = [...ICONS_ANIME, ...ICONS_GAMES, ...ICONS_SCREEN, ...ICONS_HISTORY, ...ICONS_STARS, ...BRANDS];
 
 export const DICT_COMPOUNDS: readonly LexEntry[] = COMPOUNDS;
 
@@ -57,10 +59,23 @@ function commonEntry(word: string, kind: keyof typeof COMMON_VALUES, band: numbe
   };
 }
 
-function nameEntry(word: string, surname: boolean): LexEntry {
+/**
+ * Personal names by how early they would be claimed (1 = "Maya", 2 = "Kevin", 3 = rarer).
+ * Level 1 stays under the S gate: S belongs to names that carry a legend, not only fame.
+ */
+export type NameLevel = 1 | 2 | 3;
+export const NAME_VALUES: Record<NameLevel | 'surname', { C: number; A: number; P: number }> = {
+  1: { C: 84, A: 76, P: 32 },
+  2: { C: 74, A: 58, P: 24 },
+  3: { C: 54, A: 46, P: 18 },
+  surname: { C: 46, A: 34, P: 14 },
+};
+
+function nameEntry(word: string, level: NameLevel | 'surname'): LexEntry {
+  const surname = level === 'surname';
   const proper = word.charAt(0).toUpperCase() + word.slice(1); // a person's name reads capitalised
   return {
-    word, C: surname ? 26 : 32, A: surname ? 18 : 22, P: surname ? 12 : 14, tier: 9, elements: ['none'],
+    word, ...NAME_VALUES[level], tier: 9, elements: ['none'],
     archetype: 'ordinary', tags: ['person', surname ? 'surname' : 'given_name'],
     concept: surname ? `someone of house ${proper}` : `someone called ${proper}`, kind: 'name',
   };
@@ -78,12 +93,23 @@ for (const e of ICONS) put(e);
 for (const e of COMPOUNDS) put(e);
 
 // Given names: a curated meaning wins (Grace, Hunter, Raven); otherwise a person.
-for (const w of words(FIRST_NAMES)) {
+// Either way the word is at least as classic as the name is.
+function putName(w: string, level: NameLevel): void {
   const cur = LEX.get(w);
-  if (cur) { if (!cur.tags.includes('given_name')) cur.tags = [...cur.tags, 'given_name']; }
-  else LEX.set(w, nameEntry(w, false));
+  if (!cur) { LEX.set(w, nameEntry(w, level)); return; }
+  if (cur.tags.includes('given_name')) return; // a better level already claimed it
+  const v = NAME_VALUES[level];
+  LEX.set(w, { ...cur, C: Math.max(cur.C, v.C), A: Math.max(cur.A, v.A), tags: [...cur.tags, 'given_name'] });
 }
-for (const w of words(SURNAMES)) if (!LEX.has(w)) LEX.set(w, nameEntry(w, true));
+for (const w of words(NAMES_CLASSIC)) putName(w, 1);
+for (const w of words(FIRST_NAMES)) putName(w, 2);
+for (const w of words(NAMES_KNOWN)) putName(w, 2);
+for (const w of words(NAMES_RARE)) putName(w, 3);
+for (const w of words(SURNAMES)) {
+  const cur = LEX.get(w);
+  if (!cur) LEX.set(w, nameEntry(w, 'surname'));
+  else if (!cur.tags.includes('surname')) LEX.set(w, { ...cur, tags: [...cur.tags, 'surname'] });
+}
 
 const COMMON_SOURCES: [keyof typeof COMMON_VALUES, string[]][] = [
   ['concrete', NOUNS_CONCRETE], ['abstract', NOUNS_ABSTRACT], ['adj', ADJS], ['verb', VERBS], ['misc', MISC_WORDS],

@@ -41,7 +41,8 @@ export function camelChunks(display: string): string[] {
 // ---------------------------------------------------------------------------
 
 function wordCost(e: LexEntry): number {
-  let cost = 2 + (100 - e.C) / 45;
+  // names cost the same however classic they are, so they never pull real words apart
+  let cost = 2 + (100 - (e.kind === 'name' ? 32 : e.C)) / 45;
   if (e.kind === 'connector') cost += 1.2;
   if (e.kind === 'common') cost += 0.25 * (e.band ?? 2);
   if (e.kind === 'name') cost += 0.5;
@@ -173,12 +174,30 @@ function mirrorBase(s: string, overrides?: Overrides): LexEntry | undefined {
   const r = [...s].reverse().join('');
   if (r === s) return undefined;
   const e = lookup(r, overrides);
-  return isMeaningful(e) && e.C >= 55 && r.length >= 3 ? e : undefined;
+  return isMeaningful(e) && e.C >= 55 && r.length >= (e.kind === 'name' ? 4 : 3) ? e : undefined;
+}
+
+/** How a name sounds, ignoring the usual spelling slips: Buda = Buddha, Mikimouse = Mickeymouse. */
+export function soundKey(w: string): string {
+  return w
+    .replace(/ph/g, 'f').replace(/ck/g, 'k').replace(/([bdgkrt])h/g, '$1').replace(/q/g, 'k')
+    .replace(/c(?=[eiy])/g, 's').replace(/c(?!h)/g, 'k')
+    .replace(/(ey|ie|ee|y)/g, 'i').replace(/oo|ou/g, 'u')
+    .replace(/(.)\1+/g, '$1');
+}
+
+const SOUNDS = new Map<string, LexEntry>();
+for (const e of ECHO_TARGETS) {
+  const k = soundKey(e.word);
+  const prev = SOUNDS.get(k);
+  if (k.length >= 4 && (!prev || e.C > prev.C)) SOUNDS.set(k, e);
 }
 
 function nearMiss(s: string): LexEntry | undefined {
   if (s.length < 4) return undefined;
   const maxD = s.length >= 7 ? 2 : 1;
+  const same = SOUNDS.get(soundKey(s));
+  if (same) return same;
   let best: LexEntry | undefined;
   let bestD = maxD + 1;
   for (const e of ECHO_TARGETS) {
@@ -189,6 +208,30 @@ function nearMiss(s: string): LexEntry | undefined {
     if (d < bestD || (d === bestD && best && e.C > best.C)) { best = e; bestD = d; }
   }
   return bestD <= maxD ? best : undefined;
+}
+
+/** Spelling variants of a person's name (Sofiya, Katia) by sound. */
+const NAME_SOUNDS = new Map<string, LexEntry>();
+for (const e of LEXICON.values()) {
+  if (e.kind !== 'name' || e.word.length < 4) continue;
+  const k = soundKey(e.word);
+  const prev = NAME_SOUNDS.get(k);
+  if (k.length >= 4 && (!prev || e.C > prev.C)) NAME_SOUNDS.set(k, e);
+}
+
+/**
+ * Short names hide inside almost any word (Hossam = ho|s|sam). A split held together only
+ * by names is believed when it is a full name (mayacohen) or a decorated one (xxofir);
+ * otherwise the chunk is one word we do not know.
+ */
+function isNameShrapnel(segs: Segment[]): boolean {
+  if (segs.length < 2) return false;
+  const known = segs.filter((s) => s.role === 'word');
+  if (!known.some((s) => s.entry!.kind === 'name')) return false;
+  if (!known.every((s) => s.entry!.kind === 'name' || s.text.length <= 2)) return false;
+  if (known.some((s) => s.text.length <= 2)) return true;
+  if (segs.some((s) => (s.role === 'unknown' || s.role === 'noise') && !/^(x+|z+|q|yt|xo)$/.test(s.text))) return true;
+  return !known.some((s) => s.text.length >= 4);
 }
 
 function isClean(segs: Segment[]): boolean {
@@ -202,7 +245,11 @@ export function segmentChunk(chunk: string, overrides?: Overrides): Segment[] {
     return [{ text: chunk, role: 'word', entry: direct, via: overrides?.has(chunk) ? 'ai' : 'exact' }];
   }
   const vit = viterbi(chunk, overrides);
-  if (isClean(vit)) return vit;
+  // "mikimouse" splits cleanly into miki + mouse, but everyone hears Mickeymouse
+  const heard = vit.length > 1 ? SOUNDS.get(soundKey(chunk)) : undefined;
+  if (heard) return [{ text: chunk, role: 'word', entry: heard, via: 'echo' }];
+  const shrapnel = isNameShrapnel(vit);
+  if (isClean(vit) && !shrapnel) return vit;
 
   const plural = pluralBase(chunk, overrides);
   if (plural) return [{ text: chunk, role: 'word', entry: plural, via: 'plural' }];
@@ -212,12 +259,14 @@ export function segmentChunk(chunk: string, overrides?: Overrides): Segment[] {
   if (stutter) return [{ text: chunk, role: 'word', entry: stutter.entry, via: stutter.heavy ? 'stutter' : 'echo' }];
   const mirror = mirrorBase(chunk, overrides);
   if (mirror) return [{ text: chunk, role: 'word', entry: mirror, via: 'mirror' }];
+  const sound = NAME_SOUNDS.get(soundKey(chunk));
+  if (sound) return [{ text: chunk, role: 'word', entry: sound, via: 'derived' }];
   const near = nearMiss(chunk);
   if (near) return [{ text: chunk, role: 'word', entry: near, via: 'echo' }];
 
   // Too much unknown material: treat the chunk as one invented word rather than shrapnel.
   const unknownChars = vit.filter((s) => s.role === 'unknown' || s.role === 'noise').reduce((a, s) => a + s.text.length, 0);
-  if (unknownChars / chunk.length > 0.5) return [{ text: chunk, role: chunk.length <= 2 ? 'noise' : 'unknown', via: 'none' }];
+  if (shrapnel || unknownChars / chunk.length > 0.5) return [{ text: chunk, role: chunk.length <= 2 ? 'noise' : 'unknown', via: 'none' }];
 
   // Repair unknown pieces individually (e.g. "Shadoww" inside a longer run)
   return vit.map((s) => {

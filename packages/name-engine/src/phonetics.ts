@@ -86,6 +86,20 @@ export function pronounceability(word: string): number {
   return clamp01(p);
 }
 
+const trigrams = (w: string): string[] => {
+  const s = `^${w}$`;
+  return Array.from({ length: Math.max(0, s.length - 2) }, (_, i) => s.slice(i, i + 3));
+};
+const NAME_TRIGRAMS = new Set<string>();
+for (const e of LEXICON.values()) if (e.kind === 'name') for (const t of trigrams(e.word)) NAME_TRIGRAMS.add(t);
+
+/** 0..1: how much an unlisted word is built like a real person's name, in any culture we list. */
+export function nameLikeness(word: string): number {
+  if (word.length < 3) return 0;
+  const t = trigrams(word);
+  return clamp01((t.filter((x) => NAME_TRIGRAMS.has(x)).length / t.length - 0.4) / 0.6);
+}
+
 /** Word-quality Q (0..100) for a single token. */
 export function tokenQuality(word: string, known: boolean): number {
   const pron = pronounceability(word);

@@ -42,8 +42,8 @@ Reply with ONLY one JSON object that matches the requested schema. English only.
 
 export const JUDGE_NAME_BRIEF = `TASK: judge an unknown word or name for the name engine.
 Score it 0-100 on three axes:
-- C (classicness): how timeless, iconic and widely known the word is. Single classic words score high ("Banana" 80, "Wolf" 85, "Thunder" 82). Fused or made-up compounds score low ("StrongGodSun" 25, "Xx_Slayer" 5).
-- A (aura): how much mythic presence and charisma it carries ("Zeus" 98, "Banana" 70, "Spoon" 35).
+- C (classicness): how timeless, iconic and widely known the word is. Single classic words score high ("Banana" 80, "Wolf" 85, "Thunder" 82). Fused or made-up compounds score low ("StrongGodSun" 25, "Xx_Slayer" 5). Names are unique in this world, so C also means how early a player would race to claim this one. Real first names, from any culture and judged by fame in their own culture: timeless ones 84 ("Maya", "David", "Fatima"), well known ones 74 ("Kevin", "Omer", "Priyanka"), rarer real ones 54. Invented words that only sound like a name stay below 40.
+- A (aura): how much mythic presence and charisma it carries ("Zeus" 98, "Banana" 70, "Maya" 76, "Kevin" 58, "Spoon" 35).
 - P (power): raw semantic power of the concept ("God" 100, "Dragon" 90, "Pebble" 15).
 Also give: tier 1-10 (10 = gods and world icons), 1-2 elements, one archetype, 3-8 lowercase concept tags that skills can be built from (e.g. ["football","ball","speed","icon"]), a short concept phrase ("football legend"), and icon=true only for world-famous people or characters.`;
 

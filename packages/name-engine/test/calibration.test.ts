@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RANK_INDEX, type Rank } from '@fate/shared';
-import { analyzeName, analyzeNameDetailed, explainScores } from '../src/index';
+import { analyzeName, analyzeNameDetailed, explainScores, lookupConcept, segmentName } from '../src/index';
 
 /** Calibration targets from ARCHITECTURE override #2 and the T1 brief. */
 const TARGETS: [name: string, ranks: Rank[], flag?: string][] = [
@@ -22,8 +22,13 @@ const TARGETS: [name: string, ranks: Rank[], flag?: string][] = [
   ['StrongGodSun', ['C']],
   ['FireDragonKing', ['C']],
   ['Narutoo', ['C'], 'echo'],
-  ['Kevin', ['D']],
-  ['Bob', ['D']],
+  // Owner, 2026-12-26: a classic name everybody would claim ranks high, a cool pair a little lower.
+  ['Maya', ['A']], ['David', ['A']], ['Sarah', ['A']], ['Fatima', ['A']], ['Yuki', ['A']], ['Moshe', ['A']],
+  ['Kevin', ['B']], ['Bob', ['B']], ['Ofir', ['B']], ['Hiroshi', ['B']], ['Kwame', ['B']],
+  ['Yarden', ['C', 'B']],
+  ['BlackDragon', ['B']], ['DarkKnight', ['B']], ['DragonSlayer', ['B']], ['LightKing', ['B']], ['MayaCohen', ['B']],
+  ['SpoonTable', ['D']],
+  ['Buda', ['C'], 'echo'], ['Mikimouse', ['C', 'D'], 'echo'],
   ['Xqzzt', ['E'], 'glitch'],
 ];
 
@@ -61,6 +66,31 @@ describe('calibration targets', () => {
     expect(banana.scores.score).toBeGreaterThan(bear.scores.score);
   });
 
+  it('a classic single name beats every pair, and a pair never passes B', () => {
+    const heads = ['Dragon', 'Wolf', 'King', 'Knight', 'Slayer', 'Ghost', 'Queen', 'Star'];
+    const mods = ['Black', 'Dark', 'Shadow', 'Fire', 'Ice', 'Light', 'Storm', 'Blood'];
+    for (const m of mods) for (const h of heads) {
+      const g = analyzeName(m + h);
+      if (lookupConcept(m + h)?.icon) continue;
+      if (g.scores.words >= 2) expect(RANK_INDEX[g.birthRank], m + h).toBeLessThanOrEqual(RANK_INDEX.B);
+      if (g.scores.words >= 2) expect(g.scores.score, m + h).toBeLessThan(analyzeName('Maya').scores.score);
+    }
+  });
+
+  it('real names the lists do not know are never E just for being unknown', () => {
+    const names = ['Tohar', 'Kwabena', 'Rohini', 'Tomohiro', 'Aigerim', 'Nayeli', 'Tenzin', 'Netanel', 'Mahina', 'Lowenna'];
+    for (const n of names) {
+      expect(lookupConcept(n), n).toBeUndefined();
+      expect(RANK_INDEX[analyzeName(n).birthRank], n).toBeGreaterThanOrEqual(RANK_INDEX.D);
+    }
+  });
+
+  it('short names hiding inside an unknown word do not break it into pieces', () => {
+    for (const n of ['Hossam', 'Kwabena', 'Tyuiop']) expect(segmentName(n).length, n).toBe(1);
+    expect(segmentName('mayacohen').map((s) => s.text)).toEqual(['maya', 'cohen']);
+    expect(segmentName('xxofirxx').some((s) => s.text === 'ofir')).toBe(true);
+  });
+
   it('dictionary compounds count as one word', () => {
     for (const n of ['Ironman', 'IronMan', 'Moonlight', 'MoonLight', 'Firefly', 'Sunflower', 'Superman']) {
       expect(analyzeName(n).scores.words, n).toBe(1);
@@ -68,10 +98,10 @@ describe('calibration targets', () => {
     expect(analyzeName('BlackBear').scores.words).toBe(2);
   });
 
-  it('fused names pay the fusion multiplier 0.88^(words-1)', () => {
+  it('fused names pay the fusion multiplier 0.85^(words-1)', () => {
     const g = analyzeName('StrongGodSun');
     expect(g.scores.words).toBe(3);
-    expect(g.scores.fusion).toBeCloseTo(0.88 ** 2, 4);
+    expect(g.scores.fusion).toBeCloseTo(0.85 ** 2, 4);
     expect(g.flags).toContain('fused');
   });
 

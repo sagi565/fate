@@ -11,7 +11,7 @@
 import { hash64, type ConceptEntry, type ConceptTier, type Element, type Archetype, type NameGenome } from '@fate/shared';
 import { lookupEntry, type LexEntry } from './lexicon/index';
 import { segmentName, type Overrides, type Segment } from './segment';
-import { ALGO_VERSION, BANDS, COHERENCE_K, scoreSegments, type ScoreResult } from './score';
+import { ALGO_VERSION, BANDS, SEED_VERSION, COHERENCE_K, scoreSegments, type ScoreResult } from './score';
 import { ARCHETYPES_ALL, ELEMENTS_ALL, buildGenomeParts, lookHintsOf, lookTagsOf } from './genome';
 import { LOOK_VERSION, designLook } from './look';
 import { validateName } from './validate';
@@ -64,7 +64,7 @@ function analyzeInternal(display: string, overrides?: Overrides): NameAnalysis {
   const canonical = clean.toLowerCase();
   const segments = segmentName(clean || 'x', overrides);
   const result = scoreSegments(segments, canonical, clean);
-  const seed = hash64(`fate-seed|${canonical}|${ALGO_VERSION}`);
+  const seed = hash64(`fate-seed|${canonical}|${SEED_VERSION}`);
   const flags = flagsFor(segments, result, canonical);
   const parts = buildGenomeParts(result, flags, canonical, seed);
   const genome: NameGenome = {
@@ -215,7 +215,7 @@ export function explainScores(genome: NameGenome): string[] {
     `Content words: ${s.words}, coherence: ${r.coherence} (k=${r.k.toFixed(3)}, base ${COHERENCE_K[r.coherence]}), fusion ×${s.fusion}`,
     `C classicness ${s.C} · A aura ${s.A} · P power ${s.P} · Q quality ${s.Q} · J fate ${s.J >= 0 ? '+' : ''}${s.J}`,
     `Score = (0.40·${s.C} + 0.30·${s.A} + 0.15·${s.P} + 0.15·${s.Q} ${s.J >= 0 ? '+' : '−'} ${Math.abs(s.J)}) × ${s.fusion} = ${s.score}`,
-    `Rank ${genome.birthRank}${r.gated ? ' (held back by the classicness gate)' : ''}, band ${BANDS[genome.birthRank].join('–')}, rank power ${genome.rankPower}`,
+    `Rank ${genome.birthRank}${r.gated ? ' (held back by the classicness or word-count gate)' : ''}, band ${BANDS[genome.birthRank].join('–')}, rank power ${genome.rankPower}`,
     `Concept tier T${genome.conceptTier}: ${genome.concept}`,
     `Elements ${genome.elements.join('/')} · archetype ${genome.archetype} · temperament ${genome.temperament}`,
   ];
