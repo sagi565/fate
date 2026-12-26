@@ -87,7 +87,7 @@ export interface Zone {
 
 export interface Drop {
   id: string; itemId: string; qty: number; glyph?: number; x: number; y: number;
-  ownerId?: string; ownerUntil: number; expiresAt: number;
+  ownerId?: string; bornAt: number; ownerUntil: number; expiresAt: number;
 }
 
 export interface PendingHit { at: number; run: () => void }

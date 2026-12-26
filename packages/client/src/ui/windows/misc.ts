@@ -21,7 +21,7 @@ function slider(ctx: Ctx, label: string, key: 'master' | 'music' | 'sfx'): HTMLE
 }
 
 const KEYS: [string, string][] = [
-  ['← →', 'Move'], ['↑ ↓', 'Climb · ↑ enter portal'], ['Space', 'Jump'], ['Z', 'Basic attack'], ['X', 'Pick up'], ['1 – 0', 'Hotbar'],
+  ['← →', 'Move'], ['↑ ↓', 'Climb · ↑ enter portal'], ['Space', 'Jump'], ['Z', 'Basic attack'], ['X', 'Pick up (automatic when near)'], ['1 – 0', 'Hotbar'],
   ['I', 'Inventory'], ['K', 'Skills'], ['J', 'Character'], ['L', 'Quests'], ['P', 'Party'], ['G', 'Clan'], ['M', 'World map'], ['O', 'Settings'], ['Enter', 'Chat'], ['Esc', 'Close'], ['F11', 'Fullscreen'],
 ];
 

@@ -113,7 +113,7 @@ answered each call.
 | ↑ / ↓ | Climb ropes and ladders; **↑ on a portal** enters it; ↓ + Space drops through a platform |
 | Space | Jump |
 | Z | Basic attack |
-| X | Pick up loot |
+| X | Pick up loot (also collected automatically when you walk near it) |
 | 1 … 0 | Hotbar (skills and potions) |
 | I / K / J | Inventory / Skills / Character |
 | L / P / G | Quests / Party / Clan |

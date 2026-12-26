@@ -20,6 +20,8 @@ const MAX_BUDGET_MS = 600;
 const IDLE_SIM_AFTER_MS = 220;
 const DROP_LIFETIME_MS = 90_000;
 const DROP_OWNER_MS = 15_000;
+/** A fresh drop stays on the ground this long before walking over it collects it, so it is seen landing. */
+const DROP_AUTO_DELAY_MS = 500;
 const MAX_DROPS = 300;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const clanTag = (host: WorldHost, id: string): { clan?: string } => { const c = host.clanOf(id); return c ? { clan: c } : {}; };
@@ -231,22 +233,25 @@ export class MapInstance {
     const now = this.now();
     const id = this.nextId('d');
     const dx = Math.max(10, Math.min(this.map.width - 10, x));
-    this.drops.set(id, { id, itemId, qty, x: dx, y: surfaceBelow(this.physMap, dx, y - 2), ownerId, ownerUntil: now + DROP_OWNER_MS, expiresAt: now + DROP_LIFETIME_MS, ...(glyph ? { glyph } : {}) });
+    this.drops.set(id, { id, itemId, qty, x: dx, y: surfaceBelow(this.physMap, dx, y - 2), ownerId, bornAt: now, ownerUntil: now + DROP_OWNER_MS, expiresAt: now + DROP_LIFETIME_MS, ...(glyph ? { glyph } : {}) });
   }
 
-  /** Nearest drop the player may take, removed from the map. */
-  takeDrop(p: Player): Drop | null {
+  /**
+   * Drops within the player's reach that they may take, nearest first. Automatic
+   * pickup waits for a drop to land and leaves a party member's fresh loot alone;
+   * taking that needs the key.
+   */
+  dropsInReach(p: Player, auto: boolean): Drop[] {
     const now = this.now();
-    let best: Drop | null = null, bd = Infinity;
-    const party = this.host.partyOf(p.id);
+    const party = auto ? undefined : this.host.partyOf(p.id);
+    const out: Drop[] = [];
     for (const d of this.drops.values()) {
-      const dx = Math.abs(d.x - p.x), dy = Math.abs(d.y - p.y);
-      if (dx > 44 || dy > 56) continue;
+      if (Math.abs(d.x - p.x) > 44 || Math.abs(d.y - p.y) > 56) continue;
+      if (auto && now - d.bornAt < DROP_AUTO_DELAY_MS) continue;
       if (d.ownerId && d.ownerId !== p.id && now < d.ownerUntil && !(party && this.host.partyOf(d.ownerId) === party)) continue;
-      if (dx < bd) { bd = dx; best = d; }
+      out.push(d);
     }
-    if (best) this.drops.delete(best.id);
-    return best;
+    return out.sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x));
   }
 
   // -------------------------------------------------------------------------- death
