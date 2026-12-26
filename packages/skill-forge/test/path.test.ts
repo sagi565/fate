@@ -86,7 +86,7 @@ describe('a character with a path of their own', () => {
     expect(cost[1]!).toBeGreaterThan(cost[0]!); expect(cost[2]!).toBeGreaterThan(cost[1]!);
   });
   it('one who is already on the way keeps everything learned, and only what is ahead is new', () => {
-    for (const name of ['Kevin', 'Luffy']) {
+    for (const name of ['Sasuke', 'Luffy']) {
       const g = analyzeName(name), had = play(g, 'A', 0, 1);
       const arts = joinArtPath(undefined, pathOf('zoro', name, 'My '), 2), after = { ...g, arts };
       expect(renewSkills(after, had.skills, { rank: 'A', rankPower: 50, level: 10, jobIndex: 1 }), name).toBeUndefined();

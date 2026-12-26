@@ -2,17 +2,18 @@
 // The moves the live AI writes for each name, and when to ask for them.
 //   newborn            the whole path, six jobs, in one call. If the AI is slow or its daily quota is
 //                      out, the game's own moves serve until the path arrives; then the first job's
-//                      moves are replaced while they play.
+//                      moves are replaced while they play. Characters from before the AI wrote paths
+//                      are treated the same, once, unless they are somebody we wrote by hand.
 //   near the next job  once per job, the jobs still to come are written again, knowing how they have
 //                      played. Without an answer the path they were born with stands.
-// What a character has already learned in later jobs never changes.
+// After that, what a character has already learned never changes.
 // ============================================================================
 import { ADVANCEMENT_LEVELS, type ArtPath, type CharacterState } from '@fate/shared';
-import { joinArtPath } from '@fate/skill-forge';
+import { joinArtPath, knownKitFor } from '@fate/skill-forge';
 import type { Game } from './game';
 
 /** How long a birth waits for the path before going on without it. */
-export const ART_WAIT_MS = 4000;
+export const ART_WAIT_MS = 5000;
 /** Ask this many levels before the job, so the moves are ready when it is claimed. */
 const LEVELS_AHEAD = 2;
 const RETRY_MS = 5 * 60_000;
@@ -23,9 +24,17 @@ export class ArtWriter {
   private readonly rest = new Map<string, { until: number; ms: number }>();
   constructor(private readonly game: Game) {}
 
+  /**
+   * Nobody has written this character's moves yet, so the whole path may still change: a newborn whose
+   * answer is late, and everyone from before the AI wrote paths who had moves of a general kind.
+   */
+  private unwritten(c: CharacterState): boolean {
+    return !c.genome.arts && (c.job.index === 0 && !!c.pathPending || !knownKitFor(c.genome));
+  }
+
   /** The first job this character needs moves written for, or undefined when all is settled. */
   wants(c: CharacterState): number | undefined {
-    if (c.pathPending && !c.genome.arts && c.job.index === 0) return 0;
+    if (this.unwritten(c)) return 0;
     const next = c.job.index + 1, level = ADVANCEMENT_LEVELS[next];
     if (level === undefined || c.level < level - LEVELS_AHEAD) return undefined;
     return (c.genome.arts?.shaped ?? 0) < next ? next : undefined;
@@ -62,7 +71,7 @@ export class ArtWriter {
   private apply(id: string, path: ArtPath): boolean {
     const p = this.game.online.get(id), c = p?.char ?? this.game.store.get<CharacterState>('characters', id);
     if (!c) return false;
-    const from = c.pathPending && !c.genome.arts && c.job.index === 0 ? 0 : c.job.index + 1;
+    const from = this.unwritten(c) ? 0 : c.job.index + 1;
     if (from > 5) return false;
     c.genome = { ...c.genome, arts: joinArtPath(c.genome.arts, path, from) };
     delete c.pathPending;

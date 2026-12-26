@@ -24,6 +24,9 @@ export function makeGenome(display: string, o: GenomeSpec = {}): NameGenome {
   };
 }
 
+/** A name nothing at all is known about: the only kind the general forge still writes for. */
+export const kindless = (g: NameGenome): NameGenome => ({ ...g, tags: [], archetype: undefined as never });
+
 export const GENOMES = {
   Messi: makeGenome('Messi', { rank: 'S', rankPower: 80, elements: ['wind'], archetype: 'striker', tags: ['football', 'ball', 'speed'], concept: 'football legend' }),
   Tree: makeGenome('Tree', { rank: 'B', rankPower: 55, elements: ['nature', 'earth'], archetype: 'summoner', tags: ['tree', 'forest', 'growth'], concept: 'ancient tree' }),

@@ -9,7 +9,7 @@
 
 import { SKILL_CASTS, SKILL_IMPACTS, SKILL_MOTIONS, SKILL_POSES, SKILL_TRAILS } from '@fate/shared';
 import { DESIGN_COLORS, DESIGN_VOCAB } from '@fate/name-engine';
-import { ART_KITS, FORMS, PATH_ELEMENTS, PATH_LOOKS, PATH_STATS, PATH_STATUSES, SKILL_IDEA_SCHEMA, formGuide, pathExample } from '@fate/skill-forge';
+import { ART_KITS, FORMS, PATH_BASICS, PATH_ELEMENTS, PATH_LOOKS, PATH_STATS, PATH_STATUSES, SKILL_IDEA_SCHEMA, formGuide, formText, pathExample } from '@fate/skill-forge';
 
 export const FATE_BIBLE = `You are the FATE DIRECTOR, the live game-master intelligence of "Fate", a 2D side-scrolling pixel MMORPG in the spirit of MapleStory: bright HD-2D pixel art, jumping between platforms, ropes, portals, mobs, parties, clans, job advancements at levels 10/30/60/100/150.
 
@@ -81,38 +81,77 @@ Style: give each skill a "style" whose delivery fits it (Thor's hammer: motion "
 
 Output wrapper: return {"skills": [ ...SkillIdea ]}. Every mechanic object must carry all six keys, and "style" all five; use "" for the ones you do not need.`;
 
-const exampleOf = (owner: string): string => JSON.stringify(pathExample(ART_KITS.find((k) => k.names[0] === owner)!));
+const JOB_KEYS = ['job1', 'job2', 'job3', 'job4', 'job5', 'job6'] as const;
+/** The answer's shape: first who they are and what they fight with, then six jobs by name, so none can be left out. */
+const asAnswer = (idea: string, tools: string, path: Record<string, unknown>): string => {
+  const { element, color, glow, basic, jobs, traits } = path as { element: string; color: string; glow: string; basic: object; jobs: object[]; traits: object[] };
+  return JSON.stringify({ idea, tools, element, color, glow, basic, ...Object.fromEntries(JOB_KEYS.map((k, j) => [k, jobs[j]])), traits });
+};
+const mv = (does: string, name: string, form: string, line: string, o: { look?: string; element?: string; color?: string; glow?: string; count?: number; size?: number; status?: string } = {}) =>
+  ({ does, name, form, look: '', element: '', color: '', glow: '', count: 0, size: 1, status: '', ...o, line });
+const BEEKEEPER = asAnswer(
+  'A calm keeper of bees who never swings a weapon: the hive does the fighting, helped by smoke, honey and wax.',
+  'smoker, honey, wax, hive box, a swarm of bees',
+  {
+    element: 'nature', color: '#f0b020', glow: '#fff0b0',
+    basic: mv('flicks one bee at a foe', 'Single Sting', 'shot', 'Just one. For now.', { look: 'seed' }),
+    jobs: [
+      { title: 'Hive Helper', moves: [mv('a handful of bees flies out and finds the foes', 'Angry Handful', 'seeker', 'They know who shook the hive.', { look: 'seed', count: 5 }), mv('puffs a cloud of smoke from the smoker', 'Smoker Puff', 'breath', 'Bees nap. Everyone else coughs.', { element: 'wind', color: '#b8b8c0', glow: '#ffffff', status: 'blind' })] },
+      { title: 'Honey Gatherer', moves: [mv('slides forward on spilled honey', 'Honey Slide', 'tackle', 'The floor is breakfast.', { status: 'slow' }), mv('throws a full jar that bursts', 'Jar of Gold', 'lob', 'Best before right now.', { look: 'bubble', status: 'slow' })] },
+      { title: 'Swarm Caller', moves: [mv('the swarm circles the keeper and lifts everyone near', 'Humming Whirl', 'tornado', 'You hear it before you feel it.', { count: 7 }), mv('two hive boxes are set down and bees guard them', 'Guard Hive', 'pet', 'No visitors.', { look: 'beast', count: 2 })] },
+      { title: 'Wax Architect', moves: [mv('honeycomb spikes grow along the ground', 'Comb Spires', 'spikes', 'Six sides, all of them sharp.', { look: 'shard', color: '#ffd860', glow: '#fff8d8' }), mv('wax closes around a foe and hardens', 'Sealed in Wax', 'grasp', 'Keeps for three thousand years.', { status: 'root' })] },
+      { title: 'Friend of the Queen', moves: [mv('a giant queen bee rises behind and strikes with them', 'Her Majesty', 'phantom', 'She left the hive for you. Bow.', { count: 6, size: 1.6 }), mv('a dense stream of bees shoots straight ahead', 'Beeline', 'megabeam', 'The shortest way between two points.', { size: 1.3 })] },
+      { title: 'Voice of Every Hive', moves: [mv('every bee in the world rolls over the field in one wave', 'The Great Swarming', 'wave', 'The sky turns yellow, and it hums.', { size: 2.4, count: 3 }), mv('a hive as big as a house drops from above', 'Fallen Hive', 'meteor', 'Somebody is going to be very upset.', { size: 1.8, look: 'rock' })] },
+    ],
+    traits: [{ name: 'Never Stung', stats: ['def'], line: 'Move slowly. Breathe. Smile.' }, { name: 'Spoon of Honey', stats: ['regen'], line: 'Cures nearly everything.' }],
+  },
+);
+const known = (owner: string, idea: string, tools: string): string => asAnswer(idea, tools, withDoes(pathExample(ART_KITS.find((k) => k.names[0] === owner)!)));
+/** Kits say what a move does through its form; the answer says it in words first. */
+export function withDoes(path: Record<string, unknown>): Record<string, unknown> {
+  type M = { form: string };
+  const add = (m: M) => ({ does: formText(m.form), ...m });
+  return { ...path, basic: add(path.basic as M), jobs: (path.jobs as { title: string; moves: M[] }[]).map((j) => ({ title: j.title, moves: j.moves.map(add) })) };
+}
 
 export const DESIGN_ARTS_BRIEF = `TASK: write the whole fighting path of ONE name: a basic attack, six jobs with a title and two moves each, and two traits. You decide everything from the MEANING of the name. The player should look at their attacks and say "of course, that is exactly me".
 
+FIRST write "idea": one sentence saying who this is and HOW they fight. Then "tools": the four to six real things they fight with (weapon, body parts, gear, creatures, materials). Then write moves ONLY from that idea and those tools.
+Test every move before you write it: "would exactly this character do exactly this?" If the move would fit any other hero just as well, throw it away and think of one that belongs to this name.
+- A sniper lies down, holds a breath and fires one bullet across the whole field, shoots through walls, bounces a round off metal, sets a tripwire, hides in a ghillie suit, slides to new cover and calls the final headshot. A sniper never makes tornadoes, ice spikes, magic or feathers.
+- Magic, weather and elements belong only to names that have them. A doctor, a goalkeeper, a chair or a cat does not throw fire.
+
 How to think about the name:
 - A known character or person: every move must play and look like the way they REALLY fight: same weapon, body language, element, colours and rhythm, in the order a fan would expect them to grow. Only the wording of names is ours: never use a canonical attack name, transformation, title or catchphrase.
+- A job or a role: the real tools and real moments of that work, first small, then legendary.
 - A two-word name (IceQueen, PizzaKing, ShadowWolf): BOTH words must be visible in the moves, and most moves fuse them.
-- A thing, an animal, a food, a job: what would it do in a fight? Be concrete, physical and funny or grand, as the name asks.
-- An ordinary first name: build one clear, stylish fantasy from its meaning, sound or origin and stay with it. Never generic "Power Strike" moves.
-- An invented word: listen to how it sounds and decide what it must be.
+- A thing, an animal, a food: what would it do in a fight with its own body? Be concrete, physical and funny or grand, as the name asks.
+- An ordinary first name: build one clear, stylish fantasy from its real meaning or origin and stay with it. Never generic "Power Strike" moves.
+- A misspelled word (Snipper, Dragoon): treat it as the word they meant.
+- An invented word: listen to how it sounds, decide what it must be, and stay with it.
 
-Each move picks ONE form: it fixes what the move does and how it is drawn. Choose the form that looks most like the move you imagine.
+Each move picks ONE form: it fixes what the move does and how it is drawn. First write "does", what we see in at most 12 words, then choose the form that looks MOST like it. If no form shows that move, imagine another move.
 ${formGuide()}
 
 Rules:
-- Exactly six jobs with exactly two moves each. Every move has a different name. Use at least 9 different forms along the path, and never the same form twice in one job.
+- job1 to job6, each with exactly two moves. Every move has a different name. Use at least 9 different forms along the path, and never the same form twice in one job.
 - Most moves are ATTACKS or DASHES. At least one of the two in every job is. At most 4 support moves in the whole path, none in the first job.
 - One of the four moves of the first two jobs is a DASH.
 - The path grows: the first job is already the name's best-known move; later jobs are bigger, stranger and more spectacular. The FIRST move of jobs 5 and 6 is the ultimate: the greatest thing this name could ever do.
 - basic: a quick simple attack; form one of cut, jab, kick, shot, whip, kickball, lob, boomerang, gunfire, flyslash, breath, megabeam, seeker, ricochet, orbthrust, disc, volley.
 - name: 1 to 4 vivid words, at most 28 letters. line: one short sentence with character, at most 90 letters, no numbers.
-- look: what it is made of, or "" when the form says enough. element, color, glow, status: "" to use the path's own; give a move its own colour when it should stand out. Colours are #rrggbb, saturated, the glow much lighter than the colour.
+- look: what the thrown or growing thing is made of (a bullet or arrow: arrow), or "" when the form says enough. element, color, glow, status: "" to use the path's own; give a move its own colour when it should stand out. Colours are #rrggbb, saturated, the glow much lighter than the colour.
 - count: how many blows, shots or copies (0 for the form's own). size: 1 is normal, up to 2.5 for the largest ultimate.
 - titles: what they are called at each job, at most 28 letters, each greater than the one before.
 - traits: two things that are always true about them; stats: one or two of ${PATH_STATS.join(', ')}.
 - If "next" is above 1, the player already holds the moves in "holds": do not repeat them, build on them. Jobs before "next" are ignored, fill them briefly. Let "deeds" (how they really played) steer the jobs still to come.
+- "drawnWith" is what their sprite holds and wears; use it when it fits the idea, ignore it when it does not.
 - If "reference" is given, it is one earlier version for this same character. Keep what a fan could not miss, and make the rest your own.
 - Never mention damage, percentages or cooldowns.
 
-Two examples of the quality wanted:
-${exampleOf('sasuke')}
-${exampleOf('poseidon')}`;
+Two examples of the quality wanted. Never reuse their moves for another name:
+Beekeeper: ${BEEKEEPER}
+Sasuke: ${known('sasuke', 'A cold avenger with a sword, lightning in his hand and black fire in his eyes.', 'sword, lightning, black fire, hawk, snakes')}`;
 
 export const DIRECT_EVENT_BRIEF = `TASK: you direct live world events on one map, right now.
 You receive who is on the map (names, ranks, tags, elements, archetypes, parties), the biome, recent events, the server hour and "resonance" hints (entries in recentEvents starting with "resonance:" name a hand-authored template the engine suggests, with its trigger).
@@ -209,20 +248,21 @@ export const SKILL_IDEAS_SCHEMA = {
 const ART_MOVE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['name', 'form', 'look', 'element', 'color', 'glow', 'count', 'size', 'status', 'line'],
+  required: ['does', 'name', 'form', 'look', 'element', 'color', 'glow', 'count', 'size', 'status', 'line'],
   properties: {
-    name: str, form: { type: 'string', enum: Object.keys(FORMS) }, look: { type: 'string', enum: ['', ...PATH_LOOKS] }, element: { type: 'string', enum: ['', ...PATH_ELEMENTS] },
+    does: str, name: str, form: { type: 'string', enum: Object.keys(FORMS) }, look: { type: 'string', enum: ['', ...PATH_LOOKS] }, element: { type: 'string', enum: ['', ...PATH_ELEMENTS] },
     color: str, glow: str, count: num, size: num, status: { type: 'string', enum: ['', ...PATH_STATUSES] }, line: str,
   },
 } as const;
 
+const ART_JOB_SCHEMA = { type: 'object', additionalProperties: false, required: ['title', 'moves'], properties: { title: str, moves: { type: 'array', items: ART_MOVE_SCHEMA } } } as const;
 export const ART_PATH_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['element', 'color', 'glow', 'basic', 'jobs', 'traits'],
+  required: ['idea', 'tools', 'element', 'color', 'glow', 'basic', ...JOB_KEYS, 'traits'],
   properties: {
-    element: { type: 'string', enum: [...PATH_ELEMENTS] }, color: str, glow: str, basic: ART_MOVE_SCHEMA,
-    jobs: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'moves'], properties: { title: str, moves: { type: 'array', items: ART_MOVE_SCHEMA } } } },
+    idea: str, tools: str, element: { type: 'string', enum: [...PATH_ELEMENTS] }, color: str, glow: str, basic: { ...ART_MOVE_SCHEMA, properties: { ...ART_MOVE_SCHEMA.properties, form: { type: 'string', enum: [...PATH_BASICS] } } },
+    ...Object.fromEntries(JOB_KEYS.map((k) => [k, ART_JOB_SCHEMA])),
     traits: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'stats', 'line'], properties: { name: str, stats: { type: 'array', items: { type: 'string', enum: [...PATH_STATS] } }, line: str } } },
   },
 } as const;

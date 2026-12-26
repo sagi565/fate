@@ -93,7 +93,7 @@ describe('on a running server', () => {
     vi.stubEnv('GEMINI_API_KEY', 'test');
     vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
       if (!answers) return new Response('{}', { status: 429 });
-      const content = String(init.body).includes('next') && String(init.body).includes('archetype') ? example('elsa') : {};
+      const content = String(init.body).includes('next') && String(init.body).includes('temperament') ? example('elsa') : {};
       return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) }, finish_reason: 'stop' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
     });
     s = await startFateServer({ port: 0, persist: false, staticDir: null, log: () => {} });

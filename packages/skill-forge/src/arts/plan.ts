@@ -19,16 +19,22 @@ export const PATH_ELEMENTS: readonly Element[] = ['none', 'fire', 'water', 'eart
 export const PATH_STATUSES = Object.keys(STATUS_BASE_MS) as StatusId[];
 export const PATH_STATS: readonly BuffComp['stat'][] = ['atk', 'def', 'speed', 'crit', 'regen', 'lifesteal'];
 
-const BASICS = new Set(['cut', 'jab', 'kick', 'shot', 'whip', 'kickball', 'lob', 'boomerang', 'gunfire', 'flyslash', 'breath', 'megabeam', 'seeker', 'ricochet', 'orbthrust', 'disc', 'volley']);
+export const PATH_BASICS = ['cut', 'jab', 'kick', 'shot', 'whip', 'kickball', 'lob', 'boomerang', 'gunfire', 'flyslash', 'breath', 'megabeam', 'seeker', 'ricochet', 'orbthrust', 'disc', 'volley'] as const;
+const BASICS: ReadonlySet<string> = new Set(PATH_BASICS);
+/** The nearest quick attack for a basic that was given a larger form. */
+const quick = (f: unknown): string => (typeof f === 'string' && FORMS[f]?.comps({}, 'none', 'active').some((c) => c.type === 'projectile') ? 'shot' : 'jab');
 const SMALL = new Set(['cut', 'jab', 'kick', 'shot', 'blink', 'heal', 'wall', 'tackle', 'pet', 'field']);
-const isDash = (form: string): boolean => FORMS[form]!.comps({}, 'none', 'active').some((c) => c.type === 'dash');
-const isFreeForm = (form: string): boolean => canBeFree('active', FORMS[form]!.comps({}, 'none', 'active')) && !FORMS[form]!.cooldownMs;
+export const isDash = (form: string): boolean => FORMS[form]!.comps({}, 'none', 'active').some((c) => c.type === 'dash');
+export const isFreeForm = (form: string): boolean => canBeFree('active', FORMS[form]!.comps({}, 'none', 'active')) && !FORMS[form]!.cooldownMs;
 export const DASH_FORMS = Object.keys(FORMS).filter(isDash);
 export const FREE_FORMS = Object.keys(FORMS).filter(isFreeForm);
 
+/** What a form does, in lower case words. */
+export const formText = (f: string): string => FORMS[f]!.text.replace('{n}', 'friends').toLowerCase();
+
 /** The forms in words, for the AI's brief. */
 export function formGuide(): string {
-  const line = (f: string): string => `${f}: ${FORMS[f]!.text.replace('{n}', 'friends').toLowerCase()}`;
+  const line = (f: string): string => `${f}: ${formText(f)}`;
   const names = Object.keys(FORMS);
   return [
     `DASHES (attacks that carry the hero forward):\n${names.filter((f) => isDash(f) && isFreeForm(f)).map(line).join('\n')}`,
@@ -81,28 +87,31 @@ function pair(color: unknown, glow: unknown): string | undefined {
  * enforced here whatever the AI wrote: two moves per job, attacks first, a dash by the second job.
  */
 export function readArtPath(raw: unknown, name: string): ArtPath | null {
-  if (!isObj(raw) || !Array.isArray(raw.jobs) || raw.jobs.length < 6) return null;
+  if (!isObj(raw)) return null;
+  const given = Array.isArray(raw.jobs) ? raw.jobs : [1, 2, 3, 4, 5, 6].map((n) => raw[`job${n}`]);
+  if (given.length < 6) return null;
   const protect = [name], used = new Set<string>();
   const color = pair(raw.color, raw.glow);
   const element = pick(raw.element, PATH_ELEMENTS) ?? 'none';
   if (!color) return null;
   const unique = (s: string): boolean => { const k = s.toLowerCase(); if (s.length < 3 || used.has(k)) return false; used.add(k); return true; };
-  const read = (v: unknown, j: number, forms: (f: string) => boolean = () => true): ArtPathMove | null => {
+  const read = (v: unknown, j: number): ArtPathMove | null => {
     if (!isObj(v)) return null;
     const form = pick(v.form, Object.keys(FORMS));
-    if (!form || !forms(form)) return null;
+    if (!form) return null;
     let label = text(v.name, 30, protect);
     if (!unique(label)) { label = `True ${label}`.slice(0, 30); if (label.length < 8 || !unique(label)) return null; }
     const big = 1.1 + j * 0.3;
     const n = num(v.count, 1, 12), x = num(v.size, 0.7, big), e = pick(v.element, PATH_ELEMENTS), s = pick(v.status, PATH_STATUSES), look = pick(v.look, PATH_LOOKS), c = pair(v.color, v.glow);
     return { name: label, form, flavor: text(v.line, 110, protect), opts: { ...(n && n > 1 ? { n: Math.round(n) } : {}), ...(x && Math.abs(x - 1) > 0.04 ? { x: Math.round(x * 10) / 10 } : {}), ...(e && e !== element ? { e } : {}), ...(s ? { s } : {}), ...(look ? { v: look } : {}), ...(c && c !== color ? { c } : {}) } };
   };
-  const basic = read(raw.basic, 0, (f) => BASICS.has(f));
+  const small = isObj(raw.basic) && !BASICS.has(String(raw.basic.form)) ? { ...raw.basic, form: quick(raw.basic.form) } : raw.basic;
+  const basic = read(small, 0);
   if (!basic) return null;
   basic.opts = { ...basic.opts, ...(basic.opts.n ? { n: Math.min(3, basic.opts.n) } : {}) };
   const jobs: ArtPathMove[][] = [], titles: string[] = [];
   for (let j = 0; j < 6; j++) {
-    const job = raw.jobs[j];
+    const job = given[j];
     if (!isObj(job) || !Array.isArray(job.moves)) return null;
     const title = text(job.title, 30, protect);
     if (title.length < 3 || titles.includes(title)) return null;

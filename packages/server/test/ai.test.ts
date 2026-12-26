@@ -21,7 +21,7 @@ function fakeTransport(respond: Responder): LlmTransport & { calls: JsonRequest[
 const genome = (display: string): NameGenome => ({
   canonical: display.toLowerCase(), display, algoVersion: 't', birthRank: 'A', rankPower: 60,
   scores: { C: 1, A: 1, P: 1, Q: 1, J: 0, words: 1, fusion: 1, score: 75 }, conceptTier: 6, elements: ['nature'],
-  archetype: 'summoner', tags: ['tree', 'plant'], concept: 'a tree', temperament: 'serene',
+  archetype: undefined as never, tags: ['roots', 'bark'], concept: 'a tree', temperament: 'serene',
   palette: { primary: '#000000', secondary: '#000000', accent: '#000000', skin: '#000000', hair: '#000000', glow: '#000000' },
   appearance: { bodyType: 'average', hairStyle: 0, eyeStyle: 0, outfit: 'robe', headwear: 'leaves', accessory: 'none', weapon: 'staff', auraStyle: 'leaves' },
   flags: [], seed: 'abc',
@@ -77,7 +77,7 @@ describe('AI director', () => {
     expect(ideas?.[2].kind).toBe('active'); // ultimates only from the 3rd job
     expect(tr.calls[0].tier).toBe('smart');
     const payload = JSON.parse(tr.calls[0].user);
-    expect(payload).toMatchObject({ name: 'Tree', tags: ['tree', 'plant'], ultimateAllowed: false });
+    expect(payload).toMatchObject({ name: 'Tree', tags: ['roots', 'bark'], ultimateAllowed: false });
     expect(payload.deeds).toEqual(['survival', 'arcane', 'guard']);
   });
 

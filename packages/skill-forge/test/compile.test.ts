@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SkillDef, SkillIdea } from '@fate/shared';
 import { SKILL_IDEA_SCHEMA, classify, compileIdea, forgeJob, sanitizeIdea, skillBudget, skillCost } from '../src/index';
-import { GENOMES, deeds } from './fixtures';
+import { GENOMES, deeds, kindless } from './fixtures';
 
 const ctx = { genome: GENOMES.Messi, rank: 'A' as const, rankPower: 60, level: 30, jobIndex: 2 };
 const inWindow = (s: SkillDef) => { const c = skillCost(s); return c <= s.budget + 1e-6 && c >= s.budget * 0.85 - 1e-6; };
@@ -92,20 +92,20 @@ describe('forgeJob with live-AI ideas', () => {
     { name: 'La Pulga', fantasy: '', description: '', kind: 'utility', mechanics: [{ motion: 'darts forward, tiny and fast' }] },
   ];
   it('compiles the ideas into the plan, coercing kinds the rank may not have', () => {
-    const outE = forgeJob({ genome: GENOMES.Tree, rank: 'E', rankPower: 20, jobIndex: 2, level: 30, deeds: deeds(), previousSkills: [] }, ideas);
+    const outE = forgeJob({ genome: kindless(GENOMES.Tree), rank: 'E', rankPower: 20, jobIndex: 2, level: 30, deeds: deeds(), previousSkills: [] }, ideas);
     expect(outE.newSkills.some((s) => s.name === 'Rainbow Flick')).toBe(true);
     expect(outE.newSkills.some((s) => s.kind === 'ultimate')).toBe(false); // E has no ultimate slot
     for (const s of outE.newSkills) expect(inWindow(s)).toBe(true);
-    const outS = forgeJob({ genome: GENOMES.Tree, rank: 'S', rankPower: 80, jobIndex: 4, level: 100, deeds: deeds(), previousSkills: [] }, ideas);
+    const outS = forgeJob({ genome: kindless(GENOMES.Tree), rank: 'S', rankPower: 80, jobIndex: 4, level: 100, deeds: deeds(), previousSkills: [] }, ideas);
     expect(outS.newSkills.find((s) => s.name === 'Pitch Invasion')?.kind).toBe('ultimate');
   });
   it('is deterministic given input + ideas', () => {
-    const a = forgeJob({ genome: GENOMES.Messi, rank: 'A', rankPower: 50, jobIndex: 3, level: 60, deeds: deeds(), previousSkills: [] }, ideas);
-    const b = forgeJob({ genome: GENOMES.Messi, rank: 'A', rankPower: 50, jobIndex: 3, level: 60, deeds: deeds(), previousSkills: [] }, ideas);
+    const a = forgeJob({ genome: kindless(GENOMES.Messi), rank: 'A', rankPower: 50, jobIndex: 3, level: 60, deeds: deeds(), previousSkills: [] }, ideas);
+    const b = forgeJob({ genome: kindless(GENOMES.Messi), rank: 'A', rankPower: 50, jobIndex: 3, level: 60, deeds: deeds(), previousSkills: [] }, ideas);
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   });
   it('fills missing slots procedurally when the AI returns too few ideas', () => {
-    const out = forgeJob({ genome: GENOMES.Tree, rank: 'S', rankPower: 50, jobIndex: 1, level: 10, deeds: deeds(), previousSkills: [] }, ideas.slice(0, 1));
+    const out = forgeJob({ genome: kindless(GENOMES.Tree), rank: 'S', rankPower: 50, jobIndex: 1, level: 10, deeds: deeds(), previousSkills: [] }, ideas.slice(0, 1));
     expect(out.newSkills.length).toBe(3);
   });
 });

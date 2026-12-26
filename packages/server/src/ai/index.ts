@@ -28,7 +28,7 @@ import type { KeyValueStore } from '../core/system';
 import { AiGate, LruCache, memoryKv, withDeadline, type AiKv, type AiPriority } from './limits';
 import {
   ART_PATH_SCHEMA, CONCEPT_SCHEMA, DESIGN_ARTS_BRIEF, DESIGN_LOOK_BRIEF, LOOK_DESIGN_SCHEMA, DIRECT_EVENT_BRIEF, EVENT_DECISION_SCHEMA, IDEATE_SKILLS_BRIEF, JUDGE_NAME_BRIEF, NPC_LINE_BRIEF,
-  NPC_LINE_SCHEMA, QUEST_DRAFT_SCHEMA, SKILL_IDEAS_SCHEMA, WRITE_QUEST_BRIEF,
+  NPC_LINE_SCHEMA, QUEST_DRAFT_SCHEMA, SKILL_IDEAS_SCHEMA, WRITE_QUEST_BRIEF, withDoes,
 } from './prompts';
 import {
   anyPorn, sanitizeConcept, sanitizeEventDecision, sanitizeNpcLine, sanitizeQuestDraft, sanitizeSkillIdeas,
@@ -256,12 +256,12 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
     designArts(ask: ArtAsk): Promise<ArtPath | null> {
       const g = ask.genome, known = knownKitFor(g);
       const payload = {
-        name: g.display, concept: g.concept, tags: g.tags.slice(0, 8), elements: g.elements, archetype: g.archetype, temperament: g.temperament,
-        look: { weapon: g.appearance.weapon, colours: [g.palette.primary, g.palette.accent] },
+        name: g.display, meaning: g.concept, tags: g.tags.slice(0, 8), temperament: g.temperament,
+        drawnWith: { inHand: g.appearance.weapon, colours: [g.palette.primary, g.palette.accent] },
         next: ask.nextJob + 1,
         ...(ask.held.length ? { holds: ask.held.slice(-14) } : {}),
         ...(ask.deeds ? { deeds: topDeeds(ask.deeds) } : {}),
-        ...(known ? { reference: pathExample(known) } : {}),
+        ...(known ? { reference: withDoes(pathExample(known)) } : {}),
       };
       // the newborn's path belongs to the name; a later one also to how this character has played
       const key = ask.nextJob ? `${g.canonical}:${ask.nextJob}:${topDeeds(ask.deeds ?? ({} as DeedVector)).join('+')}` : g.canonical;

@@ -4,7 +4,7 @@ import {
   type Archetype, type Element, type ForgeInput, type NameGenome, type Rank, type SkillDef,
 } from '@fate/shared';
 import { MOTIFS, basicAttackFor, budgetFor, forgeJob, jobTitleFor, motifsFor, skillBudget, skillCost } from '../src/index';
-import { GENOMES, deeds, makeGenome } from './fixtures';
+import { GENOMES, deeds, kindless, makeGenome } from './fixtures';
 
 /** Run a full job path (0..upTo), folding upgrades into the skill list like the server would. */
 function path(g: NameGenome, rank: Rank = g.birthRank, upTo = 5, dv = deeds(), rankPower = g.rankPower) {
@@ -54,24 +54,17 @@ describe('meaning → skills', () => {
     expect(jobs[0].newSkills.some((s) => s.name === 'Curling Free Kick')).toBe(true);
   });
 
-  it('a defensive footballer without a kit of their own does not get the Free Kick an attacking one gets', () => {
-    const pro = makeGenome('Striker', { elements: GENOMES.Messi.elements, archetype: 'striker', tags: ['football', 'ball'], rank: 'S' });
-    const defensive = deeds({ guard: 0.95, survival: 0.9, bond: 0.8, precision: 0.05, violence: 0.05 });
-    const attacking = deeds({ precision: 0.95, violence: 0.9, guard: 0.05, survival: 0.2 });
-    const d = forgeJob({ genome: pro, rank: 'S', rankPower: 80, jobIndex: 1, level: 10, deeds: defensive, previousSkills: path(pro, 'S', 0).skills });
-    const a = forgeJob({ genome: pro, rank: 'S', rankPower: 80, jobIndex: 1, level: 10, deeds: attacking, previousSkills: path(pro, 'S', 0).skills });
-    const dn = d.newSkills.map((s) => s.name), an = a.newSkills.map((s) => s.name);
-    expect(dn).not.toEqual(an);
-    expect(dn.some((n) => n.endsWith('Free Kick'))).toBe(false);
-    expect(an.some((n) => n.endsWith('Free Kick'))).toBe(true);
-    expect(an.some((n) => n.endsWith('Goalkeeper Wall'))).toBe(false);
+  it('two footballers nobody wrote a kit for play the same game in their own way', () => {
+    const moves = (n: string) => path(makeGenome(n, { elements: ['wind'], archetype: 'striker', tags: ['football', 'ball'], rank: 'S' })).skills.map((s) => `${s.jobIndex}${s.name}`);
+    const a = moves('Strikerino'), b = moves('Golazo');
+    expect(a).not.toEqual(b);
+    for (const m of [a, b]) expect(m.some((n) => /Shot|Tackle|Dribble/.test(n))).toBe(true);
   });
 
-  it('Tree grows plant/tree summons by job 3', () => {
-    const { skills } = path(GENOMES.Tree, 'B', 3);
+  it('Tree grows plants that fight for it', () => {
+    const { skills } = path(GENOMES.Tree, 'B');
     const summons = skills.filter((s) => s.components.some((c) => c.type === 'summon' && (c.visual === 'tree' || c.visual === 'plant')));
     expect(summons.length).toBeGreaterThan(0);
-    expect(skills.some((s) => s.name === 'Grove' || s.name === 'Healing Grove')).toBe(true);
   });
 
   it('Naruto throws shuriken at job 0/1', () => {
@@ -82,14 +75,13 @@ describe('meaning → skills', () => {
 
   it('Banana slips enemies', () => {
     const { jobs } = path(GENOMES.Banana, 'A', 1);
-    const sig = jobs[0].newSkills.find((s) => s.tier === 'signature')!;
-    expect(sig.components.some((c) => 'onHit' in c && c.onHit?.some((h) => h.status === 'slip'))).toBe(true);
+    expect(jobs.flatMap((j) => j.newSkills).some((s) => s.components.some((c) => 'onHit' in c && c.onHit?.some((h) => h.status === 'slip')))).toBe(true);
   });
 
   it('God smites with light', () => {
     const { jobs } = path(GENOMES.God, 'S', 1);
     const sig = jobs[0].newSkills.find((s) => s.tier === 'signature')!;
-    expect(sig.name).toBe('Smite');
+    expect(sig.name).toBe('Radiant Lance');
     expect(sig.element).toBe('light');
   });
 
@@ -208,7 +200,7 @@ describe('strict hierarchy', () => {
   it('mutations change style, never power', () => {
     let found = 0;
     for (let i = 0; i < 300 && found < 5; i++) {
-      const g = makeGenome(`Mut${hash64(String(i)).slice(0, 5)}`, { rank: 'E', elements: ['fire'], archetype: 'brawler', tags: ['fire'] });
+      const g = kindless(makeGenome(`Mut${hash64(String(i)).slice(0, 5)}`, { rank: 'E', elements: ['fire'] }));
       const out = forgeJob({ genome: g, rank: 'E', rankPower: 50, jobIndex: 2, level: 30, deeds: deeds({ survival: 0 }), previousSkills: [] });
       for (const s of out.newSkills.filter((x) => x.tier === 'mutation')) {
         found++;

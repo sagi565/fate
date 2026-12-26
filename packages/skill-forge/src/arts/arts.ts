@@ -16,6 +16,7 @@ import type { ArtKit, ArtMove, ArtTrait } from './kit';
 import { ANIME_KITS } from './kits-anime';
 import { MORE_KITS } from './kits-more';
 import { WORLD_KITS } from './kits-world';
+import { themeKitFor, type Themed } from './themes';
 import { kitOfPath } from './plan';
 
 export const ART_KITS: readonly ArtKit[] = [...ANIME_KITS, ...WORLD_KITS, ...MORE_KITS];
@@ -23,10 +24,10 @@ export const ART_KITS: readonly ArtKit[] = [...ANIME_KITS, ...WORLD_KITS, ...MOR
 const BY_NAME = new Map<string, ArtKit>();
 for (const k of ART_KITS) for (const n of k.names) BY_NAME.set(n, k);
 
-/** What a character fights with: the path the AI wrote for them, else the kit of a character we know, else undefined. */
-export function artKitFor(g: Pick<NameGenome, 'canonical' | 'display' | 'arts'>): ArtKit | undefined {
+/** What a character fights with: the path the AI wrote for them, else the kit of a character we know, else the kit of their kind. */
+export function artKitFor(g: Themed & Pick<NameGenome, 'arts'>): ArtKit | undefined {
   const known = knownKitFor(g);
-  return g.arts ? kitOfPath(g, g.arts, known) : known;
+  return g.arts ? kitOfPath(g, g.arts, known) : known ?? themeKitFor(g);
 }
 
 /** The hand-written kit of a name: the character itself, however it is decorated ("xXZoroXx", "Zoro_99", "Roronoa Zoro"). */
