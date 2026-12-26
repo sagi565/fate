@@ -32,7 +32,7 @@ try {
   const health = await up();
   assert(health.adapters.systems.length >= 3, `server up, systems: ${health.adapters.systems}`);
   const page = await fetch(`http://127.0.0.1:${PORT}/`);
-  assert((await page.text()).includes('<title>Fate</title>'), 'web client served');
+  assert((await page.text()).includes('id="game"'), 'web client served');
   const made = await talk([{ t: 'hello', client: 'check' }, { t: 'createCharacter', name: 'Orion' }], 'characterCreated');
   assert(made.token, `created ${made.character.genome.display}, rank ${made.reveal.rank}`);
   docker('restart', '-t', '15', NAME);

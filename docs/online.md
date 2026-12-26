@@ -18,7 +18,7 @@ Grow by giving the machine more CPU/memory, not by adding machines.
 
 ```bash
 fly auth login
-fly apps create fate-online            # another free name? change `app` in fly.toml too
+fly apps create godname            # another free name? change `app` in fly.toml too
 fly volumes create fate_data --region fra --size 1 --yes
 fly secrets set GEMINI_API_KEY=...     # optional live AI; stays on the server only
 fly deploy --ha=false
@@ -28,7 +28,8 @@ Then set `ONLINE_SERVER` to `<app>.fly.dev`, build the EXE once, and give it to 
 EXE takes the newest game client from the server at every start, so most updates need no new EXE (only
 changes to `packages/desktop` do).
 
-Automatic deploys on every push to main: `fly tokens create deploy` → repository secret `FLY_API_TOKEN`,
+Automatic deploys on every push to main (this also does the first deploy by itself, given an
+organization token): `fly tokens create org` → repository secret `FLY_API_TOKEN`,
 and repository variable `FLY_DEPLOY=1`. A deploy disconnects players for a few seconds; the game saves
 everyone, reconnects by itself and loads the new client.
 

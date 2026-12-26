@@ -57,6 +57,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: curl -fsSL https://fly.io/install.sh | sh
-      - run: ~/.fly/bin/flyctl deploy --remote-only --ha=false
+      - name: Create the app and its volume (first deploy only), then deploy
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          fly=~/.fly/bin/flyctl
+          app=$(sed -n "s/^app = '\(.*\)'/\1/p" fly.toml)
+          $fly status -a "$app" > /dev/null 2>&1 || $fly apps create "$app" --org personal
+          $fly volumes list -a "$app" | grep -q fate_data || $fly volumes create fate_data -a "$app" --region fra --size 1 --yes
+          $fly deploy --remote-only --ha=false
+          curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "https://$app.fly.dev/health"

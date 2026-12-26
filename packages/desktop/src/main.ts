@@ -141,7 +141,7 @@ async function onlineClient(cfg: LaunchConfig): Promise<string | null> {
   const base = new URL(cfg.remoteUrl.replace(/^ws/, 'http')).origin;
   try {
     const res = await net.fetch(`${base}/`, { signal: AbortSignal.timeout(6000), cache: 'no-cache' });
-    return res.ok && (await res.text()).includes('<title>Fate</title>') ? base : null;
+    return res.ok && (await res.text()).includes('id="game"') ? base : null;
   } catch {
     return null; // offline or restarting: the bundled client shows "Reaching for the realm…" and retries
   }
