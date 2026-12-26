@@ -926,7 +926,8 @@ function hash2(x: number, y: number): number {
 }
 
 export function makeCanvas(w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
+  // sheet workers have no DOM; an OffscreenCanvas draws the same
+  const c = typeof document === 'undefined' ? new OffscreenCanvas(1, 1) as unknown as HTMLCanvasElement : document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
   return c;
 }

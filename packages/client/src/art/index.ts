@@ -55,6 +55,7 @@ function ensureCharacter(scene: Phaser.Scene, look: CharacterLook): string {
       fw: FRAME_W, fh: FRAME_H, K, cols: SHEET_COLS, total: P.total,
       paint: (i) => renderPose(P.kit, L, P.poses[i].pose, P.seed, K),
       groupStart: (i) => starts[i],
+      worker: { look: L, core: CHAR_PRIORITY.reduce((n, a) => n + P.anims[a].count, 0) },
       order: CHAR_ORDER.flatMap((a) => Array.from({ length: P.anims[a].count }, (_, k) => P.anims[a].start + k)),
     }, [P.anims.idle.start]);
     for (const a of ANIM_ORDER) {

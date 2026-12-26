@@ -10,7 +10,9 @@
 import type Phaser from 'phaser';
 import { makeCanvas, ctx2d } from './core/raster';
 import { tagRes } from './core/res';
-import { addSheet, refreshTexture } from './phaser';
+import { addSheet, patchTexture, refreshTexture } from './phaser';
+import { paintInWorkers, pendingWorkerFrames } from './paintPool';
+import type { LookInput } from './character/sheet';
 
 export interface SheetPlan {
   /** frame size in world units */
@@ -25,6 +27,8 @@ export interface SheetPlan {
   groupStart(i: number): number;
   /** paint order (defaults to 0..total-1) */
   order?: number[];
+  /** character sheets: lets workers paint the frames; the first `core` of `order` come first */
+  worker?: { look: LookInput; core: number };
 }
 
 interface Job {
@@ -42,13 +46,14 @@ function slot(p: SheetPlan, i: number): [number, number] {
   return [(i % p.cols) * p.fw * p.K, Math.floor(i / p.cols) * p.fh * p.K];
 }
 
-function paintInto(job: Job, i: number): void {
+/** `put` runs for every slot the frame was copied into. */
+function paintInto(job: Job, i: number, f: CanvasImageSource = job.plan.paint(i), put?: (x: number, y: number) => void): void {
   const p = job.plan;
-  const f = p.paint(i);
   const [x, y] = slot(p, i);
   const W = p.fw * p.K, H = p.fh * p.K;
   job.ctx.clearRect(x, y, W, H);
   job.ctx.drawImage(f, x, y);
+  put?.(x, y);
   job.painted.add(i);
   // stand-in for not-yet-painted frames of the same animation
   const g = p.groupStart(i);
@@ -57,7 +62,31 @@ function paintInto(job: Job, i: number): void {
     const [tx, ty] = slot(p, k);
     job.ctx.clearRect(tx, ty, W, H);
     job.ctx.drawImage(f, tx, ty);
+    put?.(tx, ty);
   }
+}
+
+let scratch: CanvasRenderingContext2D | null = null;
+
+/** Paints the job's queue in workers and patches each finished frame into the texture. */
+function offload(job: Job, w: NonNullable<SheetPlan['worker']>): boolean {
+  const { scene, key, plan } = job;
+  const done = new Set(job.painted);
+  return paintInWorkers({
+    key, look: w.look, K: plan.K, frames: job.queue, core: (plan.order ?? []).slice(0, w.core).filter((i) => !done.has(i)).length,
+    alive: () => !!scene.sys && !!scene.textures?.exists(key),
+    onFrame: (i, bmp) => {
+      scratch ??= ctx2d(makeCanvas(bmp.width, bmp.height));
+      const c = scratch.canvas;
+      if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height; }
+      scratch.clearRect(0, 0, c.width, c.height);
+      scratch.drawImage(bmp, 0, 0);
+      let patched = true;
+      paintInto(job, i, bmp, (x, y) => { patched = patched && patchTexture(scene, key, c, x, y); });
+      if (!patched) refreshTexture(scene, key);
+    },
+    onFail: (frames) => { job.queue = frames; jobs.push(job); schedule(); },
+  });
 }
 
 function pump(): void {
@@ -103,10 +132,12 @@ export function addProgressiveSheet(scene: Phaser.Scene, key: string, plan: Shee
   }
   addSheet(scene, key, canvas, plan.fw, plan.fh, plan.total);
   job.queue = (plan.order ?? Array.from({ length: plan.total }, (_, i) => i)).filter((i) => !job.painted.has(i));
-  if (job.queue.length) { jobs.push(job); schedule(); }
+  if (!job.queue.length || (plan.worker && offload(job, plan.worker))) return;
+  jobs.push(job);
+  schedule();
 }
 
 /** Frames still waiting to be painted (QA / tests). */
 export function pendingFrames(): number {
-  return jobs.reduce((n, j) => n + j.queue.length, 0);
+  return jobs.reduce((n, j) => n + j.queue.length, pendingWorkerFrames());
 }
