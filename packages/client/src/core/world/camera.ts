@@ -2,6 +2,7 @@
 // Camera director: smooth follow with look-ahead in the facing/moving
 // direction, a MapleStory-style vertical "platform lock" (the camera only
 // re-centres vertically when you land or leave a comfort band), map bounds,
+// a small dip when the player lands hard, a glance down during long falls,
 // and short zoom punches for big moments. Scroll is snapped to the zoomed
 // pixel grid so the pixel art never shimmers.
 // ============================================================================
@@ -46,6 +47,9 @@ export class CameraDirector {
   private punchVel = 0;
   private bounds = { w: VIEW_W, h: VIEW_H };
   private initialized = false;
+  private dip = 0;
+  private dipVel = 0;
+  private glance = 0;
 
   constructor(private cam: Phaser.Cameras.Scene2D.Camera) {}
 
@@ -59,6 +63,7 @@ export class CameraDirector {
     this.focusY = y;
     this.x = x + this.look;
     this.y = y - VERTICAL_BIAS;
+    this.dip = this.dipVel = this.glance = 0;
     this.initialized = true;
     this.apply();
   }
@@ -68,11 +73,16 @@ export class CameraDirector {
     this.punchVel += strength * 14;
   }
 
-  update(dtMs: number, tx: number, ty: number, facing: number, vx: number, grounded: boolean): void {
+  /** The view sinks a little with a hard landing. An ordinary hop leaves the camera still. */
+  land(fallSpeed: number): void {
+    this.dipVel += Math.min(1, Math.max(0, (fallSpeed - 480) / 420)) * 105;
+  }
+
+  update(dtMs: number, tx: number, ty: number, facing: number, vx: number, vy: number, grounded: boolean): void {
     if (!this.initialized) { this.cut(tx, ty, facing); return; }
     const dt = Math.min(dtMs, 100) / 1000;
     // Look-ahead follows facing, stronger while actually moving.
-    const moving = Math.min(1, Math.abs(vx) / 120);
+    const moving = Math.min(1.5, Math.abs(vx) / 120);
     const lookTarget = facing * LOOK_AHEAD * (0.55 + 0.45 * moving);
     this.look += (lookTarget - this.look) * (1 - Math.exp(-LOOK_EASE * dt));
 
@@ -81,10 +91,20 @@ export class CameraDirector {
     else if (ty < this.focusY - BAND_UP) this.focusY = ty + BAND_UP;
     else if (ty > this.focusY + BAND_DOWN) this.focusY = ty - BAND_DOWN;
 
+    // Long falls: look toward where we are going to land.
+    const glanceTarget = grounded ? 0 : Math.min(1, Math.max(0, (vy - 420) / 480)) * 34;
+    this.glance += (glanceTarget - this.glance) * (1 - Math.exp(-(glanceTarget > this.glance ? 5 : 3.5) * dt));
+
     const goalX = tx + this.look;
     const goalY = this.focusY - VERTICAL_BIAS;
     this.x += (goalX - this.x) * (1 - Math.exp(-FOLLOW_X * dt));
     this.y += (goalY - this.y) * (1 - Math.exp(-FOLLOW_Y * dt));
+
+    // Landing dip: critically damped, solved exactly so it is the same at any frame rate.
+    const w = 13, e = Math.exp(-w * dt), j = (this.dipVel + w * this.dip) * dt;
+    this.dipVel = (this.dipVel - w * j) * e;
+    this.dip = (this.dip + j) * e;
+    if (this.dip < 0.02 && Math.abs(this.dipVel) < 0.5) { this.dip = 0; this.dipVel = 0; }
 
     // Zoom punch: damped spring back to 0.
     this.punchVel += (-this.punch * 90 - this.punchVel * 14) * dt;
@@ -100,7 +120,7 @@ export class CameraDirector {
     const viewW = VIEW_W * (z / zoom);
     const viewH = VIEW_H * (z / zoom);
     let sx = this.x - viewW / 2;
-    let sy = this.y - viewH / 2;
+    let sy = this.y + this.glance + this.dip - viewH / 2;
     const { w, h } = this.bounds;
     sx = w <= viewW ? (w - viewW) / 2 : Phaser.Math.Clamp(sx, 0, w - viewW);
     sy = h <= viewH ? (h - viewH) : Phaser.Math.Clamp(sy, 0, h - viewH);

@@ -35,6 +35,8 @@ interface Job {
 const jobs: Job[] = [];
 let scheduled = false;
 const BUDGET_MS = 7;
+/** Frames painted between texture re-uploads (each one sends the whole sheet to the GPU). */
+const UPLOAD_EVERY = 12;
 
 function slot(p: SheetPlan, i: number): [number, number] {
   return [(i % p.cols) * p.fw * p.K, Math.floor(i / p.cols) * p.fh * p.K];
@@ -66,7 +68,7 @@ function pump(): void {
     if (!job.scene.sys || !job.scene.textures || !job.scene.textures.exists(job.key)) { jobs.shift(); continue; }
     const i = job.queue.shift();
     if (i !== undefined && !job.painted.has(i)) { paintInto(job, i); job.dirty++; }
-    if (!job.queue.length || job.dirty >= 4) { refreshTexture(job.scene, job.key); job.dirty = 0; }
+    if (!job.queue.length || job.dirty >= UPLOAD_EVERY) { refreshTexture(job.scene, job.key); job.dirty = 0; }
     if (!job.queue.length) jobs.shift();
   }
   if (jobs.length) schedule();

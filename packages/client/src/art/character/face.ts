@@ -4,7 +4,9 @@
 // facial hair and a small expressive mouth. 3/4 view facing right: the near
 // eye (x+0.5) is larger, the far eye (x+5.5) slightly foreshortened.
 // ---------------------------------------------------------------------------
-import { Ctx, arc } from './ctx';
+import type { RGB } from '../core/color';
+import { mix } from '../core/color';
+import { Ctx, arc, rad } from './ctx';
 
 /** Face geometry (head-local units, relative to S.hx / S.hy). */
 export const FACE = {
@@ -19,8 +21,10 @@ export function drawFace(c: Ctx) {
   const x = S.hx, y = S.hy;
   const es = app.eyeStyle % 6;
   const glowEyes = es === 5 || c.o.flags.includes('celestial') || c.o.rank === 'S';
-  const iris = glowEyes ? id.irisGlow : id.iris;
   const angry = pose.eyes === 'focus' || pose.eyes === 'wince';
+  const surprised = pose.eyes === 'open' && (pose.mouth === 'open' || pose.mouth === 'roar');
+  const happy = pose.eyes === 'closed' && (pose.mouth === 'smile' || pose.mouth === 'open');
+  const hurt = pose.eyes === 'wince' || pose.eyes === 'dead';
   const g = c.G.head;
   const L = { line: -1, g };
   const mark = st.mark;
@@ -32,38 +36,66 @@ export function drawFace(c: Ctx) {
   const hiStyle = (seed >>> 15) % 3;              // 0 oval + dot, 1 two ovals, 2 oval + sparkle
   const tallK = 1 + (((seed >>> 17) % 5) - 2) * 0.035;
   const lowerLash = (seed >>> 19) % 2 === 0;
+  const INK = kit.mats[id.ink]!.ramp[0], WHITE: RGB = [255, 255, 255];
+  const irisRp = kit.mats[glowEyes ? id.irisGlow : id.iris]!.ramp, irisBase = irisRp[2];
+  const skinRp = kit.mats[id.skin]!.ramp;
 
-  // ---- cheeks
+  // ---- skin: warm cheeks, nose and chin, soft socket shade under the brows, a lit nose bridge
   const blush = kit.mats[id.blush]!.ramp[3];
   if (mark === 'blush') {
     r.ellipse(x - 0.2, y + 5.0, 1.7, 1.2, id.blushHot, { g, line: -1 });
     r.ellipse(x + 7.0, y + 4.9, 0.9, 1.1, id.blushHot, { g, line: -1, keep: (lx) => lx < x + 7.9 });
   } else {
-    r.glazeEllipse(x - 0.1, y + 5.0, 2.0, 1.0, blush, 0.55, [g]);
-    r.glazeEllipse(x + 7.0, y + 4.9, 1.1, 0.8, blush, 0.45, [g]);
+    const hot = hurt || happy ? 0.72 : 0.52;
+    r.glazeEllipse(x - 0.2, y + 5.1, 2.5, 1.35, blush, hot, [g]);
+    r.glazeEllipse(x + 7.1, y + 5.0, 1.5, 1.1, blush, hot * 0.85, [g]);
+    if ((hurt || happy) && !c.st.bodyTint) for (const dx of [-0.9, 0, 0.9]) r.stroke(x - 0.1 + dx, y + 4.95, x - 0.45 + dx, y + 5.55, 0.12, 0.08, kit.flesh, 0.3, { clip: id.skin });
   }
+  r.glazeEllipse(x + 4.2, y + 4.2, 1.1, 0.8, kit.flesh, 0.2, [g]);
+  r.glazeEllipse(x + 3.6, y - 0.4, 5.6, 1.7, skinRp[1], 0.3, [g]);
+  r.dab(x + 4.35, y + 3.2, 0.3, 0.85, skinRp[4], 0.45, { soft: 0.8, clip: id.skin });
+
+  /** chain of overlay strokes along an arc (degrees, 0 = +x, 90 = down) */
+  const curve = (cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, w0: number, w1: number, col: RGB, al = 1, bulge = 0) => {
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n, t1 = (i + 1) / n, p = rad(a0 + (a1 - a0) * t0), q = rad(a0 + (a1 - a0) * t1);
+      const wd = (t: number) => w0 + (w1 - w0) * t + bulge * Math.sin(t * Math.PI);
+      r.stroke(cx + Math.cos(p) * rx, cy + Math.sin(p) * ry, cx + Math.cos(q) * rx, cy + Math.sin(q) * ry, wd(t0), wd(t1), col, al, { clip: undefined });
+    }
+  };
 
   const eye = (cx: number, cy: number, near: boolean) => {
     const sc = near ? 1 : 0.82;
     const rx = (es === 4 ? 1.9 : es === 3 ? 1.86 : 1.72) * sc;
-    const ry = (es === 3 ? 2.95 : es === 4 ? 1.9 : es === 2 ? 2.4 : es === 1 ? 2.9 : 2.7) * tallK * (near ? 1 : 0.97);
+    const ry = (es === 3 ? 2.95 : es === 4 ? 1.9 : es === 2 ? 2.4 : es === 1 ? 2.9 : 2.7) * tallK * (near ? 1 : 0.97) * (surprised ? 1.06 : 1);
     const inner = near ? 1 : -1; // direction of the nose-side corner
     const outer = -inner;
     switch (pose.eyes) {
       case 'closed': {
-        // a soft happy arc with a lash flick
-        arc(r, cx, cy + 1.0, rx * 1.1, 1.1, 200, 340, 0.36, 0.36, id.ink, 0, g);
-        r.capsule(cx + outer * rx * 1.05, cy + 0.65, cx + outer * (rx + 0.75), cy + 0.2, 0.3, 0.08, id.ink, { ...L, level: 0 });
+        if (happy) curve(cx, cy + 1.1, rx * 1.12, 1.5, 200, 340, 0.2, 0.2, INK, 1, 0.2);
+        else {
+          // a relaxed blink: the lid comes down, lashes rest on the cheek
+          r.glazeEllipse(cx, cy + 0.2, rx * 1.1, ry * 0.7, skinRp[1], 0.32, [g]);
+          curve(cx, cy + 0.5, rx * 1.1, 0.95, 165, 15, 0.18, 0.18, INK, 1, 0.2);
+          for (const k of [0.45, 0.8]) r.stroke(cx + outer * rx * k, cy + 1.35 - k * 0.4, cx + outer * (rx * k + 0.45), cy + 2.0 - k * 0.5, 0.16, 0.05, INK, 1);
+        }
+        r.stroke(cx + outer * rx * 1.05, cy + (happy ? 0.65 : 0.7), cx + outer * (rx + 0.8), cy + 0.25, 0.28, 0.06, INK, 1);
         return;
       }
-      case 'dead':
-        r.line(cx - 1.1, cy - 1.1, cx + 1.1, cy + 1.1, id.ink, 0, { w: 0.6, g });
-        r.line(cx - 1.1, cy + 1.1, cx + 1.1, cy - 1.1, id.ink, 0, { w: 0.6, g });
+      case 'dead': {
+        r.stroke(cx - 1.15, cy - 1.1, cx + 1.15, cy + 1.2, 0.3, 0.3, INK, 1);
+        r.stroke(cx - 1.15, cy + 1.2, cx + 1.15, cy - 1.1, 0.3, 0.3, INK, 1);
         return;
+      }
       case 'wince': {
+        // squeezed shut, with pinch lines and a tear at the near corner
         const d = near ? 1 : -1;
-        r.capsule(cx - d * 1.2, cy - 1.1, cx + d * 0.9, cy + 0.05, 0.38, 0.3, id.ink, { ...L, level: 0 });
-        r.capsule(cx + d * 0.9, cy + 0.05, cx - d * 1.2, cy + 1.1, 0.3, 0.38, id.ink, { ...L, level: 0 });
+        r.glazeEllipse(cx, cy, rx * 1.25, 1.9, skinRp[1], 0.5, [g]);
+        r.stroke(cx - d * 1.35, cy - 1.15, cx + d * 0.95, cy + 0.1, 0.4, 0.3, INK, 1);
+        r.stroke(cx + d * 0.95, cy + 0.1, cx - d * 1.35, cy + 1.2, 0.3, 0.36, INK, 1);
+        r.stroke(cx + d * 1.55, cy - 0.7, cx + d * 1.75, cy + 0.6, 0.14, 0.06, skinRp[0], 0.5);
+        if (near) { r.dab(cx - 1.75, cy + 1.7, 0.42, 0.58, [150, 214, 255], 0.95); r.dab(cx - 1.88, cy + 1.5, 0.14, 0.2, WHITE, 1); }
         return;
       }
     }
@@ -72,89 +104,90 @@ export function drawFace(c: Ctx) {
     const fierce = st.brows === 'angled' || st.brows === 'sharp' ? 0.14 : 0;
     // upper lid line: a straight-ish slanted line for focused / sleepy eyes, else the eye's own top arc
     const lidTop = half ? cy - ry * 0.05 : focus ? cy - ry * 0.55 : es === 2 ? cy - ry * 0.7 : cy - ry * 1.1;
-    const slope = focus ? 0.26 : fierce;
+    const slope = half ? -0.06 : focus ? 0.26 : fierce;
     const lidAt = (lx: number) => lidTop + ((lx - cx) * inner) * slope;
     const keep = (lx: number, ly: number) => ly > lidAt(lx);
-    // eye white (pure, flat)
     r.ellipse(cx, cy, rx, ry, id.eyeWhite, { ...L, level: 4, keep });
-    // big iris filling most of the eye: dark top -> bright bottom (hard cel bands)
+    // everything inside the eye is overlay paint: it layers cleanly at any size
+    const E = { clip: id.eyeWhite };
+    r.dab(cx, cy - ry * 0.45, rx * 1.25, ry * 0.95, [146, 152, 196], 0.5, { ...E, soft: 0.8 }); // the ball turns away under the lid
+    const small = surprised ? 0.88 : 1;
     const ix = cx + rx * 0.14 * (near ? 1 : 0.6), iy = cy + ry * 0.04;
-    const irx = rx * 0.8, iry = ry * 0.92;
-    r.ellipse(ix, iy, irx, iry, iris, { ...L, level: 1.0, clip: id.eyeWhite });
-    r.ellipse(ix, iy + iry * 0.3, irx * 0.92, iry * 0.68, iris, { ...L, level: 2, clip: iris });
-    r.ellipse(ix, iy + iry * 0.62, irx * 0.7, iry * 0.36, iris, { ...L, level: 3.1, clip: iris });
+    const irx = rx * 0.82 * small, iry = ry * 0.93 * small;
+    r.dab(ix, iy, irx, iry, mix(irisRp[0], irisRp[1], 0.35), 1, E);                                   // limbal ring
+    r.dab(ix, iy + iry * 0.06, irx * 0.84, iry * 0.86, mix(irisRp[1], irisBase, 0.45), 1, E);
+    r.dab(ix, iy + iry * 0.52, irx * 0.84, iry * 0.62, irisBase, 1, { ...E, soft: 0.6 });             // light pools at the bottom
+    r.dab(ix, iy + iry * 0.66, irx * 0.62, iry * 0.34, irisRp[4], glowEyes ? 1 : 0.85, { ...E, soft: 0.7 });
+    // fibres
+    for (const a of [40, 68, 112, 140]) r.stroke(ix + Math.cos(rad(a)) * irx * 0.42, iy + Math.sin(rad(a)) * iry * 0.46, ix + Math.cos(rad(a)) * irx * 0.78, iy + Math.sin(rad(a)) * iry * 0.8, 0.09, 0.05, irisRp[1], 0.4, E);
     // pupil: slit for feral / beast looks, round otherwise
     const slit = st.stance === 'feral' || app.headwear === 'ears' && (st.headVariant === 'cat' || st.headVariant === 'fox');
-    if (slit) r.ellipse(ix + 0.04, iy - iry * 0.05, irx * 0.2, iry * 0.72, iris, { ...L, level: 0, clip: iris });
-    else r.ellipse(ix + 0.05, iy - iry * 0.12, irx * 0.48, iry * 0.5, iris, { ...L, level: 0.15, clip: iris });
-    // dark iris rim
-    arc(r, ix, iy, irx * 0.97, iry * 0.97, 0, 360, 0.16, 0.16, iris, 0.3, g, { clip: iris });
-    // lid shadow over the top of the eye
-    for (const cm of [id.eyeWhite, iris]) r.ellipse(cx, lidAt(cx) - ry * 0.15, rx * 1.4, ry * 0.42, cm, { ...L, level: cm === iris ? 0.3 : 2.2, clip: cm, keep });
-    // highlights
+    const dark = mix(irisRp[0], [10, 6, 20], 0.6);
+    if (slit) r.dab(ix + 0.04, iy - iry * 0.02, irx * 0.2, iry * 0.72, dark, 1, E);
+    else r.dab(ix + 0.05, iy - iry * 0.08, irx * 0.44 * small, iry * 0.46 * small, dark, 1, E);
+    // shadow of the upper lid across iris and white
+    r.dab(cx, (half || focus ? lidAt(cx) : cy - ry) + ry * 0.02, rx * 1.35, ry * 0.5, dark, 0.62, { ...E, soft: 0.75 });
+    // catchlights: sky window, a soft bounce opposite, and a pin light
     if (!half) {
-      const hx0 = ix - irx * 0.34, hy0 = iy - iry * 0.32;
-      r.ellipse(hx0, hy0, 0.62 * sc, 0.8 * sc, id.eyeWhite, { ...L, level: 4, keep });
-      if (hiStyle === 1) r.ellipse(ix + irx * 0.38, iy - iry * 0.05, 0.36 * sc, 0.46 * sc, id.eyeWhite, { ...L, level: 4, keep });
-      else r.ellipse(ix + irx * 0.4, iy + iry * 0.5, 0.3 * sc, 0.3 * sc, id.eyeWhite, { ...L, level: 4, keep });
-      if (hiStyle === 2 && es === 3) {
-        const sx = ix + irx * 0.3, sy = iy + iry * 0.28;
-        r.capsule(sx - 0.32 * sc, sy, sx + 0.32 * sc, sy, 0.07, 0.07, id.eyeWhite, { ...L, level: 4 });
-        r.capsule(sx, sy - 0.32 * sc, sx, sy + 0.32 * sc, 0.07, 0.07, id.eyeWhite, { ...L, level: 4 });
-      }
-    }
+      const top = focus ? 0.1 : 0;
+      r.dab(ix - irx * 0.36, iy - iry * (0.36 - top), 0.6 * sc, 0.78 * sc * (focus ? 0.75 : 1), WHITE, 1, { ...E, rot: 14 });
+      if (hiStyle === 1) r.dab(ix + irx * 0.4, iy - iry * 0.02, 0.32 * sc, 0.42 * sc, WHITE, 0.95, E);
+      else r.dab(ix + irx * 0.42, iy + iry * 0.48, 0.3 * sc, 0.3 * sc, WHITE, 0.95, E);
+      if (hiStyle === 2) r.dab(ix - irx * 0.3, iy + iry * 0.42, 0.18 * sc, 0.18 * sc, WHITE, 0.8, E);
+      if (happy || pose.mouth === 'smile') r.dab(ix, iy + iry * 0.72, irx * 0.4, 0.2, WHITE, 0.7, { ...E, soft: 0.6 });
+    } else r.dab(ix - irx * 0.3, iy + iry * 0.3, 0.34 * sc, 0.3 * sc, WHITE, 0.85, E);
+    if (glowEyes) r.glazeEllipse(cx, cy + ry * 0.2, rx * 1.9, ry * 1.35, irisRp[3], 0.16, [g]);
+    // crease of the upper lid
+    if (!focus && !half) curve(cx, cy, rx * 1.12, ry * 1.32, outer < 0 ? 215 : 235, outer < 0 ? 305 : 325, 0.06, 0.06, skinRp[0], 0.4, 0.05);
     // upper lash line: heavy, thicker toward the outer corner, with a winged flick
     const lw = lidW * (near ? 1 : 0.88);
     if (focus || half || fierce) {
       const xa = cx - rx * 1.1, xb = cx + rx * 1.1;
       const wa = inner < 0 ? lw * 1.15 : lw * 0.6, wb = inner < 0 ? lw * 0.6 : lw * 1.15;
-      r.capsule(xa, lidAt(xa) + 0.05, xb, lidAt(xb) + 0.05, wa, wb, id.ink, { ...L, level: 0 });
+      r.stroke(xa, lidAt(xa) + 0.05, xb, lidAt(xb) + 0.05, inner < 0 ? wb : wa, inner < 0 ? wa : wb, INK, 1);
     } else {
       const a0 = outer < 0 ? 175 : 205, a1 = outer < 0 ? 335 : 365;
       const top = es === 2 ? 0.86 : 1.0;
-      arc(r, cx, cy + ry * (1 - top) * 0.5, rx * 1.08, ry * top * 1.02, a0, a1, outer < 0 ? lw * 1.15 : lw * 0.55, outer < 0 ? lw * 0.55 : lw * 1.15, id.ink, 0, g);
+      curve(cx, cy + ry * (1 - top) * 0.5, rx * 1.08, ry * top * 1.02, a0, a1, outer < 0 ? lw * 1.1 : lw * 0.4, outer < 0 ? lw * 0.4 : lw * 1.1, INK, 1, lw * 0.12);
     }
     const ox = cx + outer * rx * 1.05;
     const oy = (focus || half || fierce) ? lidAt(ox) : es === 2 ? cy - ry * 0.35 : cy - ry * 0.45;
-    r.capsule(ox, oy + 0.1, ox + outer * 0.85, oy - 0.55, lw, 0.08, id.ink, { ...L, level: 0 });
+    r.stroke(ox, oy + 0.1, ox + outer * 0.85, oy - 0.55, lw, 0.08, INK, 1);
     for (let i = 0; i < lashN; i++) {
       const t = i / 3;
       const bx = ox - outer * (0.25 + t * 0.6), byy = oy - 0.25 - t * 0.5;
-      r.capsule(bx, byy, bx + outer * 0.6, byy - 0.65, 0.16, 0.05, id.ink, { ...L, level: 0 });
+      r.stroke(bx, byy, bx + outer * 0.6, byy - 0.65, 0.16, 0.05, INK, 1);
     }
-    // lower lid: a short soft line at the outer corner
-    if (lowerLash || es === 3 || es === 1) arc(r, cx, cy, rx * 0.96, ry * 0.98, outer > 0 ? 15 : 120, outer > 0 ? 60 : 165, 0.14, 0.1, id.ink, 0, g);
+    // lower lid: a short soft line at the outer corner, and a damp glint above it
+    if (lowerLash || es === 3 || es === 1) curve(cx, cy, rx * 0.98, ry * 1.0, outer > 0 ? 12 : 118, outer > 0 ? 62 : 168, 0.13, 0.08, mix(INK, skinRp[0], 0.3), 0.9);
   };
   const ey = y + FACE.eyeN[1];
   eye(x + FACE.eyeN[0], ey, true);
   if (!patch) eye(x + FACE.eyeF[0], y + FACE.eyeF[1], false);
 
-  // ---- brows (thickness, angle and arch by style; hair colour)
-  const browM = id.hairDark;
-  const by = (angry ? y - 0.9 : y - 1.55) - (es === 3 ? 0.25 : 0);
+  // ---- brows (thickness, angle and arch by style; hair colour; they act out the eye state)
+  const browC = kit.mats[id.hairDark]!.ramp;
+  const BR = mix(browC[0], browC[1], 0.4);
+  const worried = pose.eyes === 'wince' || pose.eyes === 'dead';
+  const by = (worried ? y - 0.7 : angry ? y - 0.85 : surprised ? y - 2.15 : happy ? y - 1.9 : pose.eyes === 'half' ? y - 1.2 : y - 1.55) - (es === 3 ? 0.25 : 0);
   const B = st.brows;
-  const tiltK = angry ? 0.6 : B === 'angled' ? 0.55 : B === 'sharp' ? 0.25 : B === 'soft' ? -0.25 : -0.15;
+  const tiltK = worried ? -0.75 : angry ? 0.7 : surprised ? -0.3 : B === 'angled' ? 0.55 : B === 'sharp' ? 0.25 : B === 'soft' ? -0.25 : -0.15;
   const wK = B === 'thick' ? 1.38 : B === 'thin' ? 0.55 : B === 'soft' ? 0.85 : 1;
   const brow = (xa: number, xb: number, inner: 'a' | 'b', near: boolean) => {
-    // inner end is the nose side; tilt pulls the inner end down (angry) or up (soft)
+    // inner end is the nose side; tilt pulls the inner end down (angry) or up (soft, worried)
     const ya = by + (inner === 'a' ? tiltK : -0.15), yb = by + (inner === 'b' ? tiltK : -0.1);
-    const w0 = (inner === 'a' ? 0.32 : 0.22) * wK * (near ? 1 : 0.9), w1 = (inner === 'b' ? 0.32 : 0.22) * wK * (near ? 1 : 0.9);
-    if (B === 'soft' || B === 'thin') {
-      // arched
-      const mx = (xa + xb) / 2, my = Math.min(ya, yb) - (B === 'thin' ? 0.45 : 0.3);
-      r.capsule(xa, ya, mx, my, w0, (w0 + w1) / 2, browM, { ...L, level: 0.6 });
-      r.capsule(mx, my, xb, yb, (w0 + w1) / 2, w1, browM, { ...L, level: 0.6 });
-    } else if (B === 'sharp') {
-      // a kinked, tapering brow with a peak toward the outside
-      const kx = inner === 'a' ? xa + (xb - xa) * 0.62 : xa + (xb - xa) * 0.38, ky = by - 0.35;
-      r.capsule(xa, ya, kx, ky, w0, 0.3 * wK, browM, { ...L, level: 0.6 });
-      r.capsule(kx, ky, xb, yb + 0.25, 0.3 * wK, 0.08, browM, { ...L, level: 0.6 });
-    } else {
-      r.capsule(xa, ya, xb, yb, w0, w1, browM, { ...L, level: 0.6 });
-    }
+    const k = near ? 1 : 0.9;
+    const w0 = (inner === 'a' ? 0.36 : 0.14) * wK * k, w1 = (inner === 'b' ? 0.36 : 0.14) * wK * k;
+    const px = B === 'sharp' ? (inner === 'a' ? xa + (xb - xa) * 0.62 : xa + (xb - xa) * 0.38) : (xa + xb) / 2;
+    const arch = B === 'thin' ? 0.45 : B === 'soft' ? 0.3 : B === 'sharp' ? 0.4 : 0.14;
+    const py = (ya + yb) / 2 - arch * (angry ? 0.5 : 1), wm = 0.31 * wK * k;
+    r.stroke(xa, ya, px, py, w0, wm, BR, 1);
+    r.stroke(px, py, xb, yb, wm, w1, BR, 1);
   };
   brow(x - 0.7, x + 2.3, 'b', true);
   brow(x + 5.0, x + 7.2, 'a', false);
+  // knitted brow
+  if (pose.eyes === 'focus') for (const dx of [-0.32, 0.36]) r.stroke(x + 3.75 + dx, y - 0.7, x + 3.75 + dx * 0.8, y + 0.15, 0.1, 0.05, skinRp[0], 0.45, { clip: id.skin });
 
   // ---- marks (placed for the chibi face: eyes at FACE.eyeN / eyeF, cheeks just below them)
   const ink = id.ink;
@@ -230,25 +263,35 @@ export function drawFace(c: Ctx) {
   const mx = x + FACE.mouth[0], my = y + FACE.mouth[1];
   const idleMouth = (['n', 'n', 'smirk', 'flat', 'cat'] as const)[(seed >>> 7) % 5];
   const mood = pose.mouth === 'n' ? (st.stance === 'swagger' ? 'smirk' : st.stance === 'feral' ? 'fang' : idleMouth) : pose.mouth;
+  const MOUTH = kit.mats[id.mouth]!.ramp[0];
+  /** open mouth: dark depth, tongue catching light, upper teeth, a warm lower lip */
+  const mouthHole = (cx: number, cy: number, rx: number, ry: number, top: number, fangs: boolean) => {
+    const E = { clip: id.mouth };
+    r.ellipse(cx, cy, rx, ry, id.mouth, { ...L, level: 0, keep: (_lx, ly) => ly > top });
+    r.dab(cx + 0.05, cy + ry * 0.78, rx * 0.78, ry * 0.5, [226, 92, 104], 1, E);
+    r.dab(cx - rx * 0.15, cy + ry * 0.6, rx * 0.35, ry * 0.16, [255, 170, 170], 0.8, { ...E, soft: 0.6 });
+    r.dab(cx, top, rx * 0.86, ry * (fangs ? 0.24 : 0.2), [252, 248, 242], 1, E);
+    if (fangs) for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) r.dab(cx + sd * rx * 0.56, top + 0.15 + i * 0.2, 0.25 - i * 0.06, 0.2, [252, 248, 242], 1, E);
+    r.stroke(cx - rx * 0.4, cy + ry + 0.32, cx + rx * 0.4, cy + ry + 0.32, 0.14, 0.12, kit.flesh, 0.45, { clip: id.skin, soft: 0.6 });
+  };
   switch (mood) {
     case 'open':
-      r.ellipse(mx, my + 0.15, 0.85, 0.8, id.mouth, { ...L, level: 0, keep: (_lx, ly) => ly > my - 0.45 });
-      r.ellipse(mx + 0.1, my + 0.62, 0.55, 0.3, id.tongue, { ...L, level: 2, clip: id.mouth });
+      mouthHole(mx, my + 0.2, 0.95, 0.95, my - 0.55, false);
       break;
     case 'roar':
-      r.ellipse(mx, my + 0.5, 1.25, 1.3, id.mouth, { ...L, level: 0, keep: (_lx, ly) => ly > my - 0.6 });
-      r.ellipse(mx + 0.1, my + 1.2, 0.8, 0.45, id.tongue, { ...L, level: 2, clip: id.mouth });
-      r.poly([mx - 0.9, my - 0.35, mx - 0.5, my - 0.35, mx - 0.7, my + 0.45], id.white, { ...L, level: 3.5 });
-      r.poly([mx + 0.5, my - 0.35, mx + 0.9, my - 0.35, mx + 0.7, my + 0.45], id.white, { ...L, level: 3.5 });
+      mouthHole(mx, my + 0.5, 1.45, 1.55, my - 0.75, true);
       break;
     case 'grit':
-      r.ellipse(mx, my, 1.15, 0.58, id.mouth, { ...L, level: 0 });
-      r.ellipse(mx, my - 0.06, 0.92, 0.34, id.white, { ...L, level: 3.5, clip: id.mouth });
-      r.line(mx - 1.4, my - 0.5, mx + 0.6, my - 0.5, id.mouth, 0, { w: 0.14, g });
+      r.ellipse(mx, my, 1.35, 0.72, id.mouth, { ...L, level: 0 });
+      r.dab(mx, my - 0.02, 1.12, 0.5, [250, 246, 240], 1, { clip: id.mouth });
+      r.stroke(mx - 1.1, my + 0.02, mx + 1.1, my + 0.02, 0.07, 0.07, MOUTH, 0.75, { clip: id.mouth });
+      for (const dx of [-0.6, -0.05, 0.5]) r.stroke(mx + dx, my - 0.5, mx + dx, my + 0.5, 0.06, 0.06, MOUTH, 0.45, { clip: id.mouth });
+      r.stroke(mx - 1.45, my - 0.4, mx - 1.65, my + 0.35, 0.1, 0.05, skinRp[0], 0.6);
       break;
     case 'smile':
-      r.ellipse(mx, my - 0.05, 0.8, 0.55, id.mouth, { ...L, level: 0, keep: (_lx, ly) => ly > my - 0.15 });
-      r.ellipse(mx + 0.05, my + 0.25, 0.45, 0.22, id.tongue, { ...L, level: 2, clip: id.mouth });
+      mouthHole(mx, my - 0.3, 1.1, 1.1, my - 0.3, false);
+      r.stroke(mx - 1.1, my - 0.32, mx - 1.4, my - 0.58, 0.13, 0.05, MOUTH, 0.9);
+      r.stroke(mx + 1.1, my - 0.32, mx + 1.4, my - 0.58, 0.13, 0.05, MOUTH, 0.9);
       break;
     case 'smirk': // lopsided grin
       r.capsule(mx - 0.8, my - 0.05, mx + 0.4, my + 0.15, 0.13, 0.15, id.mouth, { ...L, level: 0.3 });

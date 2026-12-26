@@ -44,7 +44,9 @@ export function renderPose(kit: Kit, look: LookInput, pose: Pose, seed: number, 
     const { c, x } = fresh();
     // pivot at the torso so the body lands lying on the ground line
     // (chibi body: the big head's back rests on the ground line)
-    x.translate(ANCHOR_X + 4, ANCHOR_Y - 11.5);
+    // (mid-fall the torso rides over the heels, so nothing sinks below the ground)
+    const a = (Math.abs(pose.rot) * Math.PI) / 180, s = Math.sin(a);
+    x.translate(ANCHOR_X + 4 * s, ANCHOR_Y - 15 * Math.cos(a) - 4 * s - 7.5 * s ** 4);
     x.rotate((pose.rot * Math.PI) / 180);
     x.drawImage(cv, -ANCHOR_X, -(ANCHOR_Y - 15), FRAME_W, FRAME_H);
     cv = c;
@@ -75,7 +77,8 @@ export function renderPose(kit: Kit, look: LookInput, pose: Pose, seed: number, 
   return tagRes(cv, K);
 }
 
-export const SHEET_COLS = 10;
+/** Keeps a sheet of up to ~220 frames under 4096 texels a side at res 4 (a frame is 192×256 there). */
+export const SHEET_COLS = 14;
 
 /** Frame layout of a character sheet (no painting). */
 export function planCharacterSheet(look: LookInput) {
@@ -107,6 +110,6 @@ export function buildCharacterSheet(look: LookInput, res = artRes()): CharacterS
   return { canvas, frameW: FRAME_W, frameH: FRAME_H, anims: P.anims, kit: P.kit };
 }
 
-export function frameRect(i: number, cols = 10): [number, number, number, number] {
+export function frameRect(i: number, cols = SHEET_COLS): [number, number, number, number] {
   return [(i % cols) * FRAME_W, Math.floor(i / cols) * FRAME_H, FRAME_W, FRAME_H];
 }

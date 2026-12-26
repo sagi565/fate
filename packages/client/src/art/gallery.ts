@@ -114,13 +114,13 @@ function animInspector() {
 
 function heroSection() {
   const pick = (new URLSearchParams(location.search).get('hero') ?? '0,1,2,3,4,5,6,7').split(',').map(Number);
-  const row = section('Hero view (x8, idle frame 0 + attack frame 2)');
+  const row = section('Hero view (x8, idle frame 0 + attack frame 3)');
   const mod = JSON.parse(new URLSearchParams(location.search).get('mod') ?? '{}') as Partial<Appearance>;
   for (const i of pick) {
     const s0 = SAMPLES[i]; if (!s0) continue;
     const s = { ...s0, look: { ...s0.look, appearance: { ...s0.look.appearance, ...mod } } };
     const sheet = buildCharacterSheet(s.look);
-    for (const [a, k] of [['idle', 0], ['attack', 2]] as const) {
+    for (const [a, k] of [['idle', 0], ['attack', 3]] as const) {
       const c = document.createElement('canvas');
       c.width = 48 * 8; c.height = 64 * 8; c.className = 'stage';
       const x = c.getContext('2d')!; x.imageSmoothingEnabled = true;

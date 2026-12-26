@@ -18,7 +18,7 @@ import { lastMapEnter, type MapEnter } from '../session';
 import { Backdrop } from '../world/backdrop';
 import { CameraDirector, pinToScreen } from '../world/camera';
 import { Dust } from '../world/dust';
-import { DropEntity, MobEntity, NpcEntity, PlayerEntity, type BodyAnim } from '../world/entities';
+import { DropEntity, MobEntity, NpcEntity, PlayerEntity, type BodyAnim, type FrameInfo } from '../world/entities';
 import { poseAnimFor } from '../../fx/style';
 import { Keyboard, type Action } from '../world/input';
 import { SnapshotClock } from '../world/interp';
@@ -38,6 +38,14 @@ const AIM_MOUSE_MS = 2500;
 const MOB_NAME_MS = 3500;
 const TRANSITION_OUT_MS = 220;
 const TRANSITION_IN_MS = 420;
+/** Faster than any run: only dashes leave afterimages. */
+const DASH_SPEED = 320;
+const GHOST_SPACING = 15;
+/** Dust takes the colour of what is walked on. */
+const DUST_COLOR: Partial<Record<MapDef['biome'], number>> = {
+  meadow: 0xe6dcb4, forest: 0xd2c8a0, city: 0xded8d0, desert: 0xf0d8a0, snow: 0xffffff,
+  volcano: 0xa89088, ruins: 0xd4ccb8, sky: 0xffffff, abyss: 0xa89cc0, palace: 0xe8dcc8,
+};
 
 export class WorldScene extends Phaser.Scene {
   private ctx!: GameContext;
@@ -83,6 +91,10 @@ export class WorldScene extends Phaser.Scene {
   private deathShown = false;
   private bannerPending = false;
   private plateOffsets = new Map<string, number>();
+  /** FX clock rate of the last frame (about 0 during hit-stop). */
+  private motionScale = 1;
+  /** One reused record: filled per actor, read at once by its render(). */
+  private frame: FrameInfo = { now: 0, dt: 0, motionDt: 0, groundY: 0, vx: 0, vy: 0, grounded: true, held: false, limp: false };
 
   constructor() { super('world'); }
 
@@ -224,6 +236,7 @@ export class WorldScene extends Phaser.Scene {
     }
 
     const mapDef = m.map;
+    this.dust.color = DUST_COLOR[mapDef.biome] ?? 0xe8e0d0;
     mods.fxExtras.setLocalPlayer?.(m.youId);
     mods.fxExtras.setGroundProbe?.((x, y) => surfaceBelow(mapDef, x, y));
 
@@ -260,6 +273,7 @@ export class WorldScene extends Phaser.Scene {
     for (const e of this.drops.values()) e.destroy();
     this.players.clear(); this.mobs.clear(); this.npcs.clear(); this.drops.clear();
     this.mobLastHit.clear();
+    this.dust.clear();
     this.self = null;
     this.mapView?.destroy();
     this.mapView = null;
@@ -309,6 +323,9 @@ export class WorldScene extends Phaser.Scene {
     for (const m of s.mobs) {
       seenMobs.add(m.id);
       let e = this.mobs.get(m.id);
+      const dead = m.hp <= 0 || m.anim === 'dead';
+      // The server lists a corpse for a while: let its death play out once instead of rebuilding it.
+      if (dead && (!e || e.leaving)) continue;
       if (!e || e.leaving) {
         if (e) { e.destroy(); }
         e = new MobEntity(this, mods.art, m, this.mobDefs.get(m.mobId));
@@ -317,9 +334,9 @@ export class WorldScene extends Phaser.Scene {
       }
       e.snap = m;
       e.track.push({ t: s.time, x: m.x, y: m.y, vx: m.vx, vy: 0 });
-      if (m.hp <= 0 || m.anim === 'dead') e.kill(this.time.now);
+      if (dead) e.kill();
     }
-    for (const [id, e] of this.mobs) if (!seenMobs.has(id)) e.kill(this.time.now);
+    for (const [id, e] of this.mobs) if (!seenMobs.has(id)) e.kill();
 
     // Drops ----------------------------------------------------------------------
     const seenDrops = new Set<string>();
@@ -370,6 +387,7 @@ export class WorldScene extends Phaser.Scene {
       if (e.heal) continue;
       const mob = this.mobs.get(e.targetId);
       if (mob) this.mobLastHit.set(e.targetId, now);
+      this.recoil(e, mob);
       // The FX engine flashes sprites itself; the placeholder does not.
       if (!mods.real.fx) { mob?.flash(now); this.players.get(e.targetId)?.flash(now); }
       if (e.targetId === myId) {
@@ -382,6 +400,21 @@ export class WorldScene extends Phaser.Scene {
     }
     safe(() => mods.fx.damage(m.events), undefined);
     if (heavy && !mods.real.fx) safe(() => mods.fx.shake(heavy * 1.2, 140), undefined);
+  }
+
+  /** Presentation only: bend the struck body away from whoever hit it. */
+  private recoil(e: Extract<S2C, { t: 'damage' }>['events'][number], mob: MobEntity | undefined): void {
+    if (e.amount <= 0) return;
+    const target = mob ?? this.players.get(e.targetId);
+    if (!target || target.leaving) return;
+    const src = this.players.get(e.sourceId) ?? this.mobs.get(e.sourceId);
+    const dx = target.x - (src ? src.x : e.x);
+    const dir: Facing = Math.abs(dx) > 1 ? (dx > 0 ? 1 : -1) : target.facing > 0 ? -1 : 1;
+    // Poison ticks nudge, real blows shove, crits throw.
+    const share = e.amount / Math.max(1, target.snap.maxHp);
+    const power = Math.min(1.2, 0.35 + share * 3) * (e.crit ? 1.45 : 1);
+    if (mob) mob.hit(dir, power);
+    else target.motion.hit(dir, power * 0.8, 1);
   }
 
   private onSkillFx(m: Extract<S2C, { t: 'skillFx' }>): void {
@@ -402,7 +435,7 @@ export class WorldScene extends Phaser.Scene {
     const mob = this.mobs.get(m.entityId);
     if (mob) {
       safe(() => mods.fx.death(mob.x, mob.y, mob.color), undefined);
-      mob.kill(this.time.now);
+      mob.kill();
       if (m.killerId === store.get().myId && mob.def?.boss) this.director.zoomPunch(0.08);
       return;
     }
@@ -617,7 +650,8 @@ export class WorldScene extends Phaser.Scene {
     safe(() => mods.fx.update(time, dt), undefined);
     // Hit-stop: freeze sprite animation frames with the FX clock (movement stays server-true).
     const ts = mods.fxExtras.timeScale ? safe(() => mods.fxExtras.timeScale!(), 1) : 1;
-    this.anims.globalTimeScale = Phaser.Math.Clamp(ts, 0, 1);
+    this.motionScale = Phaser.Math.Clamp(ts, 0, 1);
+    this.anims.globalTimeScale = this.motionScale;
     this.updateRespawnHint(time);
   }
 
@@ -640,8 +674,8 @@ export class WorldScene extends Phaser.Scene {
     pred.update(dt, controls, map, (input) => { if (!pred.frozen) this.ctx.store.send({ t: 'input', input }); });
 
     for (const ev of pred.events) {
-      if (ev === 'jump') { this.dust.jump(pred.prev.x, pred.prev.y); safe(() => this.ctx.mods.audio.sfx('jump'), undefined); }
-      if (ev === 'land') { this.dust.land(pred.body.x, pred.body.y, 1); safe(() => this.ctx.mods.audio.sfx('land'), undefined); }
+      if (ev === 'jump') { safe(() => this.ctx.mods.audio.sfx('jump'), undefined); }
+      if (ev === 'land') { safe(() => this.ctx.mods.audio.sfx('land'), undefined); }
     }
     pred.events.length = 0;
 
@@ -655,12 +689,48 @@ export class WorldScene extends Phaser.Scene {
     else if (this.override && now < this.override.until) anim = this.override.anim;
     else anim = physAnim(b);
     if (this.override && now >= this.override.until) this.override = null;
-    self.render(now, dt, anim, b.grounded || b.rope >= 0);
+    const f = this.frameFor(now, dt, self);
+    f.vx = b.vx; f.vy = b.vy; f.grounded = b.grounded; f.held = b.rope >= 0; f.limp = this.dead;
+    self.render(f, anim);
+    this.groundFx(self, f);
+    if (self.motion.landed) this.director.land(self.motion.landed);
     // Pause the climb cycle while hanging still.
     if (anim === 'climb') { if (Math.abs(b.vy) < 1) self.sprite.anims.pause(); else self.sprite.anims.resume(); }
-    this.dust.run(b.x, b.y, b.vx, b.grounded, dt);
 
-    this.director.update(dt, pos.x, pos.y, this.facing, b.vx, b.grounded || b.rope >= 0);
+    this.director.update(dt, pos.x, pos.y, this.facing, b.vx, b.vy, b.grounded || b.rope >= 0);
+  }
+
+  /** Resets the shared frame record for an actor whose x/y are already set. */
+  private frameFor(now: number, dt: number, e: PlayerEntity | MobEntity | NpcEntity): FrameInfo {
+    const f = this.frame;
+    e.observe(dt);
+    f.now = now; f.dt = dt; f.motionDt = dt * this.motionScale;
+    f.vx = e.seen.vx; f.vy = e.seen.vy;
+    f.grounded = true; f.held = false; f.limp = false;
+    f.groundY = surfaceBelow(this.map!, e.x, e.y - 3);
+    return f;
+  }
+
+  /** Dust and dash afterimages of a player; off-screen ones raise none. */
+  private groundFx(e: PlayerEntity, f: FrameInfo): void {
+    const m = e.motion;
+    const view = this.cameras.main.worldView;
+    const prevX = e.trailX, prevY = e.trailY;
+    e.trailX = e.x; e.trailY = e.y;
+    if (e.x < view.x - 40 || e.x > view.right + 40 || e.y < view.y - 20 || e.y > view.bottom + 80) { e.trailGap = 0; return; }
+    if (m.landed) this.dust.land(e.x, e.y, m.landed);
+    if (m.tookOff) this.dust.jump(e.x, e.y, f.vx);
+    if (m.skidded) this.dust.skid(e.x, e.y, f.vx ? -Math.sign(f.vx) : e.facing);
+    else if (e.stepped) this.dust.step(e.x, e.y, f.vx);
+
+    const dx = e.x - prevX, dy = e.y - prevY;
+    const dist = Math.abs(dx);
+    // Spaced by distance, not by frame, so the trail looks the same at any frame rate.
+    if (f.dt > 0 && dist < 160 && dist > (DASH_SPEED * f.dt) / 1000) {
+      let at = GHOST_SPACING - e.trailGap;
+      for (; at <= dist; at += GHOST_SPACING) this.dust.ghost(e.sprite, prevX + (dx * at) / dist, prevY + (dy * at) / dist, e.glowTint);
+      e.trailGap = dist - (at - GHOST_SPACING);
+    } else e.trailGap = 0;
   }
 
   private renderRemotes(now: number, dt: number): void {
@@ -674,7 +744,13 @@ export class WorldScene extends Phaser.Scene {
       }
       e.facing = e.snap.facing;
       const anim = e.overrideAnim && now < e.overrideUntil && e.snap.anim !== 'dead' ? e.overrideAnim : e.snap.anim;
-      e.render(now, dt, anim, anim !== 'jump' && anim !== 'fall');
+      const f = this.frameFor(now, dt, e);
+      f.held = e.snap.anim === 'climb';
+      // An attack anim hides jump/fall, so trust the real height; rising through a platform is not standing.
+      f.grounded = !f.held && f.groundY - e.y < 2 && f.vy > -60;
+      f.limp = anim === 'dead';
+      e.render(f, anim);
+      this.groundFx(e, f);
     }
     for (const [id, m] of this.mobs) {
       if (!m.leaving && m.track.latest) {
@@ -683,10 +759,12 @@ export class WorldScene extends Phaser.Scene {
         m.facing = m.snap.facing;
       }
       const showName = now - (this.mobLastHit.get(id) ?? -1e9) < MOB_NAME_MS;
-      if (!m.render(now, dt, showName)) { m.destroy(); this.mobs.delete(id); this.mobLastHit.delete(id); }
+      const f = this.frameFor(now, dt, m);
+      f.grounded = !m.flying;
+      if (!m.render(f, showName)) { m.destroy(); this.mobs.delete(id); this.mobLastHit.delete(id); }
     }
     const px = this.self ? this.self.x : null;
-    for (const n of this.npcs.values()) n.render(now, dt, px);
+    for (const n of this.npcs.values()) n.render(this.frameFor(now, dt, n), px);
     for (const [id, d] of this.drops) if (!d.render(now, dt)) { d.destroy(); this.drops.delete(id); }
     this.layoutPlates(dt);
   }

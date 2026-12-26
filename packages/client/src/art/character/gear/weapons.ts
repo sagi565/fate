@@ -5,7 +5,7 @@
 // u, v) — u along the weapon (+ toward the tip), v across.
 // ---------------------------------------------------------------------------
 import type { V2 } from '../ctx';
-import { along, rpoly, rad, starPts, lockPts } from '../ctx';
+import { along, rpoly, rad, starPts, lockPts, flow, streamer } from '../ctx';
 import type { GCtx } from './body';
 import { gem } from './body';
 
@@ -16,6 +16,45 @@ function wp(c: GCtx, u0: number, pts: number[], s = 1): number[] {
   const out: number[] = [];
   for (let i = 0; i < pts.length; i += 2) out.push(...along(h, pose.wpn, u0 + pts[i] * s, pts[i + 1] * s));
   return out;
+}
+
+/**
+ * Ground steel: two bevels meeting at the ridge (v = 0), brighter and cleaner with rank, crossed by a
+ * glint whose place depends on the weapon's angle, so it runs along the blade as it swings.
+ */
+function steel(c: GCtx, L: number, W: number): (x: number, y: number) => number {
+  const { S, pose, gk } = c, t = gk.gear.tier;
+  const a = rad(pose.wpn), ux = Math.sin(a), uy = -Math.cos(a), hx = S.hF[0], hy = S.hF[1];
+  // the bevel turned to the key light (up-left) is the bright one
+  const lit = Math.cos(a) * -0.55 + Math.sin(a) * -0.62 > 0 ? 1 : -1;
+  const pos = L * glintAt(c), wide = 0.7 + t * 0.16, hi = 0.7 + t * 0.022, lo = 0.4 + t * 0.012;
+  return (x, y) => {
+    const dx = x - hx, dy = y - hy, u = dx * ux + dy * uy, v = -dx * uy + dy * ux;
+    const edge = Math.min(1, Math.abs(v) / W);
+    const s = v * lit > 0 ? hi + edge * 0.05 : lo + edge * 0.14;
+    const g = Math.max(0, 1 - Math.abs(u - pos - v * 0.8) / wide);
+    return s + g * (0.1 + t * 0.06);
+  };
+}
+/** 0..1 along the weapon; smooth in every pose channel. */
+const glintAt = (c: GCtx) => 0.55 + 0.4 * Math.sin(rad(c.pose.wpn) * 1.6 + c.pose.sway * 0.35 + c.pose.lean * 2);
+
+/** Scythe blade: dark flat, bright ground edge, a glint sliding along the curve. */
+function crescent(c: GCtx, t: V2, ang: number, bs: number): (x: number, y: number) => number {
+  const a = rad(ang), ux = Math.sin(a), uy = -Math.cos(a), k = c.gk.gear.tier, pos = 0.25 + glintAt(c) * 0.6;
+  return (x, y) => {
+    const dx = x - t[0], dy = y - t[1], u = dx * ux + dy * uy, q = Math.max(0, (dx * uy - dy * ux) / (14 * bs));
+    const mid = -0.55 - q * 1.6 - q * q * 4.2;
+    return (u < mid - 0.5 ? 0.74 + k * 0.02 : 0.42 + q * 0.12) + Math.max(0, 1 - Math.abs(q - pos + (u - mid) * 0.03) / 0.09) * (0.1 + k * 0.05);
+  };
+}
+
+/** Four-point sparkle + soft halo, the reward of high-rank metal. */
+function glint(c: GCtx, x: number, y: number, s: number) {
+  const { r } = c, W: [number, number, number] = [255, 255, 255];
+  r.dab(x, y, s * 1.5, s * 1.5, W, 0.45, { soft: 1 });
+  r.stroke(x, y, x + s * 2, y - s * 0.3, s * 0.28, 0.04, W, 0.95); r.stroke(x, y, x - s * 2, y + s * 0.3, s * 0.28, 0.04, W, 0.95);
+  r.stroke(x, y, x + s * 0.3, y + s * 2, s * 0.28, 0.04, W, 0.95); r.stroke(x, y, x - s * 0.3, y - s * 2, s * 0.28, 0.04, W, 0.95);
 }
 
 export function drawGearWeapon(c: GCtx) {
@@ -43,11 +82,13 @@ export function drawGearWeapon(c: GCtx) {
         : [1, -W, L * 0.84, -W, L, 0, L * 0.84, W, 1, W];
       if (o >= 3) bladePts.splice(4, 0, L * 0.45, -W - 0.7, L * 0.52, -W);
       const bg = r.newGroup();
-      r.poly(rpoly(h, a, bladePts), M.blade, { g: bg });
+      r.poly(rpoly(h, a, bladePts), M.blade, { g: bg, sh: steel(c, L, W) });
       // fuller (glowing rune core at A/S) + edge light
       r.capsule(...P(2.4), ...P(L * 0.72), o >= 2 ? 0.38 : 0.22, 0.14, glow ? M.rune : M.blade, { clip: M.blade, line: -1, level: glow ? undefined : 1 });
       r.capsule(...P(1.5, -W * 0.72), ...P(L * 0.84, -W * 0.72), 0.16, 0.1, M.blade, { clip: M.blade, line: -1, level: 4 });
       if (o >= 3) for (const u of [0.32, 0.5, 0.66]) r.poly(starPts(...P(L * u), 0.5, 0.18, 4, -90 + a), M.energyCore, { clip: M.rune, line: -1 });
+      if (gear.tier >= 3) glint(c, ...P(L * glintAt(c), -W * 0.5), 0.35 + gear.tier * 0.09);
+      if (gear.tier === 0) for (const u of [0.35, 0.6]) r.stroke(...P(L * u, W), ...P(L * u + 0.5, W * 0.35), 0.16, 0.05, kit.mats[id.ink]!.ramp[1], 0.6); // nicks of a worn starter blade
       // guard
       const gg = r.newGroup();
       if (o === 0) r.poly(rpoly(h, a, [0.3, -2.6, 1.3, -2.6, 1.3, 2.6, 0.3, 2.6]), id.metal, { g: gg });
@@ -106,11 +147,19 @@ export function drawGearWeapon(c: GCtx) {
       if (glow) r.ellipse(T[0], T[1], orbR + 1.0, orbR + 1.0, M.energy, { g: r.newGroup(), line: -1 });
       r.ellipse(T[0], T[1], orbR, orbR, glow ? M.gemE : M.gem, { g: r.newGroup() });
       r.px(T[0] - orbR * 0.4, T[1] - orbR * 0.45, glow ? M.gemE : M.gem, 4, { r: orbR * 0.3 });
+      // depth inside the orb: light caught opposite the highlight, a swirl that turns with the staff
+      if (o >= 1) {
+        const rp = r.mats[glow ? M.gemE : M.gem]!.ramp, q = rad(a * 2 + pose.sway * 20);
+        r.dab(T[0] + orbR * 0.25, T[1] + orbR * 0.3, orbR * 0.62, orbR * 0.55, rp[4], 0.55, { soft: 1 });
+        r.stroke(T[0] + Math.cos(q) * orbR * 0.6, T[1] + Math.sin(q) * orbR * 0.6, T[0] - Math.cos(q) * orbR * 0.35, T[1] - Math.sin(q) * orbR * 0.35, 0.12, 0.3, rp[1], 0.45, { soft: 0.8 });
+        r.dab(T[0] - orbR * 0.38, T[1] - orbR * 0.42, orbR * 0.3, orbR * 0.22, [255, 255, 255], 0.95, { rot: -35 });
+      }
+      if (gear.tier >= 4) glint(c, T[0] - orbR * 0.4, T[1] - orbR * 0.45, 0.3 + gear.tier * 0.08);
       // ribbon tassel under the head
       if (o >= 2) {
         const b = P(top - 1.4, -1.0);
-        r.capsule(b[0], b[1], b[0] - 1.4 - pose.sway * 0.5, b[1] + 3.4, 0.45, 0.35, id.acc, { g: r.newGroup() });
-        r.capsule(b[0], b[1], b[0] - 0.2 - pose.sway * 0.4, b[1] + 4.2, 0.45, 0.35, id.acc, { g: r.newGroup(), bias: -0.1 });
+        streamer(r, flow(b[0], b[1], 3.8, 0.4, pose.sway, pose.lift, { N: 5 }), 0.35, 0.55, id.acc, { g: r.newGroup() });
+        streamer(r, flow(b[0], b[1], 4.6, 0.05, pose.sway, pose.lift, { N: 5 }), 0.35, 0.55, id.acc, { g: r.newGroup(), bias: -0.1 });
       }
       break;
     }
@@ -130,7 +179,7 @@ export function drawGearWeapon(c: GCtx) {
       const pts: number[] = [];
       for (let i = 0; i <= 8; i++) { const k = i / 8; pts.push(...along(t, a, 1.5 - k * 2 - k * k * 5, -k * 15 * bs)); }
       for (let i = 8; i >= 0; i--) { const k = i / 8; pts.push(...along(t, a, -2.6 - k * 1.2 - k * k * 3.4, -k * 13 * bs)); }
-      r.poly(pts, M.blade, { g: r.newGroup() });
+      r.poly(pts, M.blade, { g: r.newGroup(), sh: crescent(c, t, a, bs) });
       // spine trim along the back + glowing edge
       if (o >= 2) {
         const sp: number[] = [];
@@ -141,6 +190,7 @@ export function drawGearWeapon(c: GCtx) {
       const ed: number[] = [];
       for (let i = 1; i <= 7; i++) { const k = i / 8; ed.push(...along(t, a, -2.2 - k * 1.2 - k * k * 3.4, -k * 13 * bs)); }
       for (let i = 0; i + 3 < ed.length; i += 2) r.capsule(ed[i], ed[i + 1], ed[i + 2], ed[i + 3], 0.22, 0.22, glow ? M.rune : M.blade, { clip: M.blade, line: -1, level: glow ? undefined : 4 });
+      if (gear.tier >= 3) { const k = 0.25 + glintAt(c) * 0.6; glint(c, ...along(t, a, -1.4 - k * 1.6 - k * k * 4.2, -k * 14 * bs), 0.35 + gear.tier * 0.09); }
       // collar + counter spike
       if (o >= 1) r.poly(rpoly(t, a, [-1, -1.6, 2.4, -1.4, 3.4, 0, 2.4, 1.4, -1, 1.6]), M.trim, { g: r.newGroup() });
       if (o >= 2) {
@@ -160,6 +210,7 @@ export function drawGearWeapon(c: GCtx) {
       if (o >= 2) for (const sd of [-1, 1]) r.poly(wp(c, u0, [hl * 0.2, sd * hw, hl * 0.5, sd * (hw + 3.2 * hs2), hl * 0.95, sd * (hw + 2.2 * hs2), hl * 0.8, sd * hw]), M.trim, { g: r.newGroup() });
       const hg = r.newGroup();
       r.poly(wp(c, u0, [0, -hw, hl, -hw, hl, hw, 0, hw]), o === 0 ? id.metal : M.blade, { g: hg });
+      if (gear.tier >= 3) glint(c, ...P(u0 + hl * 0.8, -hw * 0.55), 0.35 + gear.tier * 0.08);
       // end caps
       if (o >= 1) for (const sd of [-1, 1]) r.poly(wp(c, u0, [-0.4, sd * hw, hl + 0.4, sd * hw, hl + 0.4, sd * (hw - 1.3), -0.4, sd * (hw - 1.3)]), M.trim, { g: r.newGroup() });
       // centre band + gem / rune
@@ -287,7 +338,13 @@ function drawStar(c: GCtx, x: number, y: number, R: number, ang: number) {
     pts.push(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
   }
   if (o >= 3) r.ellipse(x, y, R * 0.95, R * 0.95, gk.m.energy, { g: r.newGroup(), line: -1 });
-  r.poly(pts, gk.m.blade, { g: c.G.wpn });
+  // every arm is a ridge: one facet lit, one in shade
+  const step = 360 / n;
+  r.poly(pts, gk.m.blade, { g: c.G.wpn, sh: (px, py) => {
+    const d = (((Math.atan2(py - y, px - x) * 180) / Math.PI - ang) % step + step * 1.5) % step - step / 2;
+    return d > 0 ? 0.42 + Math.hypot(px - x, py - y) * 0.03 : 0.8;
+  } });
+  if (gk.gear.tier >= 3) glint(c, x + Math.cos(rad(ang + 180)) * R * 0.62, y + Math.sin(rad(ang + 180)) * R * 0.62, 0.3 + gk.gear.tier * 0.07);
   if (o >= 1) {
     r.ellipse(x, y, R * 0.36, R * 0.36, gk.m.trim, { g: r.newGroup() });
     if (o >= 2) gem(c, x, y, R * 0.2, r.newGroup(), false);

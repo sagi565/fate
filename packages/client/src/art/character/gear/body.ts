@@ -8,7 +8,8 @@
 // ---------------------------------------------------------------------------
 import { rng } from '../../core/rng';
 import type { Ctx, V2, Side } from '../ctx';
-import { lockPts as lockPts0, ribbon, starPts, rad } from '../ctx';
+import { lockPts as lockPts0, starPts, rad, flow, panel, streamer, crease } from '../ctx';
+import type { Raster } from '../../core/raster';
 
 /** Gear feathers / blades: fewer polygon points than hair locks (cheaper, same look at sprite size). */
 const lockPts = (x0: number, y0: number, x1: number, y1: number, w: number, bend: number, tipW = 0) => lockPts0(x0, y0, x1, y1, w, bend, tipW, 5);
@@ -19,13 +20,13 @@ export type GCtx = Ctx & { gk: GearKit };
 
 // ------------------------------------------------------------------ helpers
 /** Points along a hem from a to b (exclusive of a, inclusive of b), patterned by edge style. */
-export function hemPts(ax: number, ay: number, bx: number, by: number, edge: GearEdge, amp: number, seg: number, seed = 1): number[] {
+export function hemPts(ax: number, ay: number, bx: number, by: number, edge: GearEdge, amp: number, seg: number, seed = 1, dir?: V2): number[] {
   const out: number[] = [];
   const R = rng(seed);
   const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
-  // "down" normal of the hem (perpendicular, pointing to +y side)
+  // "down" normal of the hem (perpendicular, pointing along `dir`, by default to the +y side)
   let nx = -dy / L, ny = dx / L;
-  if (ny < 0) { nx = -nx; ny = -ny; }
+  if (dir ? nx * dir[0] + ny * dir[1] < 0 : ny < 0) { nx = -nx; ny = -ny; }
   const P = (t: number, o: number) => out.push(ax + dx * t + nx * o, ay + dy * t + ny * o);
   for (let i = 0; i < seg; i++) {
     const t0 = i / seg, t1 = (i + 1) / seg, tm = (t0 + t1) / 2, w = t1 - t0;
@@ -51,10 +52,10 @@ function blade(c: GCtx, x0: number, y0: number, x1: number, y1: number, w: numbe
   c.r.capsule(mx, my, x1, y1, w, tipW, m, o);
 }
 
-/** A band hugging a polyline (offset by w/2 toward dy), painted only over `clip`. Capsule chain: cheap. */
-function band(c: GCtx, pts: number[], w: number, m: number, clip: number, dy = -1, level?: number) {
-  const h = w / 2, oy = dy * h * 0.9;
-  for (let i = 0; i + 3 < pts.length; i += 2) c.r.capsule(pts[i], pts[i + 1] + oy, pts[i + 2], pts[i + 3] + oy, h, h, m, { clip, line: -1, level });
+/** A band hugging a polyline, shifted by half its width toward `dir` (default up), painted only over `clip`. Capsule chain: cheap. */
+export function band(r: Raster, pts: number[], w: number, m: number, clip: number, dir: V2 = [0, -1], level?: number) {
+  const h = w / 2, l = Math.hypot(dir[0], dir[1]) || 1, ox = (dir[0] / l) * h * 0.9, oy = (dir[1] / l) * h * 0.9;
+  for (let i = 0; i + 3 < pts.length; i += 2) r.capsule(pts[i] + ox, pts[i + 1] + oy, pts[i + 2] + ox, pts[i + 3] + oy, h, h, m, { clip, line: -1, level });
 }
 
 /**
@@ -105,7 +106,11 @@ export function gem(c: GCtx, x: number, y: number, rr: number, g?: number, setti
   const m = gk.gear.glow ? gk.m.gemE : gk.m.gem;
   if (setting) r.ellipse(x, y, rr + 0.38, rr + 0.38, gk.m.trim, { g: g ?? r.newGroup() });
   r.poly([x, y - rr * 1.1, x + rr, y, x, y + rr * 1.1, x - rr, y], m, { g: g ?? r.newGroup(), line: -1 });
-  r.px(x - rr * 0.45, y - rr * 0.5, m, 4, { r: Math.max(0.18, rr * 0.28) });
+  // cut facets: the table line, a lit lower facet, a hot corner
+  const rp = r.mats[m]!.ramp;
+  r.stroke(x - rr * 0.9, y - rr * 0.15, x + rr * 0.9, y - rr * 0.15, 0.09, 0.09, rp[0], 0.35);
+  r.dab(x + rr * 0.2, y + rr * 0.4, rr * 0.4, rr * 0.35, rp[4], 0.6, { soft: 0.8 });
+  r.dab(x - rr * 0.35, y - rr * 0.45, Math.max(0.2, rr * 0.3), Math.max(0.16, rr * 0.2), [255, 255, 255], 0.95, { rot: -30 });
 }
 
 const k01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -264,15 +269,16 @@ function drawBanner(c: GCtx) {
   r.capsule(x1 + 1.2, barY - 0.1, x1 - 6.2, barY + 0.4, 0.38, 0.38, gk.m.trim, { g: r.newGroup() });
   // flag (hangs back from the bar, swallowtail bottom)
   const fl = 8.5, fx0 = x1 - 0.4, fx1 = x1 - 6.0;
-  const wv = Math.sin(pose.y + sw) * 0.6;
-  const pts = [fx0, barY + 0.3, fx1, barY + 0.6, fx1 - sw * 0.8 + wv, barY + fl - lf * 0.4, (fx0 + fx1) / 2 - sw * 0.5, barY + fl - 2.4, fx0 - sw * 0.3 - wv, barY + fl + 0.2 - lf * 0.3];
   const fg = r.newGroup();
-  r.poly(pts, gk.m.tail, { g: fg });
-  // border
-  const inner = [fx0 - 0.8, barY + 1.3, fx1 + 0.8, barY + 1.5, fx1 + 0.6 - sw * 0.8 + wv, barY + fl - 1.6 - lf * 0.4, (fx0 + fx1) / 2 - sw * 0.5, barY + fl - 3.6, fx0 - 0.6 - sw * 0.3 - wv, barY + fl - 1.0 - lf * 0.3];
-  r.poly(pts, gk.m.trim, { clip: gk.m.tail, line: -1 });
-  r.poly(inner, gk.m.tail, { clip: gk.m.trim, line: -1 });
-  const ex = (fx0 + fx1) / 2 - sw * 0.3, ey = barY + fl * 0.42;
+  const L = flow(fx1, barY + 0.6, fl, 0.05, sw, lf, { wave: 0.14, N: 6 }), R = flow(fx0, barY + 0.3, fl, 0.05, sw, lf, { wave: 0.14, N: 6 });
+  const la = L[6], rb = R[6], up: V2 = [L[5][0] - la[0], L[5][1] - la[1]];
+  const hem = [(la[0] + rb[0]) / 2 + up[0] * 1.7, (la[1] + rb[1]) / 2 + up[1] * 1.7];
+  panel(r, L, R, gk.m.tail, { g: fg, folds: 1.2, amp: 0.7, phase: sw * 0.5, hem });
+  const at = (i: number, t: number): V2 => [L[i][0] + (R[i][0] - L[i][0]) * t, L[i][1] + (R[i][1] - L[i][1]) * t];
+  band(r, L.flat(), 0.8, gk.m.trim, gk.m.tail, [1, 0]);
+  band(r, R.flat(), 0.8, gk.m.trim, gk.m.tail, [-1, 0]);
+  band(r, [la[0], la[1], hem[0], hem[1], rb[0], rb[1]], 0.8, gk.m.trim, gk.m.tail, up);
+  const [ex, ey] = at(2, 0.5);
   r.poly(starPts(ex, ey, 1.9, 0.8, 4, -90), gk.m.trim, { g: fg, line: -1 });
   gem(c, ex, ey, 0.6);
 }
@@ -284,8 +290,8 @@ function drawBackBow(c: GCtx) {
   const x = -B.waist - 0.6, y = S.hipY - 2.4;
   const m = c.kit.id.acc;
   // long tails
-  ribbon(r, x, y, x - 3 - sw * 0.8, y + 4 - lf * 0.4, x - 4.5 - sw * 1.6, y + B.leg * 0.75 - lf * 0.6, 0.9, 1.2, m, r.newGroup());
-  ribbon(r, x + 0.4, y, x - 1 - sw * 0.5, y + 4, x - 1.6 - sw * 1.1, y + B.leg * 0.6 - lf * 0.5, 0.85, 1.1, m, r.newGroup(), -0.12);
+  streamer(r, flow(x + 0.4, y, B.leg * 0.72, 0.16, sw, lf, { wave: 0.18 }), 0.7, 1.15, m, { g: r.newGroup(), bias: -0.12 });
+  streamer(r, flow(x, y, B.leg * 0.92, 0.42, sw, lf, { wave: 0.2 }), 0.75, 1.3, m, { g: r.newGroup() });
   // loops
   const g = r.newGroup();
   r.poly([x, y, x - 4.2 - sw * 0.3, y - 3.6, x - 4.8 - sw * 0.3, y - 0.6, x - 3.4, y + 1.2], m, { g });
@@ -309,48 +315,45 @@ export function drawGearTailsBack(c: GCtx) {
     const top = hp - 2.4, bot = Math.min(-0.6, hp + len) - lf * 0.5, xl = -hi - 2.2, xr = hi + 2.2;
     if (gear.tails === 'split') {
       r.poly([-hi - 0.2, top, hi + 0.2, top, xr, bot, 0.6, bot + 0.3, 0, bot - len * 0.4, -0.6, bot + 0.3, xl, bot], gk.m.tail, { g });
-      band(c, [xl, bot, -0.6, bot + 0.3], 0.8, gk.m.trim, gk.m.tail);
-      band(c, [0.6, bot + 0.3, xr, bot], 0.8, gk.m.trim, gk.m.tail);
+      band(r, [xl, bot, -0.6, bot + 0.3], 0.8, gk.m.trim, gk.m.tail);
+      band(r, [0.6, bot + 0.3, xr, bot], 0.8, gk.m.trim, gk.m.tail);
     } else {
       r.poly([-hi - 0.2, top, hi + 0.2, top, xr, bot, xl, bot], gk.m.tail, { g });
       const hl = hemShape(c, xl, bot, xr, bot, gear.edge, 0.9, 4, gk.m.tail, g, 0, c.o.seed);
-      if (gear.tier >= 2) band(c, hl, gear.tier >= 4 ? 1.0 : 0.7, gk.m.trim, gk.m.tail);
+      if (gear.tier >= 2) band(r, hl, gear.tier >= 4 ? 1.0 : 0.7, gk.m.trim, gk.m.tail);
     }
-    r.capsule(-1.5, top + 2, -2, bot - 1.5, 0.16, 0.08, gk.m.tail, { clip: gk.m.tail, line: -1, level: 1 });
-    r.capsule(1.5, top + 2, 2, bot - 1.5, 0.16, 0.08, gk.m.tail, { clip: gk.m.tail, line: -1, level: 1 });
+    crease(r, -1.5, top + 2, -2, bot - 1.5, gk.m.tail);
+    crease(r, 1.5, top + 2, 2, bot - 1.5, gk.m.tail);
     return;
   }
   const top = hp - 2.4;
   const bot = Math.min(-0.6, hp + len) - lf * 0.5;
   const xr0 = hi * 0.8, xl0 = -hi - 0.2;
-  const xl1 = -hi - 3.4 - sw * 1.4 - gear.tier * 0.25, xr1 = hi + 1.4 - sw * 0.5;
   const g = r.newGroup();
-  // lining peeking out along the trailing edge (two-tone flare)
-  r.poly([xl0, top + 1, xl1 - 1.1, bot - 0.2, xl1 + 2.5, bot + 0.2, xl0 + 1.5, top + 2], gk.m.lining, { g, bias: -0.2 });
-  let hemL: number[];
+  const l0 = bot - top, o = { wave: 0.07, N: 8 };
+  const amp = gear.tier <= 1 ? 0.6 : 0.95;
+  // one coat panel between two hanging edges, closed by the theme's hem and its trim
+  const coat = (xl: number, al: number, xr: number, ar: number, ln: number, seg: number, seed: number, give: number) => {
+    const L = flow(xl, top, ln, al, sw, lf, o), R = flow(xr, top, ln - 0.8, ar, sw, lf, { ...o, give });
+    const a = L[8], b = R[8], down: V2 = [a[0] - L[7][0] + b[0] - R[7][0], a[1] - L[7][1] + b[1] - R[7][1]];
+    const hem = hemPts(a[0], a[1], b[0], b[1], gear.edge, amp, seg, seed, down);
+    // lining rolls out along the trailing edge
+    panel(r, L.map(([x, y], i) => [x - i * 0.16, y + i * 0.05] as V2), L.map(([x, y]) => [x + 0.9, y] as V2), gk.m.lining, { g, bias: -0.12 });
+    panel(r, L, R, gk.m.tail, { g, bias: -0.06, folds: seg * 0.6, amp: 0.9, phase: sw * 0.45 + seed % 3, root: 0.12, hem });
+    if (gear.tier >= 2) band(r, [a[0], a[1], ...hem], (gear.tier >= 4 ? 1.0 : 0.7) * (gear.edge === 'ragged' || gear.edge === 'zigzag' || gear.edge === 'feather' ? 0.7 : 1), gk.m.trim, gk.m.tail, [-down[0], -down[1]]);
+    return { L, R };
+  };
+  const seed = c.o.seed;
+  let shape: { L: V2[]; R: V2[] };
   if (gear.tails === 'split') {
-    const mx = (xl1 + xr1) / 2 - sw * 0.3, my = bot - len * 0.42;
-    r.poly([xr0, top, xl0, top, xl1, bot, mx - 0.5, bot + 0.6, mx, my, mx + 0.5, bot + 0.2, xr1, bot - 1.2], gk.m.tail, { g, bias: -0.08 });
-    const l1 = hemShape(c, xl1, bot, mx - 0.5, bot + 0.6, gear.edge, 0.8, 2, gk.m.tail, g, -0.08, c.o.seed);
-    const l2 = hemShape(c, mx + 0.5, bot + 0.2, xr1, bot - 1.2, gear.edge, 0.8, 2, gk.m.tail, g, -0.08, c.o.seed + 1);
-    if (gear.tier >= 2) band(c, l2, gear.tier >= 4 ? 1.0 : 0.7, gk.m.trim, gk.m.tail);
-    hemL = l1;
-  } else {
-    r.poly([xr0, top, xl0, top, xl1, bot, xr1, bot - 1.2], gk.m.tail, { g, bias: -0.08 });
-    hemL = hemShape(c, xl1, bot, xr1, bot - 1.2, gear.edge, 0.9, 4, gk.m.tail, g, -0.08, c.o.seed);
-  }
-  // trim band along the hem
-  if (gear.tier >= 2) band(c, hemL, gear.tier >= 4 ? 1.0 : 0.7, gk.m.trim, gk.m.tail);
-  // folds
-  for (const t of [0.3, 0.62]) {
-    const xa = xl0 + (xr0 - xl0) * t, xb = xl1 + (xr1 - xl1) * t;
-    r.capsule(xa, top + 2, xb, bot - 1.6, 0.16, 0.08, gk.m.tail, { clip: gk.m.tail, line: -1, level: 1 });
-  }
+    coat(xl0 + (xr0 - xl0) * 0.5, 0.02, xr0, -0.12, l0 - 0.4, 2, seed + 1, 0.55);
+    shape = coat(xl0, 0.36 + gear.tier * 0.02, xl0 + (xr0 - xl0) * 0.62, 0.14, l0, 2, seed, 0.9);
+  } else shape = coat(xl0, 0.36 + gear.tier * 0.02, xr0, -0.06, l0, 4, seed, 0.6);
   if (gear.glow) {
     // glowing rune stitches above the trim
     for (let i = 0; i < 3; i++) {
-      const t = 0.2 + i * 0.28, x = xl1 + (xr1 - xl1) * t, y = bot - 2.6 - (xr1 - xl1) * t * 0.05;
-      r.poly(starPts(x, y, 0.55, 0.22, 4, -90), gk.m.rune, { clip: gk.m.tail, line: -1 });
+      const t = 0.2 + i * 0.28, A = shape.L[6], Z = shape.R[6];
+      r.poly(starPts(A[0] + (Z[0] - A[0]) * t, A[1] + (Z[1] - A[1]) * t, 0.6, 0.22, 4, -90), gk.m.rune, { clip: gk.m.tail, line: -1 });
     }
   }
 }
@@ -471,8 +474,8 @@ export function drawGearChest(c: GCtx): V2 | null {
     const g2 = r.newGroup();
     r.poly([3.4, top, ws + 0.6, top, xr, bot - 1.2, 3.6 - sw * 0.2, bot - 0.6], gk.m.tail, { g: g2 });
     const h2 = hemShape(c, 3.6 - sw * 0.2, bot - 0.6, xr, bot - 1.2, gear.edge === 'straight' ? 'scallop' : gear.edge, 0.7, 1, gk.m.tail, g2, 0, c.o.seed + 6);
-    band(c, h1, 0.7, gk.m.trim, gk.m.tail);
-    band(c, h2, 0.7, gk.m.trim, gk.m.tail);
+    band(r, h1, 0.7, gk.m.trim, gk.m.tail);
+    band(r, h2, 0.7, gk.m.trim, gk.m.tail);
     r.capsule(0.4, top, -0.2 - sw * 0.3, bot + 0.2, 0.35, 0.35, gk.m.trim, { clip: gk.m.tail, line: -1 });
   }
   if (flareSkirt && app.outfit !== 'dress') {
@@ -485,8 +488,8 @@ export function drawGearChest(c: GCtx): V2 | null {
     const og = r.newGroup();
     r.poly([-hi - 0.6, top, hi + 0.6 - opn * 0.3, top, xr - opn, bot - 0.4 - opn * 0.5, xl, bot - 0.1], gk.m.tail, { g: og });
     const hl = hemShape(c, xl, bot - 0.1, xr - opn, bot - 0.4 - opn * 0.5, gear.edge, 0.8, 4, gk.m.tail, og, 0, c.o.seed + 3);
-    if (gear.tier >= 1) band(c, hl, gear.tier >= 3 ? 0.85 : 0.6, gk.m.trim, gk.m.tail);
-    r.capsule(0.2, top + 1, -0.8 - sw * 0.4, bot - 1, 0.15, 0.08, gk.m.tail, { clip: gk.m.tail, line: -1, level: 1 });
+    if (gear.tier >= 1) band(r, hl, gear.tier >= 3 ? 0.85 : 0.6, gk.m.trim, gk.m.tail);
+    crease(r, 0.2, top + 1, -0.8 - sw * 0.4, bot - 1, gk.m.tail);
   }
   if (gear.tails === 'tassets') {
     const len = 3.8 + gear.tier * 0.35;
@@ -497,7 +500,7 @@ export function drawGearChest(c: GCtx): V2 | null {
       const g = r.newGroup();
       const tp = [x0, hp - 1.6, x1, hp - 1.6, x1 + 0.5 + swing, hp + len - (i === 1 ? 0 : 0.8), (x0 + x1) / 2 + 0.2 + swing, hp + len + 0.8 - (i === 1 ? 0 : 0.8), x0 - 0.3 + swing, hp + len - (i === 1 ? 0 : 0.8)];
       r.poly(tp, gk.m.plate, { g, bias: i === 0 ? -0.1 : 0 });
-      band(c, [x0 - 0.3 + swing, hp + len - (i === 1 ? 0 : 0.8), (x0 + x1) / 2 + 0.2 + swing, hp + len + 0.8 - (i === 1 ? 0 : 0.8), x1 + 0.5 + swing, hp + len - (i === 1 ? 0 : 0.8)], 0.7, gk.m.trim, gk.m.plate);
+      band(r, [x0 - 0.3 + swing, hp + len - (i === 1 ? 0 : 0.8), (x0 + x1) / 2 + 0.2 + swing, hp + len + 0.8 - (i === 1 ? 0 : 0.8), x1 + 0.5 + swing, hp + len - (i === 1 ? 0 : 0.8)], 0.7, gk.m.trim, gk.m.plate);
       if (gear.gems >= 2 && i === 1) gem(c, (x0 + x1) / 2 + 0.2, hp + len * 0.62, 0.55);
     }
   }
@@ -561,7 +564,7 @@ export function drawGearChest(c: GCtx): V2 | null {
       const y0 = n + (hp - n) * 0.42, y1 = hp - 2.4;
       const pts = [-ws - 0.3, y0 + 1.0, 0.2, y0 - 0.6, 1.8, y0 + 0.6, 3.4, y0 - 0.6, ws + 0.4, y0 + 1.0, ws + 0.6, y1, -ws - 0.6, y1];
       r.poly(pts, gk.m.lining, { g });
-      band(c, [-ws - 0.3, y0 + 1.0, 0.2, y0 - 0.6, 1.8, y0 + 0.6, 3.4, y0 - 0.6, ws + 0.4, y0 + 1.0], 0.5, gk.m.trim, gk.m.lining, 1);
+      band(r, [-ws - 0.3, y0 + 1.0, 0.2, y0 - 0.6, 1.8, y0 + 0.6, 3.4, y0 - 0.6, ws + 0.4, y0 + 1.0], 0.5, gk.m.trim, gk.m.lining, [0, 1]);
       for (let i = 0; i < 3; i++) {
         const yy = y0 + 1.4 + i * ((y1 - y0 - 1.6) / 3);
         r.capsule(1.0, yy, 2.6, yy + 0.8, 0.13, 0.13, gk.m.trim, { clip: gk.m.lining, line: -1 });
@@ -575,11 +578,21 @@ export function drawGearChest(c: GCtx): V2 | null {
       const pts = [-sh + 0.9, n + 0.9, 0.4, n + 1.3, 1.8, n + 2.2, 3.2, n + 1.3, sh - 0.2, n + 1.0, sh + 0.3, n + 3.0, ws + 0.6, y1 - 0.4, 2.0, y1 + 1.2, -ws - 0.6, y1 - 0.2, -sh - 0.2, n + 3.0];
       r.poly(pts, gk.m.plate, { g });
       // neckline + bottom trim
-      band(c, [-sh + 0.9, n + 0.9, 0.4, n + 1.3, 1.8, n + 2.2, 3.2, n + 1.3, sh - 0.2, n + 1.0], gear.tier >= 4 ? 0.75 : 0.55, gk.m.trim, gk.m.plate, 1);
-      band(c, [-ws - 0.6, y1 - 0.2, 2.0, y1 + 1.2, ws + 0.6, y1 - 0.4], 0.6, gk.m.trim, gk.m.plate);
+      band(r, [-sh + 0.9, n + 0.9, 0.4, n + 1.3, 1.8, n + 2.2, 3.2, n + 1.3, sh - 0.2, n + 1.0], gear.tier >= 4 ? 0.75 : 0.55, gk.m.trim, gk.m.plate, [0, 1]);
+      band(r, [-ws - 0.6, y1 - 0.2, 2.0, y1 + 1.2, ws + 0.6, y1 - 0.4], 0.6, gk.m.trim, gk.m.plate);
       // ridge + pectoral lines
       r.capsule(1.9, n + 2.6, 2.0, y1 + 0.6, 0.2, 0.12, gk.m.plate, { clip: gk.m.plate, line: -1, level: 4 });
       r.capsule(-sh + 0.8, n + 3.4, 1.4, n + 4.6, 0.12, 0.1, gk.m.plate, { clip: gk.m.plate, line: -1, level: 1 });
+      if (gear.tier >= 3) {
+        // engraved scrolls on both sides of the ridge (dark cut + lit lip)
+        const tr = r.mats[gk.m.trim]!.ramp;
+        for (const sd of [-1, 1]) for (let i = 0; i < 5; i++) {
+          const a0 = rad(200 + i * 44), a1 = rad(244 + i * 44), q0 = 1.15 - i * 0.16, q1 = 1.15 - (i + 1) * 0.16;
+          const X = 2 + sd * 2.5, Y = n + 3.9, X0 = X + sd * Math.cos(a0) * q0, Y0 = Y + Math.sin(a0) * q0, X1 = X + sd * Math.cos(a1) * q1, Y1 = Y + Math.sin(a1) * q1;
+          r.stroke(X0 + 0.12, Y0 + 0.14, X1 + 0.12, Y1 + 0.14, 0.12, 0.12, tr[0], 0.5, { clip: gk.m.plate });
+          r.stroke(X0, Y0, X1, Y1, 0.13, 0.13, tr[3], 0.9, { clip: gk.m.plate });
+        }
+      }
       if (gear.glow) {
         for (const [ax, ay, bx2, by2] of [[0.0, n + 5.6, -1.6, y1 - 0.8], [3.8, n + 5.6, 4.6, y1 - 1.2]] as const) r.capsule(ax, ay, bx2, by2, 0.18, 0.12, gk.m.rune, { clip: gk.m.plate, line: -1 });
       }
@@ -598,8 +611,8 @@ export function drawGearChest(c: GCtx): V2 | null {
     const bh = (y1 - y0) / 2;
     r.capsule(-ws - 0.9 + bh * 0.4, y0 + bh + 0.1, ws + 1.0 - bh * 0.4, y0 + bh, bh, bh, bm, { g });
     if (ornate || gear.tier >= 2) {
-      band(c, [-ws - 0.8, y0 + 0.2, ws + 0.9, y0], 0.35, gk.m.trim, bm, 1);
-      band(c, [-ws - 0.9, y1 + 0.2, ws + 1.0, y1], 0.35, gk.m.trim, bm, -1);
+      band(r, [-ws - 0.8, y0 + 0.2, ws + 0.9, y0], 0.35, gk.m.trim, bm, [0, 1]);
+      band(r, [-ws - 0.9, y1 + 0.2, ws + 1.0, y1], 0.35, gk.m.trim, bm);
     }
     // buckle
     const bx = 2.0, by = (y0 + y1) / 2;
@@ -725,7 +738,7 @@ export function drawGearHead(c: GCtx) {
       const m = c.kit.id.acc;
       r.poly([ax, ay, ax - 2.6 * hs, ay - 2.0 * hs, ax - 2.8 * hs, ay + 0.6 * hs], m, { g });
       r.poly([ax, ay, ax + 2.4 * hs, ay - 2.2 * hs, ax + 2.6 * hs, ay + 0.4 * hs], m, { g });
-      ribbon(r, ax, ay, ax - 1.2 - pose.sway * 0.4, ay + 2, ax - 2 - pose.sway * 0.8, ay + 4 * hs, 0.5, 0.6, m, r.newGroup());
+      streamer(r, flow(ax, ay, 5 * hs, 0.4, pose.sway, pose.lift, { N: 6 }), 0.45, 0.75, m, { g: r.newGroup() });
       r.ellipse(ax, ay, 0.75 * hs, 0.75 * hs, gear.tier >= 2 ? gk.m.trim : m, { g: r.newGroup() });
       break;
     }
