@@ -12,12 +12,12 @@ import { Raster } from '../core/raster';
 import { Kit } from './kit';
 import { Pose } from './pose';
 import { rng } from '../core/rng';
-import { Ctx, Skel, DrawOpts, Side, V2, rad, along, rpoly, arc, ribbon, starPts, withHead } from './ctx';
+import { Ctx, Skel, DrawOpts, Side, V2, rad, arc, starPts, withHead, flow, panel, streamer, crease } from './ctx';
 import { drawHair, drawHairBack } from './hair';
 import { drawFace } from './face';
 import { drawHeadwear, capsHair } from './headwear';
 import { gearKitOf } from './gear/mats';
-import { GCtx, drawGearBackPiece, drawGearTailsBack, drawGearShoulder, drawGearChest, drawGearForearm, drawGearLeg, drawGearHead, drawGearSparkles } from './gear/body';
+import { GCtx, drawGearBackPiece, drawGearTailsBack, drawGearShoulder, drawGearChest, drawGearForearm, drawGearLeg, drawGearHead, drawGearSparkles, hemPts, band } from './gear/body';
 import { drawGearWeapon, drawGearKnuckles } from './gear/weapons';
 
 export type { DrawOpts } from './ctx';
@@ -99,6 +99,7 @@ export function drawCharacter(r: Raster, kit: Kit, app: Appearance, pose: Pose, 
   const elements = o.flags.filter((f) => f.startsWith('elem:')).map((f) => f.slice(5));
   const gk = gearKitOf(kit, app, o.rank, elements, o.rankPower ?? 50);
   r.mats = gk.mats;
+  r.paint = { sheen: Math.sin(pose.wpn * 0.02 + pose.lean * 3 + pose.y * 0.35 + pose.sway * 0.45), flesh: kit.flesh, bounce: kit.bounce };
   r.setT({ ox: ANCHOR_X + pose.x, oy: ANCHOR_Y, sx: pose.sx * CHAR_SCALE, sy: pose.sy * CHAR_SCALE, shear: pose.lean * 0.42 });
   const S = skeleton(kit, pose);
   const back = pose.view === 'back';
@@ -367,7 +368,7 @@ function drawTorso(c: Ctx) {
     -sh + 1 - pad, n + 0.3 - pad, sh - 1 + pad, n + 0.3 - pad, sh + 0.4 + pad, n + 2.6, ws + pad, hp - 3.2,
     hi + 0.4 + pad, bottom, -hi - 0.4 - pad, bottom, -ws - pad, hp - 3.2, -sh - 0.4 - pad, n + 2.6,
   ];
-  const fold = (x0: number, y0: number, x1: number, y1: number, m: number, gg = g) => r.capsule(x0, y0, x1, y1, 0.16, 0.06, m, { clip: m, line: -1, level: 1, g: gg });
+  const fold = (x0: number, y0: number, x1: number, y1: number, m: number) => crease(r, x0, y0, x1, y1, m);
   r.capsule(S.hx - 0.5, n - 2, 0.5, n + 1, 1.7, 1.9, id.skin, { g, bias: -0.25 });
   r.poly([-hi - 0.3, hp - 1.5, hi + 0.3, hp - 1.5, hi + 0.6, hp + 2.2, -hi - 0.6, hp + 2.2], app.outfit === 'dress' ? id.prim : app.outfit === 'gi' ? id.prim : app.outfit === 'jersey' ? id.sec : id.pants, { g });
 
@@ -391,17 +392,19 @@ function drawTorso(c: Ctx) {
     case 'robe': {
       r.poly(torsoPts(), id.prim, { g });
       // layered: long inner skirt + shorter outer layer with trim
-      const hem = -1.2;
-      r.poly([-hi - 0.6, hp - 1, hi + 0.6, hp - 1, hi + 3.2 - sway * 0.4, hem, -hi - 3.2 - sway, hem + 0.5 - lift * 0.3], id.sec, { g: c.G.skirt });
-      const mid = hp + (hem - hp) * 0.62;
-      const outer = [-hi - 0.6, hp - 1, hi + 0.6, hp - 1, hi + 2.4 - sway * 0.3, mid];
-      for (let i = 1; i <= 5; i++) outer.push(hi + 2.4 - (i / 5) * (hi * 2 + 4.8) - sway * (0.3 + i * 0.1), mid + (i % 2 ? 1.0 : 0) - lift * 0.2 * (i / 5));
-      r.poly(outer, id.prim, { g: c.G.skirt });
-      r.capsule(-hi - 2.6 - sway, mid - 0.3, hi + 2.3 - sway * 0.3, mid - 0.3, 0.45, 0.45, id.trim, { clip: id.prim, line: -1 });
-      r.rect(-hi - 4, hem - 1.2, hi * 2 + 8, 1.4, id.trim, { g: c.G.skirt, clip: id.sec, line: -1 });
+      const len = -1.2 - (hp - 1);
+      const skirt = (l: number, spread: number, m: number, folds: number, bias: number, hem?: (a: V2, b: V2) => number[]) => {
+        const Lp = flow(-hi - 0.6, hp - 1, l, 0.26 * spread, sway, lift, { give: 0.55, wave: 0.03 });
+        const Rp = flow(hi + 0.6, hp - 1, l, -0.24 * spread, sway, lift, { give: 0.32, wave: 0.03 });
+        panel(r, Lp, Rp, m, { g: c.G.skirt, bias, folds, amp: 0.75, phase: sway * 0.4, hem: hem?.(Lp[Lp.length - 1], Rp[Rp.length - 1]) });
+        return [Lp[Lp.length - 1], Rp[Rp.length - 1]];
+      };
+      const [a0, b0] = skirt(len, 1, id.sec, 3, -0.04);
+      band(r, [a0[0], a0[1], b0[0], b0[1]], 1.4, id.trim, id.sec);
+      let edge: number[] = [];
+      skirt(len * 0.64, 1.05, id.prim, 2.5, 0.02, (a, b) => (edge = hemPts(a[0], a[1], b[0], b[1], 'scallop', 0.9, 3)));
+      band(r, edge, 0.8, id.trim, id.prim);
       r.poly([1.2, n + 1, 3.2, n + 1, 3.4, hp - 1, 1.4, hp - 1], id.trim, { g, line: 1 });
-      fold(-1.4, hp, -2.4 - sway * 0.6, mid - 0.6, id.prim, c.G.skirt);
-      fold(1.2, mid + 0.6, 1.6, hem - 1.6, id.sec, c.G.skirt);
       // sash
       r.rect(-ws - 1, hp - 3.6, ws * 2 + 2, 2, id.acc, { g, line: 0 });
       r.px(2, hp - 2.6, id.gold, 4);
@@ -439,8 +442,8 @@ function drawTorso(c: Ctx) {
       r.rect(-ws - 0.9, hp - 3.8, ws * 2 + 1.8, 2.4, sm, { g, line: 0 });
       r.capsule(-ws - 0.6, hp - 2.6, ws + 0.6, hp - 2.6, 0.12, 0.12, sm, { clip: sm, line: -1, level: 1 });
       r.ellipse(-ws + 0.2, hp - 2.6, 1.1, 1.0, sm, { g: c.G.neck });
-      ribbon(r, -ws + 0.2, hp - 2.2, -ws - 0.6 - sway * 0.4, hp + 1, -ws - 1.4 - sway * 0.8, hp + 4.2 - lift * 0.4, 0.75, 0.65, sm, c.G.neck);
-      ribbon(r, -ws + 0.4, hp - 2.2, -ws + 0.6 - sway * 0.3, hp + 1.2, -ws + 0.2 - sway * 0.6, hp + 3.4 - lift * 0.3, 0.7, 0.6, sm, c.G.neck, -0.1);
+      streamer(r, flow(-ws + 0.4, hp - 2.2, 5.6, 0.05, sway, lift, { N: 6 }), 0.6, 0.8, sm, { g: c.G.neck, bias: -0.1 });
+      streamer(r, flow(-ws + 0.2, hp - 2.2, 6.8, 0.22, sway, lift, { N: 6 }), 0.65, 0.9, sm, { g: r.newGroup() });
       emblemAt = [-1.8, n + 4.4];
       break;
     }
@@ -448,11 +451,12 @@ function drawTorso(c: Ctx) {
       r.poly(torsoPts(), id.sec, { g });
       r.rect(-ws - 0.5, hp - 3, ws * 2 + 1, 1.5, id.leather, { g, line: 0 });
       const bot = hp + 6.5;
-      r.poly([-sh - 1, n + 0.5, 0.5, n, 0.6, bot - 1, -hi - 3 - sway, bot + 0.5 - lift * 0.4, -sh - 2.2 - sway * 0.6, n + 6], id.prim, { g: c.G.skirt });
+      const top = n + 0.4, cl = bot - top;
+      const Lp = flow(-sh - 0.8, top, cl, 0.2, sway, lift, { give: 0.6, wave: 0.05 }), Rp = flow(0.5, top, cl - 0.8, 0, sway, lift, { give: 0.15, wave: 0.02 });
+      panel(r, Lp, Rp, id.prim, { g: c.G.skirt, folds: 1.6, amp: 0.7, phase: sway * 0.4 + 1 });
       r.poly([3.2, n, sh + 1, n + 1.5, sh + 1.8, bot - 3, 3.6, bot - 2], id.prim, { g: c.G.skirt });
-      r.capsule(0.55, n + 0.5, 0.6, bot - 1, 0.25, 0.25, id.trim, { clip: id.prim, line: -1 });
+      band(r, Rp.flat(), 0.55, id.trim, id.prim, [-1, 0]);
       r.capsule(3.4, n + 0.5, 3.7, bot - 2.2, 0.25, 0.25, id.trim, { clip: id.prim, line: -1 });
-      fold(-2, n + 4, -3 - sway * 0.5, bot - 1, id.prim, c.G.skirt);
       r.ellipse(1.8, n + 1.5, 1.3, 1.3, id.gold, { g: c.G.neck });
       emblemAt = null;
       break;
@@ -471,10 +475,15 @@ function drawTorso(c: Ctx) {
     case 'dress': {
       r.poly(torsoPts(-0.2), id.prim, { g });
       const hem = hp + 7;
-      r.poly([-ws, hp - 2.2, ws, hp - 2.2, hi + 3.6 - sway * 0.3, hem, hi + 1, hem + 0.8, -hi - 1, hem + 0.8, -hi - 3.8 - sway, hem - lift * 0.4], id.prim, { g: c.G.skirt });
-      r.rect(-hi - 5, hem - 1.1, hi * 2 + 10, 2, id.light, { g: c.G.skirt, clip: id.prim, line: -1 });
-      r.capsule(-hi - 4, hem - 1.25, hi + 4, hem - 1.25, 0.25, 0.25, id.trim, { clip: id.prim, line: -1 });
-      for (const x of [-2.6, 0.2, 3]) fold(x * 0.4, hp - 1, x - sway * 0.3, hem - 1.4, id.prim, c.G.skirt);
+      const dl = hem - (hp - 2.2);
+      const Lp = flow(-ws, hp - 2.2, dl, 0.4, sway, lift, { give: 0.8, wave: 0.04 }), Rp = flow(ws, hp - 2.2, dl, -0.4, sway, lift, { give: 0.4, wave: 0.04 });
+      const a = Lp[Lp.length - 1], b = Rp[Rp.length - 1];
+      const edge = hemPts(a[0], a[1], b[0], b[1], 'scallop', 0.7, 5);
+      panel(r, Lp, Rp, id.prim, { g: c.G.skirt, folds: 3, amp: 0.85, phase: sway * 0.4, hem: edge });
+      const line = [a[0], a[1], b[0], b[1]];
+      band(r, line, 0.9, id.light, id.prim, [0, 1]);
+      band(r, line, 0.9, id.light, id.prim);
+      r.capsule(a[0], a[1] - 1.05, b[0], b[1] - 1.05, 0.24, 0.24, id.trim, { clip: id.prim, line: -1 });
       r.rect(-ws - 0.4, hp - 3.2, ws * 2 + 0.8, 1.4, id.acc, { g, line: 0 });
       r.ellipse(-ws - 0.8, hp - 2.6, 1.4, 1.2, id.acc, { g });
       r.poly([0, n + 0.2, 3.5, n + 0.2, 1.8, n + 2.2], id.skin, { g, line: -1 });
@@ -524,6 +533,12 @@ function drawTorso(c: Ctx) {
     r.rect(-ws - 0.7, hp - 2.6, ws * 2 + 1.4, 1.7, id.leather, { g: c.G.neck, line: 0 });
     r.rect(1.2, hp - 2.8, 2, 2, id.gold, { g: c.G.neck, line: 0 });
     r.rect(-ws - 1.6, hp - 1.8, 2.4, 2.8, id.leather, { g: c.G.neck });
+  }
+  if ((c as GCtx).gk.gear.tier === 0 && !c.back) {
+    // novice clothes are mended: a stitched patch at the hem and a frayed seam
+    const m = r.mats[clothOf(c)]!, px = -hi + 0.6, py = hp - 0.6;
+    r.dab(px, py, 1.25, 1.05, m.ramp[1], 0.65, { rot: 12 });
+    for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.2; r.stroke(px + Math.cos(a) * 1.0, py + Math.sin(a) * 0.82, px + Math.cos(a) * 1.5, py + Math.sin(a) * 1.25, 0.1, 0.1, m.ramp[4], 0.8); }
   }
   const ov = drawGearChest(c as GCtx);
   if (ov && emblemAt) emblemAt = ov;
@@ -679,22 +694,43 @@ function drawMask(c: Ctx) {
 }
 
 // ============================================================== accessories
-function drawBackAccessory(c: Ctx) {
+/** A full cape: hangs in folds from the shoulders, streams and curls up with the wind; its cut and trim follow the rank. */
+function drawCape(c: GCtx) {
+  const { r, S, kit, pose, gk } = c;
+  const id = kit.id, g = c.G.backAcc, gear = gk.gear, B = kit.body;
+  const sw = pose.sway, lf = pose.lift, top = S.neckY + 0.5, len = Math.max(6, -1.6 - top) + (gear.tier >= 4 ? 1 : 0);
+  const o = { wave: 0.09, N: 10 };
+  const L = c.back ? flow(-B.sh + 0.2, top, len, 0.24 + sw * 0.02, sw * 0.5, lf, o) : flow(-B.sh + 0.4, top, len, 0.34, sw, lf, o);
+  const R = c.back ? flow(B.sh - 0.2, top, len, -0.24, sw * 0.5, lf, o) : flow(B.sh - 1.4, top + 0.2, len - 0.6, 0.08, sw, lf, { ...o, give: 0.85 });
+  const a = L[L.length - 1], b = R[R.length - 1], n = L.length - 1;
+  const down: V2 = [(a[0] - L[n - 1][0] + b[0] - R[n - 1][0]) / 2, (a[1] - L[n - 1][1] + b[1] - R[n - 1][1]) / 2];
+  const edge = gear.tier === 0 ? 'ragged' : gear.edge === 'straight' ? 'scallop' : gear.edge;
+  const hem = hemPts(a[0], a[1], b[0], b[1], edge, gear.tier === 0 ? 0.6 : 0.9, 4, c.o.seed, down);
+  if (!c.back && gear.tier >= 2) {
+    // lining rolled out along the trailing edge
+    const Lo = L.map(([x, y], i) => [x - (i / n) * 1.3, y + (i / n) * 0.3] as V2);
+    panel(r, Lo, L.map(([x, y]) => [x + 0.9, y] as V2), gk.m.lining, { g, bias: -0.12 });
+  }
+  panel(r, L, R, id.prim, { g, bias: -0.05, folds: 2.4, amp: 0.95, phase: sw * 0.5, root: 0.18, hem });
+  if (gear.tier >= 1) band(r, [a[0], a[1], ...hem], (gear.tier >= 4 ? 1.1 : gear.tier >= 2 ? 0.8 : 0.5) * (edge === 'ragged' || edge === 'zigzag' || edge === 'feather' ? 0.7 : 1), gear.tier >= 2 ? gk.m.trim : id.primDark, id.prim, [-down[0], -down[1]]);
+  if (gear.tier >= 3) {
+    // embroidered line above the hem; runes light up from A
+    const k = n - 2;
+    for (let i = 1; i <= 4; i++) {
+      const t = i / 5, x = L[k][0] + (R[k][0] - L[k][0]) * t, y = L[k][1] + (R[k][1] - L[k][1]) * t;
+      r.poly(starPts(x, y, 0.85, 0.3, 4, -90), gear.glow ? gk.m.rune : gk.m.trim, { clip: id.prim, line: -1 });
+    }
+  }
+}
+
+function drawBackAccessory(c: GCtx) {
   const { r, S, kit, app, pose } = c;
   const id = kit.id, g = c.G.backAcc;
   const n = S.neckY, hp = S.hipY;
   const sw = pose.sway, lf = pose.lift;
   switch (app.accessory) {
     case 'cape': {
-      const top = n + 0.5;
-      const bot = -1.5 - lf * 0.6;
-      const pts = [-kit.body.sh + 0.5, top, kit.body.sh - 1, top, 1, bot + 1];
-      const span = 9 + sw * 1.6;
-      for (let i = 0; i <= 4; i++) pts.push(1 - (i / 4) * span - sw * 0.6, bot + (i % 2 ? -1 : 0.6) - (i / 4) * lf);
-      pts.push(-kit.body.sh - 1.5 - sw * 0.5, top + 4);
-      r.poly(pts, id.prim, { g, bias: -0.1 });
-      r.poly([-kit.body.sh + 1, top + 1, -1, top + 1, -1 - sw, bot + 1], id.primDark, { g, line: -1, clip: id.prim });
-      r.capsule(-1 - sw * 0.4, top + 3, -4 - sw * 0.9, bot + 0.5, 0.2, 0.1, id.prim, { clip: id.prim, line: -1, level: 1 });
+      drawCape(c);
       break;
     }
     case 'wings': {
@@ -728,18 +764,28 @@ function drawBackAccessory(c: Ctx) {
         r.poly([bx, by + 0.8, bx - 3.0, by - 1.6, bx - 4.6 + 0.4, by - 0.6, bx - 0.8, by + 1.8], id.leather, { g: r.newGroup(), line: 0 });
         break;
       }
-      const mx = bx - 5 - sw * 0.6, my = by + 1 - lf * 0.3;
-      const ex = mx - 3 - sw, ey = my - 6 - lf * 0.6;
-      r.capsule(bx, by, mx, my, fluffy ? 2.2 : 1.1, fluffy ? 2.8 : 1.0, furM, { g });
-      r.capsule(mx, my, ex, ey, fluffy ? 2.8 : 1.0, fluffy ? 1.2 : 0.5, furM, { g });
-      if (fluffy) r.ellipse(ex, ey + 0.5, 1.8, 1.8, hv === 'fox' ? id.white : id.light, { g, line: -1 });
-      else r.ellipse(ex, ey, 1.4, 1.6, furM, { g }); // tuft
+      // the tail leaves the body backward, sags, then curls up at the tip; the curl opens with speed
+      const T: V2[] = [[bx, by]];
+      const seg = 10, tl = fluffy ? 13 : 14;
+      let x = bx, y = by;
+      for (let i = 0; i < seg; i++) {
+        const t = (i + 0.5) / seg, ang = 1.15 + 1.9 * t * t - Math.sin(t * 3.1) * 0.35 + (Math.tanh(sw * 0.3) * 0.5 + lf * 0.1) * (0.3 + t) - Math.max(0, sw) * 0.16 * t * t;
+        x -= Math.sin(ang) * (tl / seg); y += Math.cos(ang) * (tl / seg);
+        T.push([x, y]);
+      }
+      const wd = (t: number) => (fluffy ? 1.2 + 2.2 * Math.sin(Math.min(1, t * 1.05) * 2.5) : 1.05 - t * 0.35);
+      if (!fluffy) r.ellipse(x, y, 1.4, 1.6, furM, { g });
+      for (let i = 0; i < seg; i++) r.capsule(T[i][0], T[i][1], T[i + 1][0], T[i + 1][1], wd(i / seg), wd((i + 1) / seg), furM, { g });
+      if (fluffy) {
+        const tipM = hv === 'fox' ? id.white : id.light;
+        for (let i = seg - 2; i < seg; i++) r.capsule(T[i][0], T[i][1], T[i + 1][0], T[i + 1][1], wd(i / seg) + 0.1, wd((i + 1) / seg) + 0.1, tipM, { clip: furM, line: -1 });
+      }
       break;
     }
     case 'scarf': {
       const sx = -1.5, sy = n + 1.0;
-      ribbon(r, sx, sy, sx - 5 - sw * 1.2, sy + 0.5 - lf * 0.6, sx - 9.5 - sw * 1.8, sy + 3.2 - lf * 0.9 + Math.sin(sw) * 0.8, 1.55, 1.3, id.acc, g);
-      ribbon(r, sx, sy + 1.2, sx - 3.5 - sw * 0.9, sy + 3.5 - lf * 0.5, sx - 6.5 - sw * 1.2, sy + 7.5 - lf * 0.8, 1.35, 1.15, id.acc, g, -0.15);
+      streamer(r, flow(sx, sy + 1.0, 10, 0.72, sw, lf, { wave: 0.2 }), 1.1, 1.5, id.acc, { g, bias: -0.12 });
+      streamer(r, flow(sx, sy, 12, 1.02, sw, lf, { wave: 0.24 }), 1.25, 1.75, id.acc, { g: r.newGroup() });
       break;
     }
   }
@@ -759,7 +805,8 @@ function drawScarfFront(c: Ctx) {
   const { r, S, kit } = c;
   const n = S.neckY + 1.2, g = c.G.neck;
   r.poly([-3.4, n - 1.0, 1.0, n - 1.5, 4.4, n - 0.6, 4.6, n + 1.6, 1.0, n + 2.4, -3.2, n + 2.0], kit.id.acc, { g, cx: 0.6, hw: 4.6 });
-  arc(r, 0.6, n - 3.2, 4.2, 4.6, 60, 120, 0.12, 0.12, kit.id.acc, 1, g);
+  crease(r, -2.4, n + 0.5, 3.4, n + 0.9, kit.id.acc);
+  crease(r, -1.0, n + 1.5, 3.9, n + 0.1, kit.id.acc, 0.7);
   r.ellipse(-2.2, n + 1.6, 1.4, 1.2, kit.id.acc, { g, bias: -0.05 });
 }
 
@@ -802,15 +849,19 @@ function drawEffects(c: Ctx) {
     const h = S.hF;
     const rr = 0.8 + pose.cast * 2.2;
     r.ellipse(h[0] + 1, h[1] - 1, rr, rr, id.elemE, { g });
-    if (pose.cast > 0.5) {
-      r.px(h[0] - 2, h[1] - 4, id.elemE, 4); r.px(h[0] + 4, h[1] - 3, id.elemE, 3); r.px(h[0] + 1, h[1] + 3, id.elemE, 3);
+    // sparks swell out of the core instead of popping in
+    const k = Math.min(1, (pose.cast - 0.35) * 2);
+    if (k > 0.1) {
+      const q = { r: 0.62 * k };
+      r.px(h[0] - 2 * k, h[1] - 4 * k, id.elemE, 4, q); r.px(h[0] + 4 * k, h[1] - 3 * k, id.elemE, 3, q); r.px(h[0] + 1, h[1] + 3 * k, id.elemE, 3, q);
     }
   }
   if (pose.castB && pose.castB > 0.05) {
     const h = S.hB;
     const rr = 0.8 + pose.castB * 2.0;
     r.ellipse(h[0] + 0.5, h[1] - 1, rr, rr, id.elemE, { g });
-    if (pose.castB > 0.5) { r.px(h[0] - 2.5, h[1] - 3, id.elemE, 4); r.px(h[0] + 2, h[1] + 2, id.elemE, 3); }
+    const k = Math.min(1, (pose.castB - 0.35) * 2);
+    if (k > 0.1) { r.px(h[0] - 2.5 * k, h[1] - 3 * k, id.elemE, 4, { r: 0.62 * k }); r.px(h[0] + 2 * k, h[1] + 2 * k, id.elemE, 3, { r: 0.62 * k }); }
   }
   if (app.weapon === 'ball') {
     let b: V2 | undefined = pose.ball as V2 | undefined;

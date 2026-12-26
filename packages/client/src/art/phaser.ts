@@ -34,6 +34,26 @@ export function refreshTexture(scene: Phaser.Scene, key: string): void {
   scene.textures.get(key).source[0]?.update();
 }
 
+/**
+ * Uploads one region of a texture's canvas (texels, top-left origin) from `src`, instead of
+ * re-sending the whole sheet. Returns false when there is no WebGL texture to patch.
+ */
+export function patchTexture(scene: Phaser.Scene, key: string, src: HTMLCanvasElement, x: number, y: number): boolean {
+  if (!scene.textures.exists(key)) return false;
+  const ts = scene.textures.get(key).source[0];
+  const gl = (ts?.renderer as Phaser.Renderer.WebGL.WebGLRenderer | null)?.gl;
+  const wrap = ts?.glTexture as unknown as { webGLTexture: WebGLTexture | null; flipY: boolean; pma: boolean; height: number } | null;
+  if (!gl || gl.isContextLost() || !wrap?.webGLTexture) return false;
+  gl.activeTexture(gl.TEXTURE0);
+  const bound = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
+  gl.bindTexture(gl.TEXTURE_2D, wrap.webGLTexture);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, wrap.pma);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, wrap.flipY);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, x, wrap.flipY ? (ts.image as HTMLCanvasElement).height - y - src.height : y, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.bindTexture(gl.TEXTURE_2D, bound);
+  return true;
+}
+
 /** fw/fh are WORLD units (e.g. 48×64); the canvas may be painted at any resolution. */
 export function addSheet(scene: Phaser.Scene, key: string, canvas: HTMLCanvasElement, fw: number, fh: number, count?: number): void {
   if (scene.textures.exists(key)) return;

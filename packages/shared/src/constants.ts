@@ -46,15 +46,19 @@ export const RANK_CLASS_NAME: Record<Rank, string> = { S: 'Sovereign', A: 'Noble
 
 /** Advancement review thresholds: up = score needed to promote; down = score below which you demote. */
 export const REVIEW_THRESHOLDS: Record<Rank, { up: number | null; down: number | null }> = {
-  E: { up: 55, down: null }, D: { up: 65, down: 15 }, C: { up: 75, down: 20 },
-  B: { up: 85, down: 30 }, A: { up: 93, down: 40 }, S: { up: null, down: 50 },
+  E: { up: 70, down: null }, D: { up: 78, down: 8 }, C: { up: 85, down: 12 },
+  B: { up: 91, down: 18 }, A: { up: 96, down: 25 }, S: { up: null, down: 32 },
 };
 export const REVIEW_WEIGHTS = { quests: 0.25, survival: 0.2, clan: 0.15, bosses: 0.15, pace: 0.1, economy: 0.1, pvp: 0.05 } as const;
 
 /** Fate Points: gain multiplier G and loss multiplier K per rank. */
-export const FP_GAIN_MULT: Record<Rank, number> = { E: 1.5, D: 1.3, C: 1.1, B: 0.9, A: 0.7, S: 0.5 };
-export const FP_LOSS_MULT: Record<Rank, number> = { E: 0.5, D: 0.7, C: 1.0, B: 1.3, A: 1.6, S: 2.0 };
-export const FP_PROMOTE: Record<Rank, number> = { E: 1000, D: 2000, C: 4000, B: 7000, A: 12000, S: Infinity };
+export const FP_GAIN_MULT: Record<Rank, number> = { E: 1.0, D: 1.0, C: 0.9, B: 0.8, A: 0.65, S: 0.5 };
+export const FP_LOSS_MULT: Record<Rank, number> = { E: 0.3, D: 0.5, C: 0.7, B: 0.9, A: 1.1, S: 1.4 };
+export const FP_PROMOTE: Record<Rank, number> = { E: 2500, D: 5000, C: 10000, B: 18000, A: 30000, S: Infinity };
+/** Fate debt a rank tolerates: it is lost only when FP drops below minus this amount. */
+export const FP_DEMOTE_DEBT: Record<Rank, number> = { E: 0, D: 300, C: 500, B: 800, A: 1200, S: 1500 };
+/** Share of the lower rank's ladder a fallen character lands on. */
+export const FP_DEMOTE_LANDING = 0.4;
 /** Name floor: you can't drop more than 2 ranks below birth rank. */
 export const NAME_FLOOR_STEPS = 2;
 /** S seats are unlimited (owner decision); kept for reference only. */

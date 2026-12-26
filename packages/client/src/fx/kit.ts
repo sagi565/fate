@@ -3,7 +3,7 @@ import type Phaser from 'phaser';
 import type { Facing, SkillVisual } from '@fate/shared';
 import type { AudioApi } from '../contracts';
 import { Particles, type Emit, type LayerName } from './particles';
-import { SMOKE_FRAMES } from './textures';
+import { FLAME_FRAMES, PAINT, SMOKE_FRAMES } from './textures';
 import { darken, elementStyle, hexToInt, lighten, mix } from './color';
 
 /** Optional extra fields T6 may include in resolveEntity() results. */
@@ -133,9 +133,18 @@ export class FxCtx {
         frame: pick(SMOKE_FRAMES), x: x + Math.cos(a) * d * 0.3, y: y + Math.sin(a) * d * 0.3,
         vx: Math.cos(a) * d * 2.2, vy: Math.sin(a) * d * 1.6 - 14, drag: 3.5, life: rnd(450, 800),
         scale: [radius / 64 * 0.5, radius / 64 * rnd(1.1, 1.6)], scaleEase: 'out', alpha: [0.85, 0], fadeOut: 0.6,
-        rot: Math.random() * 6, vrot: rnd(-1, 1), tint: [lighten(color, 0.25), darken(color, 0.25)], ...o,
+        rot: Math.random() * 6, vrot: rnd(-1, 1), turb: 40, tint: [lighten(color, 0.25), darken(color, 0.25)], ...o,
       });
     }
+  }
+
+  /** One painted tongue of fire standing on (x, y): hot at the base, `color` at the tip. `h` is its height in px. */
+  flame(x: number, y: number, color: number, h: number, life: number, o: Partial<Emit> = {}): void {
+    const k = h / 46;
+    this.p.emit({
+      frame: 'flame0', frames: FLAME_FRAMES, fps: 13, atlas: PAINT, x, y, originY: 1, life, scale: [k * 0.45, k], scaleEase: 'swell', scaleY: rnd(0.9, 1.15),
+      alpha: [0.95, 0.7], fadeIn: 0.12, fadeOut: 0.35, flipX: Math.random() < 0.5, tint: mix(color, 0xfff0b0, 0.72), tintTop: color, ...o,
+    });
   }
 
   /** Particles in the skill's particle style. */
@@ -197,15 +206,15 @@ export function particleLook(style: Style, sc = 1): Partial<Emit> {
   const { primary, secondary, glow } = style;
   switch (style.particle) {
     case 'sparks': return { frame: 'spark', align: true, stretch: 0.004, drag: 5, tint: [0xffffff, primary], blend: 'add', scale: [sc, sc * 0.5], snap: false };
-    case 'embers': return { frame: 'ember', ay: -60, drag: 1.5, wobble: [3, 1.5], tint: [lighten(secondary, 0.5), primary], blend: 'add', flicker: 0.35, scale: sc };
-    case 'leaves': return { frame: pick(['leaf0', 'leaf1']), ay: 40, drag: 2, wobble: [6, 0.8], vrot: rnd(-5, 5), tint: pick([primary, secondary, mix(primary, 0x88d850, 0.5)]), scale: sc };
+    case 'embers': return { frame: 'ember', ay: -60, drag: 1.5, turb: 150, tint: [lighten(secondary, 0.6), primary, darken(primary, 0.35)], blend: 'add', flicker: 0.35, scale: [sc * 1.15, sc * 0.5] };
+    case 'leaves': return { frame: pick(['leaf0', 'leaf1']), ay: 40, drag: 2, turb: 70, tumble: rnd(0.5, 1.2), wobble: [4, 0.8], vrot: rnd(-4, 4), tint: pick([primary, secondary, mix(primary, 0x88d850, 0.5)]), scale: sc * 1.15 };
     case 'drops': return { frame: 'drop', ay: 380, drag: 0.5, tint: pick([primary, lighten(primary, 0.4)]), scale: sc, alpha: [0.95, 0.6] };
-    case 'snow': return { frame: pick(['snow', 'snowBig']), ay: 18, drag: 2, wobble: [4, 0.7], tint: lighten(primary, 0.6), scale: sc };
-    case 'motes': return { frame: 'core', atlas: 'soft', ay: -30, drag: 2, wobble: [3, 1], tint: glow, blend: 'add', scale: [0.28 * sc, 0.05], snap: false, flicker: 0.2 };
-    case 'smoke': return { frame: pick(SMOKE_FRAMES), atlas: 'soft', ay: -25, drag: 2.5, tint: [mix(primary, 0xece6f4, 0.72), mix(darken(primary, 0.4), 0x8a8498, 0.6)], scale: [0.25 * sc, 0.6 * sc], alpha: [0.7, 0], rot: rnd(0, 6), vrot: rnd(-1, 1), snap: false };
+    case 'snow': return { frame: pick(['snow', 'snowBig']), ay: 18, drag: 2, turb: 40, wobble: [4, 0.7], vrot: rnd(-1.5, 1.5), tint: lighten(primary, 0.6), scale: sc };
+    case 'motes': return { frame: 'core', atlas: 'soft', ay: -30, drag: 2, turb: 50, wobble: [3, 1], tint: glow, blend: 'add', scale: [0.28 * sc, 0.05], snap: false, flicker: 0.2 };
+    case 'smoke': return { frame: pick(SMOKE_FRAMES), atlas: 'soft', ay: -25, drag: 2.5, turb: 45, tint: [mix(primary, 0xece6f4, 0.72), mix(darken(primary, 0.4), 0x8a8498, 0.6)], scale: [0.25 * sc, 0.6 * sc], alpha: [0.7, 0], rot: rnd(0, 6), vrot: rnd(-1, 1), snap: false };
     case 'stars': return { frame: pick(['star4', 'star7']), drag: 3, vrot: rnd(-3, 3), tint: [0xffffff, glow], blend: 'add', scale: [sc, 0.4 * sc], flicker: 0.3 };
-    case 'petals': return { frame: pick(['petal', 'petal1']), ay: 30, drag: 2, wobble: [7, 0.6], vrot: rnd(-4, 4), tint: pick([primary, secondary, lighten(primary, 0.4)]), scale: sc };
-    case 'bits': return { frame: pick(['bit', 'p2', 'chip']), ay: 120, drag: 1, tint: pick([primary, secondary, 0xffffff]), flicker: 0.25, scale: sc };
-    case 'confetti': return { frame: 'confetti', ay: 110, drag: 2.5, wobble: [5, 1.2], vrot: rnd(-10, 10), tint: pick([0xff5a7a, 0xffd84a, 0x5ad8ff, 0x8aff6a, 0xc87aff, primary]), scale: sc };
+    case 'petals': return { frame: pick(['petal', 'petal1']), ay: 30, drag: 2, turb: 60, tumble: rnd(0.4, 1), wobble: [5, 0.6], vrot: rnd(-3, 3), tint: pick([primary, secondary, lighten(primary, 0.4)]), scale: sc };
+    case 'bits': return { frame: pick(['bit', 'p2', 'chip']), ay: 120, drag: 1, vrot: rnd(-8, 8), tint: pick([primary, secondary, 0xffffff]), flicker: 0.25, scale: sc };
+    case 'confetti': return { frame: 'confetti', tumble: rnd(1.5, 3), ay: 110, drag: 2.5, wobble: [5, 1.2], vrot: rnd(-10, 10), tint: pick([0xff5a7a, 0xffd84a, 0x5ad8ff, 0x8aff6a, 0xc87aff, primary]), scale: sc };
   }
 }

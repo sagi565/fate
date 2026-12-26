@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { FP_DEMOTE_DEBT, FP_DEMOTE_LANDING, FP_LOSS_MULT, FP_PROMOTE } from '@fate/shared';
 import { startFateServer, type RunningServer } from '../src/core/server';
 import { JsonStore } from '../src/persist/store';
 import { TestClient, sleep } from './support/client';
@@ -228,6 +229,30 @@ describe('server', () => {
       game.ctx.grantFatePoints(p.id, 100_000, 'test');
       expect(p.char.rank).not.toBe(r0);
     }
+  });
+
+  it('a rank survives Fate debt and is lost only past its limit', async () => {
+    const c = client('Debtling');
+    await c.create('Debtling');
+    const game = server.game;
+    const ch = game.online.get(c.youId!)!.char;
+    const birth = ch.genome.birthRank;
+    ch.genome.birthRank = 'S';
+    ch.rank = 'S'; ch.fatePoints = 0;
+    const loseTo = (fp: number) => game.ctx.grantFatePoints(ch.id, (fp - ch.fatePoints) / FP_LOSS_MULT[ch.rank], 'test');
+    loseTo(-FP_DEMOTE_DEBT.S);
+    expect(ch.rank).toBe('S');
+    expect(ch.fatePoints).toBe(-FP_DEMOTE_DEBT.S);
+    loseTo(-FP_DEMOTE_DEBT.S - 10);
+    expect(ch.rank).toBe('A');
+    expect(ch.fatePoints).toBe(Math.round(FP_DEMOTE_LANDING * FP_PROMOTE.A));
+    expect(ch.fpToPromote).toBe(FP_PROMOTE.A);
+    // at the name floor the rank holds and no debt builds up
+    ch.rank = 'B'; ch.fatePoints = 0;
+    loseTo(-5000);
+    expect(ch.rank).toBe('B');
+    expect(ch.fatePoints).toBe(0);
+    ch.genome.birthRank = birth;
   });
 
   it('serves a health endpoint', async () => {

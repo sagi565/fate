@@ -95,7 +95,7 @@ const DEFS: Record<VisualBase, VDef> = {
     under(x, C) { halo(x, 8, 8, 8, C.c, 0.35); },
     draw(r, m, f) {
       r.ellipse(8, 8, 6, 6, m.w, R0);
-      const a = rad(f * 30);
+      const a = rad(f * 18);
       const inside = (lx: number, ly: number) => (lx - 8) ** 2 + (ly - 8) ** 2 < 30;
       const pent = (cx: number, cy: number, s: number, q: number) => {
         const pts: [number, number][] = [];
@@ -106,23 +106,27 @@ const DEFS: Record<VisualBase, VDef> = {
       for (let i = 0; i < 5; i++) { const q = a + (i / 5) * TAU + 0.6; pent(8 + Math.cos(q) * 4.9, 8 + Math.sin(q) * 4.9, 1.7, q); }
       r.ellipse(6, 5.6, 1.8, 1.2, m.w, RF(4));
     } },
-  orb: { w: 16, h: 16, frames: 4, fps: 10,
-    under(x, C, f) {
-      const p = 1 + Math.sin((f / 4) * TAU) * 0.1;
-      halo(x, 8, 8, 8, C.c, 0.55 * p);
-      x.fillStyle = radial(x, 7, 7, 5.4 * p, [[0, C.hot, 1], [0.3, C.c2, 0.95], [0.75, C.c, 0.9], [1, C.deep, 0.0]]);
-      x.beginPath(); x.arc(8, 8, 5.4 * p, 0, TAU); x.fill();
-    },
-    over(x, C, f) {
-      const a = (f / 4) * TAU;
+  orb: { w: 16, h: 16, frames: 8, fps: 12,
+    under(x, C, f, n) {
+      const q = (f / n) * TAU, p = 1 + Math.sin(q) * 0.07;
+      halo(x, 8, 8, 8, C.c, 0.5 * p);
+      x.fillStyle = radial(x, 7, 7, 5.6 * p, [[0, C.c2, 0.95], [0.45, C.c, 0.95], [0.85, C.deep, 0.95], [1, C.deep, 0]]);
+      x.beginPath(); x.arc(8, 8, 5.5 * p, 0, TAU); x.fill();
+      // two arms of light wind into the core
       x.save(); x.globalCompositeOperation = 'lighter'; x.lineCap = 'round';
-      for (let k = 0; k < 2; k++) {
-        x.beginPath(); x.arc(8, 8, 3.6 - k * 1.1, a + k * Math.PI, a + k * Math.PI + 1.7);
-        x.lineWidth = 0.6; x.strokeStyle = css(C.hot, 0.7); x.stroke();
+      for (let k = 0; k < 2; k++) for (let i = 0; i < 14; i++) {
+        const t = i / 14, a0 = q + k * Math.PI + t * 3.2, a1 = q + k * Math.PI + (t + 1 / 14) * 3.2, r0 = 4.9 * (1 - t * 0.85), r1 = 4.9 * (1 - (t + 1 / 14) * 0.85);
+        x.beginPath(); x.moveTo(8 + Math.cos(a0) * r0, 8 + Math.sin(a0) * r0); x.lineTo(8 + Math.cos(a1) * r1, 8 + Math.sin(a1) * r1);
+        x.lineWidth = 0.35 + Math.sin(t * Math.PI) * 1.1; x.strokeStyle = css(C.hot, 0.2 + t * 0.55); x.stroke();
       }
       x.restore();
-      x.fillStyle = css([255, 255, 255], 0.9); x.beginPath(); x.ellipse(6.4, 5.9, 1.2, 0.8, -0.5, 0, TAU); x.fill();
-      for (let i = 0; i < 2; i++) { const q = -a * 0.8 + i * Math.PI; sparkle(x, 8 + Math.cos(q) * 6.4, 8 + Math.sin(q) * 6.4, 1.3, C.c2, 0.9); }
+      halo(x, 8, 8, 2.9 * p, C.hot, 1);
+    },
+    over(x, C, f, n) {
+      const a = (f / n) * TAU;
+      x.lineCap = 'round'; x.lineWidth = 0.4; x.strokeStyle = css(C.hot, 0.6); x.beginPath(); x.arc(8, 8, 5.2, rad(170), rad(285)); x.stroke();
+      x.fillStyle = css([255, 255, 255], 0.85); x.beginPath(); x.ellipse(5.9, 5.2, 1.2, 0.7, -0.6, 0, TAU); x.fill();
+      for (let i = 0; i < 2; i++) { const q = -a + i * Math.PI; sparkle(x, 8 + Math.cos(q) * 6.4, 8 + Math.sin(q) * 6.4, 1.2, C.c2, 0.9); }
     } },
   shuriken: { w: 16, h: 16, frames: 4, fps: 20,
     under(x, C, f) {
@@ -163,32 +167,32 @@ const DEFS: Record<VisualBase, VDef> = {
     r.capsule(6, 2.6, 6.6, 1.2, 0.6, 0.3, m.leaf, { raw: true, line: -1 });
     r.ellipse(5, 4.8, 0.9, 1.4, m.c, RF(3.6));
   } },
-  fireball: { w: 24, h: 16, frames: 4, fps: 14,
-    under(x, C, f) {
-      const R = rng(f + 1);
+  fireball: { w: 24, h: 16, frames: 8, fps: 16,
+    under(x, C, f, n) {
+      const q = (f / n) * TAU;
       halo(x, 15, 8, 9, C.c, 0.5, 1.2, 0.85);
-      // comet body: round head (right) with a flickering, licking tail (left)
-      const w1 = (R() - 0.5) * 2.4, w2 = (R() - 0.5) * 2.4;
-      x.beginPath();
-      x.moveTo(16, 2.6);
-      x.bezierCurveTo(11, 2.4, 7, 4.6 + w1, 0.6, 6.6 + w1);
-      x.bezierCurveTo(5, 7.6, 5, 8.6, 2.4, 10.4 + w2);
-      x.bezierCurveTo(7, 12.2 + w2 * 0.5, 11, 13.6, 16, 13.4);
-      x.arc(16, 8, 5.4, Math.PI / 2, -Math.PI / 2, true);
-      x.closePath();
+      // the tail is a set of tongues; a wave runs along each one, away from the head
+      const tongue = (y0: number, half: number, len: number, ph: number, amp: number, g: CanvasGradient) => {
+        const top: number[] = [], bot: number[] = [];
+        for (let i = 0; i <= 12; i++) {
+          const t = i / 12, X = 16.5 - t * len, Y = y0 + Math.sin(ph - t * 4.6) * amp * t, w = half * Math.pow(1 - t, 0.75) * (1 + Math.sin(ph * 2 - t * 9) * 0.13 * t);
+          top.push(X, Y - w); bot.unshift(X, Y + w);
+        }
+        x.beginPath(); x.moveTo(top[0], top[1]);
+        for (let i = 2; i < top.length; i += 2) x.lineTo(top[i], top[i + 1]);
+        for (let i = 0; i < bot.length; i += 2) x.lineTo(bot[i], bot[i + 1]);
+        x.arc(16.5, y0, half, Math.PI / 2, -Math.PI / 2, true); x.closePath(); x.fillStyle = g; x.fill();
+      };
       const g = x.createLinearGradient(0, 0, 22, 0);
-      g.addColorStop(0, css(C.c, 0)); g.addColorStop(0.35, css(C.c, 0.75)); g.addColorStop(0.7, css(C.c2, 0.95)); g.addColorStop(1, css(C.hot, 1));
-      x.fillStyle = g; x.fill();
-      // inner hot flame
-      x.beginPath();
-      x.moveTo(16.5, 4.6); x.bezierCurveTo(13, 4.6, 10, 6.2 + w1 * 0.4, 6, 7.6 + w1 * 0.3);
-      x.bezierCurveTo(10, 9.6 - w2 * 0.3, 13, 11.4, 16.5, 11.4);
-      x.arc(16.5, 8, 3.4, Math.PI / 2, -Math.PI / 2, true);
-      const g2 = x.createLinearGradient(6, 0, 20, 0);
+      g.addColorStop(0, css(C.c, 0)); g.addColorStop(0.3, css(C.c, 0.8)); g.addColorStop(0.7, css(C.c2, 0.95)); g.addColorStop(1, css(C.hot, 1));
+      tongue(5.2, 2.6, 12 + Math.sin(q) * 1.5, q + 1, 1.8, g);
+      tongue(10.8, 2.6, 11.5 - Math.sin(q) * 1.5, q + 3.6, 1.8, g);
+      tongue(8, 5.3, 16 + Math.sin(q * 2) * 0.6, q, 1.7, g);
+      const g2 = x.createLinearGradient(5, 0, 20, 0);
       g2.addColorStop(0, css(C.c2, 0)); g2.addColorStop(0.5, css(C.hot, 0.85)); g2.addColorStop(1, css([255, 255, 255], 1));
-      x.fillStyle = g2; x.fill();
-      // embers
-      for (let i = 0; i < 3; i++) halo(x, 2 + R() * 7, 3 + R() * 10, 1 + R() * 0.6, C.c2, 0.9);
+      tongue(8, 3.2, 10.5 + Math.sin(q + 2) * 0.8, q + 0.4, 1.1, g2);
+      // embers slip back along the tail
+      for (let i = 0; i < 4; i++) { const t = ((f / n) + i * 0.27) % 1; halo(x, 12 - t * 11, 3.4 + ((i * 3.1) % 9.4), 1.2 * (1 - t * 0.5), C.c2, 0.95 * Math.sin(t * Math.PI)); }
     } },
   bolt: { w: 32, h: 14, frames: 4, fps: 18,
     under(x, C, f) {
@@ -238,27 +242,34 @@ const DEFS: Record<VisualBase, VDef> = {
       x.restore();
       halo(x, 29, 7, 4, C.hot, 0.6);
     } },
-  wave: { w: 24, h: 32, frames: 4, fps: 12,
-    under(x, C, f) {
-      const off = f * 1.5;
-      const front = (y: number) => 12 + Math.sin(y * 0.35 + off) * 1.6 + (1 - Math.abs(y - 16) / 14) * 7;
-      const back = (y: number) => 5 + Math.sin(y * 0.35 + off) * 1.4 + (1 - Math.abs(y - 16) / 14) * 2.5;
-      const path = (inset: number) => {
-        x.beginPath();
-        for (let y = 2; y <= 30; y += 1) { const fx = front(y) - inset; if (y === 2) x.moveTo(fx, y); else x.lineTo(fx, y); }
-        for (let y = 30; y >= 2; y -= 1) x.lineTo(back(y) + inset * 0.3, y);
-        x.closePath();
-      };
+  wave: { w: 24, h: 32, frames: 8, fps: 14,
+    under(x, C, f, n) {
+      const q = (f / n) * TAU, bow = (y: number) => Math.max(0, 1 - ((y - 16) / 14.5) ** 2);
+      const front = (y: number) => 9 + bow(y) * 10.5 + Math.sin(y * 0.55 - q) * 0.9;
+      const back = (y: number) => 5 + bow(y) * 2.5 + Math.sin(y * 0.4 + q) * 1.3;
       halo(x, 13, 16, 13, C.c, 0.3, 0.8, 1.2);
       const g = x.createLinearGradient(3, 0, 21, 0);
-      g.addColorStop(0, css(C.c, 0)); g.addColorStop(0.35, css(C.c, 0.75)); g.addColorStop(0.75, css(C.c2, 0.95)); g.addColorStop(1, css(C.hot, 1));
-      path(0); x.fillStyle = g; x.fill();
-      // crest line + foam
-      x.save(); x.lineCap = 'round'; x.lineJoin = 'round';
-      x.beginPath(); for (let y = 4; y <= 28; y += 1) { const fx = front(y) - 0.9; if (y === 4) x.moveTo(fx, y); else x.lineTo(fx, y); }
-      x.lineWidth = 0.9; x.strokeStyle = css([255, 255, 255], 0.9); x.stroke();
+      g.addColorStop(0, css(C.c, 0)); g.addColorStop(0.35, css(C.c, 0.7)); g.addColorStop(0.75, css(C.c2, 0.92)); g.addColorStop(1, css(C.hot, 1));
+      x.beginPath();
+      for (let y = 1.5; y <= 30.5; y += 1) { if (y === 1.5) x.moveTo(front(y), y); else x.lineTo(front(y), y); }
+      for (let y = 30.5; y >= 1.5; y -= 1) x.lineTo(back(y), y);
+      x.closePath(); x.fillStyle = g; x.fill();
+      // currents inside the sheet, drawn toward the lip
+      x.save(); x.clip(); x.lineCap = 'round';
+      for (let i = 0; i < 5; i++) {
+        const o = (i + f / n) / 5;
+        x.beginPath(); for (let y = 2; y <= 30; y += 1) { const X = back(y) + (front(y) - back(y)) * o; if (y === 2) x.moveTo(X, y); else x.lineTo(X, y); }
+        x.lineWidth = 0.35 + o * 0.7; x.strokeStyle = css(C.hot, 0.55 * o); x.stroke();
+      }
       x.restore();
-      for (let y = 6; y < 28; y += 5) { const fx = front(y + ((f * 2) % 5)); x.fillStyle = css([255, 255, 255], 0.85); x.beginPath(); x.arc(fx + 0.6, y + ((f * 2) % 5), 0.75, 0, TAU); x.fill(); }
+      x.save(); x.lineCap = 'round'; x.lineJoin = 'round';
+      x.beginPath(); for (let y = 3; y <= 29; y += 1) { const X = front(y) - 0.7; if (y === 3) x.moveTo(X, y); else x.lineTo(X, y); }
+      x.lineWidth = 1; x.strokeStyle = css([255, 255, 255], 0.92); x.stroke(); x.restore();
+      // foam beads run along the lip and are thrown off it
+      for (let i = 0; i < 9; i++) {
+        const y = 3 + (((i + f / n) * 2.95) % 26.5), r = 0.55 + ((i * 7) % 4) * 0.2, k = bow(y);
+        x.fillStyle = css([255, 255, 255], 0.35 + k * 0.6); x.beginPath(); x.arc(front(y) + 0.2 + ((i * 5) % 3) * 0.7 * k, y, r, 0, TAU); x.fill();
+      }
     } },
   peel: { w: 16, h: 14, frames: 1, fps: 1, draw(r, m) {
     r.capsule(7, 9, 2, 4, 2, 1, m.yellow, R0); r.capsule(9, 9, 14, 5, 2, 1, m.yellow, R0); r.capsule(8, 9, 8, 3, 1.8, 1, m.yellow, R0);
@@ -398,10 +409,10 @@ const DEFS: Record<VisualBase, VDef> = {
       r.capsule(17.4, 28 + b, 13, 30 + b + (f % 2), 0.8, 0.5, m.c, { raw: true, line: -1 });
       r.ellipse(27, 31.6 + b, 0.9, 1.2, m.glow2, { raw: true, line: -1 }); r.ellipse(31, 31.6 + b, 0.8, 1.1, m.glow2, { raw: true, line: -1 });
     } },
-  beast: { w: 40, h: 30, frames: 4, fps: 10,
+  beast: { w: 40, h: 30, frames: 8, fps: 17,
     under(x, C) { halo(x, 20, 16, 20, C.c, 0.25, 1, 0.7); },
-    draw(r, m, f) {
-      const ph = (f / 4) * TAU;
+    draw(r, m, f, n) {
+      const ph = (f / n) * TAU;
       const leg = (x0: number, p: number, back: boolean) => {
         const sw = Math.sin(ph + p) * 3, g = r.newGroup(), mm = back ? m.dark : m.c;
         r.capsule(x0, 16, x0 + sw * 0.5, 22.5, 2.4, 1.5, mm, { raw: true, g });
@@ -498,36 +509,49 @@ const DEFS: Record<VisualBase, VDef> = {
     r.capsule(3, 13.6, 10.2, 19, 1.4, 1.4, m.metal, R0); r.capsule(17.4, 13.6, 10.2, 19, 1.4, 1.4, m.metal, R0);
     r.poly([1.4, 12, 4.8, 12.6, 3, 15.6], m.metal, R0); r.poly([19, 12, 15.6, 12.6, 17.4, 15.6], m.metal, R0);
   } },
-  flame: { w: 16, h: 22, frames: 4, fps: 12,
-    under(x, C, f) {
-      const R = rng(f + 11);
-      const lean = (R() - 0.5) * 3;
+  flame: { w: 16, h: 22, frames: 8, fps: 13,
+    under(x, C, f, n) {
+      const q = (f / n) * TAU;
       halo(x, 8, 13, 9.5, C.c, 0.5, 0.8, 1);
-      // side tongues, then the main body (fading toward the tip), then the white-hot heart
       const fade = (y0: number, y1: number, a: [RGB, number][]) => {
         const g = x.createLinearGradient(0, y0, 0, y1);
         a.forEach(([c, al], i) => g.addColorStop(i / (a.length - 1), css(c, al)));
         return g;
       };
+      // a flicker climbs each tongue from root to tip, so the shape flows instead of jumping
+      const tongue = (cx: number, base: number, half: number, h: number, ph: number, amp: number, lean: number) => {
+        const L: number[] = [], Rr: number[] = [];
+        for (let i = 0; i <= 14; i++) {
+          const t = i / 14, c = cx + lean * t * t + Math.sin(ph - t * 4.4) * amp * t, w = half * Math.pow(1 - t, 0.8) * (1 + 0.35 * Math.sin(t * Math.PI) - 0.1 * Math.sin(ph * 2 - t * 8) * t);
+          L.push(c - w, base - t * h); Rr.unshift(c + w, base - t * h);
+        }
+        x.beginPath(); x.moveTo(L[0], L[1]); for (let i = 2; i < L.length; i += 2) x.lineTo(L[i], L[i + 1]);
+        for (let i = 0; i < Rr.length; i += 2) x.lineTo(Rr[i], Rr[i + 1]);
+        x.quadraticCurveTo(cx, base + half * 1.3, L[0], L[1]); x.closePath();
+      };
       for (const d of [-1, 1]) {
-        flamePath(x, 8 + d * 2.6, 17, 2.6, 8 + R() * 3, d * (1.6 + R() * 1.5) + lean * 0.5);
+        tongue(8 + d * 3, 17.4, 2.5, 9.5 + Math.sin(q + d) * 1.6, q + d * 1.4, 1.2, d * 2);
         x.fillStyle = fade(6, 19, [[C.c, 0], [C.c, 0.85], [C.c2, 0.95]]); x.fill();
       }
-      flamePath(x, 8, 16.4, 5, 14 + R() * 2.2, lean);
-      x.fillStyle = fade(1, 21, [[C.c, 0], [C.c, 0.92], [C.c2, 1], [C.hot, 1]]); x.fill();
-      flamePath(x, 8, 17, 3, 9 + R() * 1.6, lean * 0.6);
-      x.fillStyle = fade(6, 20, [[C.hot, 0], [C.hot, 0.95], [[255, 255, 255], 1]]); x.fill();
-      for (let i = 0; i < 3; i++) halo(x, 3.5 + R() * 9, 1.5 + R() * 6, 0.8 + R() * 0.4, C.c2, 0.95);
+      tongue(8, 17.2, 4.3, 15.6 + Math.sin(q * 2) * 0.7, q, 1.9, 0.4);
+      x.fillStyle = fade(1, 21, [[C.c, 0.1], [C.c, 0.95], [C.c2, 1], [C.hot, 1]]); x.fill();
+      tongue(8, 17.6, 2.6, 9.6 + Math.sin(q * 2 + 1) * 0.7, q + 0.5, 1.2, 0.2);
+      x.fillStyle = fade(7, 20, [[C.hot, 0], [C.hot, 0.95], [[255, 255, 255], 1]]); x.fill();
+      for (let i = 0; i < 3; i++) { const t = ((f / n) + i / 3) % 1; halo(x, 4.5 + i * 3.4 + Math.sin(t * 6 + i) * 1, 10 - t * 9, 1.1 * (1 - t * 0.5), C.c2, Math.sin(t * Math.PI)); }
     } },
-  shard: { w: 16, h: 16, frames: 4, fps: 12,
+  shard: { w: 16, h: 16, frames: 4, fps: 9,
     under(x, C) { halo(x, 8, 8, 8, C.c, 0.35); },
-    draw(r, m, f) {
-      const a = rad(f * 15 - 20);
-      r.poly(rot(8, 8, a, [[-7, 0], [-1.5, -3.2], [7, 0], [-1.5, 3.2]]), m.c2, R0);
-      r.poly(rot(8, 8, a, [[-7, 0], [-1.5, -3.2], [7, 0]]), m.c2, { raw: true, line: -1, clip: m.c2, bias: 0.25 });
-      stroke(r, rot(8, 8, a, [[-4.6, -0.4], [4.4, -0.4]]), 0.25, m.w, 4);
+    draw(r, m) {
+      // a double-pointed crystal cut into four planes; it flies point first
+      const a = rad(-8), P = (p: [number, number][], bias: number) => r.poly(rot(8, 8, a, p), m.c2, { raw: true, line: -1, clip: m.c2, bias });
+      r.poly(rot(8, 8, a, [[-7, 0.2], [-2.6, -3.1], [2.2, -2.5], [7.4, 0], [1.6, 2.9], [-3, 2.4]]), m.c2, R0);
+      P([[-7, 0.2], [-2.6, -3.1], [2.2, -2.5], [7.4, 0], [0.6, -0.5]], 0.24);
+      P([[-2.6, -3.1], [2.2, -2.5], [0.6, -0.5]], 0.36);
+      P([[7.4, 0], [1.6, 2.9], [0.6, -0.5]], -0.06); P([[-7, 0.2], [0.6, -0.5], [1.6, 2.9], [-3, 2.4]], -0.2);
+      stroke(r, rot(8, 8, a, [[-6.2, 0.1], [0.6, -0.5], [6.4, 0]]), 0.2, m.w, 4);
+      stroke(r, rot(8, 8, a, [[0.6, -0.5], [1.5, 2.3]]), 0.14, m.w, 4);
     },
-    over(x, C, f) { if (f % 2 === 0) sparkle(x, 12, 5, 1.4, C.c2, 0.9); } },
+    over(x, C, f) { const k = [0, 0.6, 1, 0.5][f]; if (k) sparkle(x, 5 + f * 2.6, 6.4, 1.7 * k, C.c2, 0.95); } },
   vine: { w: 16, h: 40, frames: 4, fps: 8, draw(r, m, f) {
     const X = (y: number) => 8 + Math.sin(y * 0.3 + f * 0.8) * 3;
     for (let y = 39; y > 3; y -= 2) r.capsule(X(y), y, X(y - 2), y - 2, 1.1 + (y / 40) * 0.5, 1.1 + ((y - 2) / 40) * 0.5, m.leaf, { raw: true, g: 1 });
@@ -589,10 +613,10 @@ const DEFS: Record<VisualBase, VDef> = {
     r.capsule(9.6, 5, 11.6, 2, 0.8, 0.5, m.leaf, R0);
     r.ellipse(12.6, 2.6, 1.4, 0.8, m.leaf, R0);
   } },
-  wing: { w: 24, h: 20, frames: 4, fps: 12,
+  wing: { w: 24, h: 20, frames: 8, fps: 16,
     under(x, C) { halo(x, 13, 9, 12, C.c, 0.25, 1, 0.8); },
-    draw(r, m, f) {
-      const fl = Math.sin((f / 4) * TAU) * 2.4;
+    draw(r, m, f, n) {
+      const fl = Math.sin((f / n) * TAU) * 2.4;
       const feather = (x0: number, y0: number, x1: number, y1: number, w: number, bias: number) => {
         const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
         r.capsule(x0, y0, x0 + dx * 0.72, y0 + dy * 0.72, w, w * 0.92, m.w, { raw: true, bias });

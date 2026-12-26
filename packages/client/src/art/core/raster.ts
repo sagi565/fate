@@ -26,6 +26,22 @@ export interface Mat {
   alpha?: number;       // 0..1
   dither?: boolean;     // legacy (pixel era): adds a faint painterly grain
   flatten?: number;     // 0..1 compress lighting toward base (soft fabric)
+  /** surface response in character paint mode (Raster.paint); ignored everywhere else */
+  kind?: MatKind;
+  /** paint mode: neither casts nor receives contact shadows (eyes, ink, thin light) */
+  flat?: boolean;
+}
+
+export type MatKind = 'cloth' | 'skin' | 'hair' | 'metal' | 'leather' | 'fur' | 'gem';
+
+/** Character paint mode: directional key light, contact shadows, cool bounce and per-material response. */
+export interface PaintMode {
+  /** slides the reflections on metal (about -1..1); derive it from the pose so it moves smoothly */
+  sheen: number;
+  /** warm tint of light passing through skin at the shadow edge */
+  flesh: RGB;
+  /** colour of the light bounced up from the ground */
+  bounce: RGB;
 }
 
 export interface Transform { ox: number; oy: number; sx: number; sy: number; shear: number }
@@ -42,9 +58,34 @@ export interface ShapeOpts {
   raw?: boolean;         // ignore transform (frame coordinates)
   rot?: number;          // ellipse only: rotation in radians (clockwise on screen)
   keep?: (lx: number, ly: number) => boolean; // extra mask in LOCAL coordinates
+  /** lighting added along a LOCAL axis: [x0, y0, x1, y1, atStart, atEnd] */
+  grad?: readonly [number, number, number, number, number, number];
+  /** poly only: replaces the tube shading with a lighting value per LOCAL point */
+  sh?: (lx: number, ly: number) => number;
 }
 
-const LX = -0.55, LY = -0.62, LZ = 0.56;
+/** Options of the soft overlay strokes (dab / stroke). */
+export interface GlazeOpts {
+  /** 0 = crisp anti-aliased edge, 1 = fades from the centre */
+  soft?: number;
+  /** only over this material */
+  clip?: number;
+  /** rotation in degrees (dab) */
+  rot?: number;
+  keep?: (lx: number, ly: number) => boolean;
+}
+
+// rotated-grid sub-samples for the `keep` mask
+const KSX = [0.375, 0.875, 0.125, 0.625], KSY = [0.125, 0.375, 0.625, 0.875];
+
+/** key light direction (up-left, toward the viewer) */
+export const LX = -0.55, LY = -0.62, LZ = 0.56;
+
+/** Occlusion taps [dx, dy (world units, toward the light), weight]: a tight contact ring + a soft cast shadow. */
+const AO_TAPS = [
+  0, -0.45, 0.13, -0.5, -0.4, 0.13, -0.5, 0.05, 0.08, 0.4, -0.35, 0.05,
+  -0.3, -0.95, 0.12, -0.85, -0.95, 0.1, -0.45, -1.5, 0.1, 0.15, -1.3, 0.08, -0.9, -1.6, 0.06, -0.2, -2.05, 0.06,
+];
 
 const sstep = (a: number, b: number, v: number) => {
   const t = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a);
@@ -54,6 +95,9 @@ const sstep = (a: number, b: number, v: number) => {
 // Scratch buffers shared by every commit (no per-shape garbage).
 let SC_V = new Float32Array(4096), SC_C = new Float32Array(4096), SC_D = new Float32Array(4096);
 let SC_L = new Float32Array(4096);
+/** KM: `keep` mask per bbox texel. PD / PF: poly() squared distance to the outline, sign flips per row */
+let KM = new Uint8Array(4096);
+let PD = new Float64Array(4096), PF = new Uint8Array(1024);
 function scratch(n: number) {
   if (SC_V.length < n) {
     const m = Math.ceil(n * 1.25);
@@ -88,6 +132,12 @@ export class Raster {
   readonly shade2: Float32Array;
   readonly force2: Float32Array;
   readonly cov2: Float32Array;
+  /** paint order + contour group of the solid shape on top (contact shadows in paint mode) */
+  readonly order: Uint16Array;
+  readonly layer: Uint16Array;
+  private nextOrder = 1;
+  /** set by the character painter; null = the plain painterly look of every other sprite */
+  paint: PaintMode | null = null;
   mats: (Mat | null)[] = [null];
   T: Transform = { ox: 0, oy: 0, sx: 1, sy: 1, shear: 0 };
   /** internal contour width in world units (outer outline defaults to 0.62) */
@@ -115,6 +165,8 @@ export class Raster {
     this.shade2 = new Float32Array(n);
     this.force2 = new Float32Array(n).fill(-1);
     this.cov2 = new Float32Array(n);
+    this.order = new Uint16Array(n);
+    this.layer = new Uint16Array(n);
   }
 
   addMat(m: Mat): number { this.mats.push(m); return this.mats.length - 1; }
@@ -156,24 +208,50 @@ export class Raster {
     const V = SC_V, C = SC_C, D = SC_D, L = SC_L;
     const T = this.T;
     let any = false;
+    const kp = o.keep;
+    const inX = 1 / (K * T.sx), inY = 1 / (K * T.sy), offX = T.ox * K, offY = T.oy * K;
+    if (kp) {
+      if (KM.length < bw * bh) KM = new Uint8Array(Math.ceil(bw * bh * 1.25));
+      for (let y = y0, k = 0; y <= y1; y++) for (let x = x0; x <= x1; x++, k++) {
+        const ly = (y + 0.5 - offY) * inY;
+        KM[k] = kp((x + 0.5 - offX) * inX + T.shear * ly, ly) ? 1 : 0;
+      }
+    }
+    const gr = o.grad;
+    let gx = 0, gy = 0;
+    if (gr) { const dx = gr[2] - gr[0], dy = gr[3] - gr[1], l2 = dx * dx + dy * dy || 1e-6; gx = dx / l2; gy = dy / l2; }
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const i = y * W + x;
         const mi = this.mat[i];
-        if (o.clip !== undefined && mi !== o.clip) continue;
+        // (a texel this same detail already half covers stays open, so chained strokes join without notches)
+        if (o.clip !== undefined && mi !== o.clip && !(mi === m && this.cov[i] < 0.999 && this.mat2[i] === o.clip)) continue;
         if (o.clipAny && mi === 0) continue;
         if (o.under && mi !== 0 && !(this.cov[i] < 0.999 && this.mat2[i] === 0)) continue;
-        if (o.keep) {
-          const ly = ((y + 0.5) / K - T.oy) / T.sy;
-          const lx = ((x + 0.5) / K - T.ox) / T.sx + T.shear * ly;
-          if (!o.keep(lx, ly)) continue;
+        const k = (y - y0) * bw + (x - x0);
+        let part = 1;
+        if (kp) {
+          // texels on the mask's border take their share of 4 sub-samples (smooth cut edges)
+          const m0 = KM[k];
+          if ((x > x0 && KM[k - 1] !== m0) || (x < x1 && KM[k + 1] !== m0) || (y > y0 && KM[k - bw] !== m0) || (y < y1 && KM[k + bw] !== m0)) {
+            part = 0;
+            for (let q = 0; q < 4; q++) {
+              const ly = (y + KSY[q] - offY) * inY;
+              if (kp((x + KSX[q] - offX) * inX + T.shear * ly, ly)) part += 0.25;
+            }
+            if (part === 0) continue;
+          } else if (!m0) continue;
         }
-        const v = test(x + 0.5, y + 0.5);
+        let v = test(x + 0.5, y + 0.5);
         if (v === null) continue;
         const c = this.sd + 0.5;
         if (c <= 0) continue;
-        const k = (y - y0) * bw + (x - x0);
-        V[k] = v; C[k] = c > 1 ? 1 : c; D[k] = this.sd;
+        if (gr) {
+          const ly = (y + 0.5 - offY) * inY, lx = (x + 0.5 - offX) * inX + T.shear * ly;
+          const t = (lx - gr[0]) * gx + (ly - gr[1]) * gy;
+          v += gr[4] + (gr[5] - gr[4]) * (t < 0 ? 0 : t > 1 ? 1 : t);
+        }
+        V[k] = v; C[k] = (c > 1 ? 1 : c) * part; D[k] = this.sd;
         any = true;
       }
     }
@@ -201,8 +279,12 @@ export class Raster {
           const ny = y + (diag ? (q & 2 ? st : -st) : q === 2 ? st : q === 3 ? -st : 0);
           if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
           if (nx >= x0 && nx <= x1 && ny >= y0 && ny <= y1 && C[(ny - y0) * bw + (nx - x0)] > 0) continue;
-          const j = ny * W + nx;
-          if (this.mat[j] !== 0 && this.cov[j] > 0.5 && (g === 0 || this.group[j] !== g)) hits++;
+          let j = ny * W + nx;
+          // a sliver thinner than the probe still counts as a neighbour (else its contour comes out dotted)
+          if (this.paint && this.mat[j] === 0) j = ((y + ny) >> 1) * W + ((x + nx) >> 1);
+          // (paint mode counts what shows through a soft edge too, so lines do not break up along stacked edges)
+          const cj = this.paint ? this.cov[j] + this.cov2[j] * (1 - this.cov[j]) : this.cov[j];
+          if (this.mat[j] !== 0 && cj > 0.5 && (g === 0 || this.group[j] !== g)) hits++;
         }
         if (!hits) continue;
         const edge = 1 - sstep(lw - 0.6, lw + 0.5, D[k]);
@@ -211,6 +293,7 @@ export class Raster {
     }
     const bias = o.bias ?? 0, lvl = o.level ?? -1;
     const clipping = o.clip !== undefined || !!o.clipAny;
+    const ord = clipping || o.under ? 0 : this.nextOrder++;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const k = (y - y0) * bw + (x - x0);
       const c = C[k];
@@ -225,6 +308,9 @@ export class Raster {
       const top = this.mat[i];
       if (c >= 0.999 && !(clipping && this.cov[i] < 0.999 && (this.softClip || (this.keepInk && this.mat2[i] === 0)))) {
         this.mat2[i] = 0; this.cov2[i] = 0; this.cov[i] = 1;
+      } else if (clipping && top === m && this.mat2[i] === o.clip && this.cov[i] < 0.999) {
+        if (c <= this.cov[i]) continue;
+        this.cov[i] = c;
       } else if (clipping && this.cov[i] < 0.999) {
         if (c < 0.5) continue; // inside an existing soft edge: keep its coverage
       } else if (top === m && this.cov[i] < 0.999 && !clipping) {
@@ -236,7 +322,8 @@ export class Raster {
       } else if (top !== 0) {
         // soft edge over existing paint: the old top shows through
         const oc = this.cov[i];
-        this.mat2[i] = top; this.shade2[i] = this.shade[i]; this.force2[i] = this.force[i];
+        // only one layer is remembered below the top: keep the one that shows most (no light specks along stacked edges)
+        if (oc >= 0.5 || this.cov2[i] * (1 - oc) < oc) { this.mat2[i] = top; this.shade2[i] = this.shade[i]; this.force2[i] = this.force[i]; }
         this.cov2[i] = oc >= 0.999 ? 1 : oc + (1 - oc) * this.cov2[i];
         this.cov[i] = c;
       } else {
@@ -244,7 +331,12 @@ export class Raster {
       }
       this.mat[i] = m; this.shade[i] = s; this.force[i] = f; this.group[i] = g;
       if (!clipping || (c >= 0.999 && !this.keepInk) || L[k] > 0) { this.lineA[i] = L[k]; this.lineLv[i] = lineLv; }
-      if (this.glz && c >= 0.5) { const o4 = i * 4; this.glz[o4] = this.glz[o4 + 1] = this.glz[o4 + 2] = this.glz[o4 + 3] = 0; }
+      if (ord && c >= 0.5) { this.order[i] = ord; this.layer[i] = g; }
+      if (this.glz) {
+        // the overlay belongs to what is now underneath: only the uncovered share survives
+        const o4 = i * 4, left = c >= 0.999 ? 0 : 1 - c;
+        if (this.glz[o4 + 3] > 0) { this.glz[o4] *= left; this.glz[o4 + 1] *= left; this.glz[o4 + 2] *= left; this.glz[o4 + 3] *= left; }
+      }
     }
   }
 
@@ -390,25 +482,72 @@ export class Raster {
     const cy = (minY + maxY) / 2, hh = (maxY - minY) / 2 + K;
     const n = P.length / 2;
     if (o.puff && !o.flat) { this.pillow(P, minX, minY, maxX, maxY, cx, hw, cy, hh, o.puff * this.scl(o.raw), m, o); return; }
-    this.commit(minX, minY, maxX, maxY, m, o, (px, py) => {
-      let inside = false;
-      let best = Infinity;
-      for (let i = 0, j = n - 1; i < n; j = i++) {
-        const xi = P[i * 2], yi = P[i * 2 + 1], xj = P[j * 2], yj = P[j * 2 + 1];
-        if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
-        // distance to edge
-        const ex = xj - xi, ey = yj - yi;
-        const l2 = ex * ex + ey * ey || 1e-6;
-        let t = ((px - xi) * ex + (py - yi) * ey) / l2;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const qx = xi + ex * t - px, qy = yi + ey * t - py;
-        const d2 = qx * qx + qy * qy;
-        if (d2 < best) best = d2;
+    // Distance field over the shape's texel box: edges only write near themselves and the
+    // inside test is a scanline parity, so many-sided shapes (hair, hems) stay cheap.
+    const bx0 = Math.max(0, Math.floor(minX) - 1), by0 = Math.max(0, Math.floor(minY) - 1);
+    const bx1 = Math.min(this.W - 1, Math.ceil(maxX) + 1), by1 = Math.min(this.H - 1, Math.ceil(maxY) + 1);
+    if (bx1 < bx0 || by1 < by0) return;
+    const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+    if (PD.length < bw * bh) PD = new Float64Array(Math.ceil(bw * bh * 1.25));
+    if (PF.length < bw) PF = new Uint8Array(bw * 2);
+    const F = PD, FAR = 1e6;
+    F.fill(FAR, 0, bw * bh);
+    const reach = Math.max(1, K * (o.lw ?? this.lineW)) + 1.6;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const xi = P[i * 2], yi = P[i * 2 + 1], ex = P[j * 2] - xi, ey = P[j * 2 + 1] - yi;
+      const l2 = ex * ex + ey * ey || 1e-6;
+      const ya = Math.max(by0, Math.floor(Math.min(yi, yi + ey) - reach)), yb = Math.min(by1, Math.ceil(Math.max(yi, yi + ey) + reach));
+      for (let y = ya; y <= yb; y++) {
+        const py = y + 0.5;
+        // part of the edge within reach of this row
+        let t0 = 0, t1 = 1;
+        if (ey > 1e-9 || ey < -1e-9) {
+          const u = (py - reach - yi) / ey, v = (py + reach - yi) / ey;
+          t0 = Math.max(0, Math.min(u, v)); t1 = Math.min(1, Math.max(u, v));
+          if (t1 < t0) continue;
+        }
+        const xa = xi + ex * t0, xb = xi + ex * t1;
+        const xs = Math.max(bx0, Math.floor(Math.min(xa, xb) - reach)), xe = Math.min(bx1, Math.ceil(Math.max(xa, xb) + reach));
+        const row = (y - by0) * bw - bx0;
+        for (let x = xs; x <= xe; x++) {
+          const px = x + 0.5;
+          let t = ((px - xi) * ex + (py - yi) * ey) / l2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const qx = xi + ex * t - px, qy = yi + ey * t - py;
+          const d2 = qx * qx + qy * qy;
+          if (d2 < F[row + x]) F[row + x] = d2;
+        }
       }
-      const dist = Math.sqrt(best);
-      this.sd = inside ? dist : -dist;
+    }
+    for (let y = by0; y <= by1; y++) {
+      const py = y + 0.5;
+      let any = false;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const yi = P[i * 2 + 1], yj = P[j * 2 + 1];
+        if ((yi > py) === (yj > py)) continue;
+        const X = ((P[j * 2] - P[i * 2]) * (py - yi)) / (yj - yi) + P[i * 2];
+        const k = Math.min(bw - 1, Math.ceil(X - 0.5) - 1 - bx0); // last texel centre left of the crossing
+        if (k < 0) continue;
+        if (!any) { PF.fill(0, 0, bw); any = true; }
+        PF[k] ^= 1;
+      }
+      const row = (y - by0) * bw;
+      let inside = 0;
+      for (let k = bw - 1; k >= 0; k--) {
+        if (any) inside ^= PF[k];
+        const d = Math.sqrt(F[row + k]);
+        F[row + k] = inside ? d : -d;
+      }
+    }
+    this.commit(minX, minY, maxX, maxY, m, o, (px, py) => {
+      this.sd = F[((py | 0) - by0) * bw + (px | 0) - bx0];
       if (this.sd < -0.5) return null;
       if (o.flat) return 0.62;
+      if (o.sh) {
+        if (o.raw) return o.sh(px / K, py / K);
+        const ly = (py / K - this.T.oy) / this.T.sy;
+        return o.sh((px / K - this.T.ox) / this.T.sx + this.T.shear * ly, ly);
+      }
       const nx = Math.max(-1, Math.min(1, (px - cx) / hw));
       const ny = ((py - cy) / hh) * (o.vy ?? 0.35);
       const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
@@ -603,6 +742,76 @@ export class Raster {
     }
   }
 
+  private overlay(i: number, c: RGB, a: number) {
+    const G = this.glz!, o = i * 4, keep = 1 - a;
+    G[o] = G[o] * keep + c[0] * a; G[o + 1] = G[o + 1] * keep + c[1] * a; G[o + 2] = G[o + 2] * keep + c[2] * a;
+    G[o + 3] = G[o + 3] * keep + a;
+  }
+
+  /**
+   * Anti-aliased overlay ellipse on top of existing paint. Overlays blend in order and stack
+   * without limit, so fine detail (irises, catchlights, glints) keeps clean edges.
+   */
+  dab(cx: number, cy: number, rx: number, ry: number, color: RGB, alpha: number, o: GlazeOpts = {}) {
+    const [X, Y] = this.tt(cx, cy);
+    const RX = Math.abs(rx * this.T.sx) * this.K, RY = Math.abs(ry * this.T.sy) * this.K;
+    if (RX <= 0.05 || RY <= 0.05) return;
+    if (!this.glz) this.glz = new Float32Array(this.W * this.H * 4);
+    const a = ((o.rot ?? 0) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const ex = Math.hypot(RX * ca, RY * sa) + 1, ey = Math.hypot(RX * sa, RY * ca) + 1;
+    const soft = o.soft ?? 0;
+    for (let y = Math.max(0, Math.floor(Y - ey)); y <= Math.min(this.H - 1, Math.ceil(Y + ey)); y++) {
+      for (let x = Math.max(0, Math.floor(X - ex)); x <= Math.min(this.W - 1, Math.ceil(X + ex)); x++) {
+        const i = y * this.W + x;
+        if (!this.mat[i] || (o.clip !== undefined && this.mat[i] !== o.clip)) continue;
+        const dx = x + 0.5 - X, dy = y + 0.5 - Y;
+        const nx = (dx * ca + dy * sa) / RX, ny = (dy * ca - dx * sa) / RY;
+        const q = Math.sqrt(nx * nx + ny * ny);
+        let c: number;
+        if (soft > 0) { if (q >= 1) continue; c = 1 - sstep(1 - soft, 1, q); }
+        else {
+          const gx = nx / RX, gy = ny / RY, gl = Math.sqrt(gx * gx + gy * gy);
+          c = clamp01((gl > 1e-6 ? ((1 - q) * q) / gl : Math.min(RX, RY)) + 0.5);
+          // slivers thinner than a texel keep their true weight instead of a full-strength line
+          if (RX < 0.5) c *= RX * 2;
+          if (RY < 0.5) c *= RY * 2;
+        }
+        if (c <= 0) continue;
+        if (o.keep) {
+          const T = this.T, K = this.K;
+          let part = 0;
+          for (let s = 0; s < 4; s++) { const ly = ((y + KSY[s]) / K - T.oy) / T.sy; if (o.keep(((x + KSX[s]) / K - T.ox) / T.sx + T.shear * ly, ly)) part += 0.25; }
+          c *= part;
+          if (c <= 0) continue;
+        }
+        this.overlay(i, color, alpha * c);
+      }
+    }
+  }
+
+  /** Anti-aliased tapered overlay stroke (see dab). */
+  stroke(x1: number, y1: number, x2: number, y2: number, r1: number, r2: number, color: RGB, alpha: number, o: GlazeOpts = {}) {
+    const [ax, ay] = this.tt(x1, y1), [bx, by] = this.tt(x2, y2);
+    const s = this.scl(), R1 = r1 * s, R2 = r2 * s, R = Math.max(R1, R2) + 1;
+    if (!this.glz) this.glz = new Float32Array(this.W * this.H * 4);
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-6, soft = o.soft ?? 0;
+    for (let y = Math.max(0, Math.floor(Math.min(ay, by) - R)); y <= Math.min(this.H - 1, Math.ceil(Math.max(ay, by) + R)); y++) {
+      for (let x = Math.max(0, Math.floor(Math.min(ax, bx) - R)); x <= Math.min(this.W - 1, Math.ceil(Math.max(ax, bx) + R)); x++) {
+        const i = y * this.W + x;
+        if (!this.mat[i] || (o.clip !== undefined && this.mat[i] !== o.clip)) continue;
+        const px = x + 0.5 - ax, py = y + 0.5 - ay;
+        let t = (px * dx + py * dy) / l2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const rr = R1 + (R2 - R1) * t;
+        const e = Math.hypot(px - dx * t, py - dy * t);
+        let c = clamp01(rr - e + 0.5);
+        if (soft > 0) c = e >= rr ? 0 : 1 - sstep(1 - soft, 1, e / rr);
+        else if (rr < 0.5) c *= rr * 2;
+        if (c > 0) this.overlay(i, color, alpha * c);
+      }
+    }
+  }
+
   /** Material at frame (world-unit) coordinates. */
   get(x: number, y: number): number {
     const X = Math.floor((x + 0.5) * this.K), Y = Math.floor((y + 0.5) * this.K);
@@ -611,7 +820,6 @@ export class Raster {
   }
 
   // --------------------------------------------------------------- resolve
-  /** Continuous ramp position for a material at a lighting value. */
   /** 0 = soft painterly cel (default), 1 = crisp anime cel (hard band edges, flat fills) — set by resolve() */
   private cel = 0;
   private level(M: Mat, s: number, x: number, y: number): number {
@@ -628,11 +836,44 @@ export class Raster {
     return lv < 0.78 ? 0.78 : lv > hi ? hi : lv;
   }
 
-  private colorAt(M: Mat, s: number, f: number, x: number, y: number, out: number[]): number {
+  /** Paint mode: how a surface answers the key light. Soft-edged cel bands plus a form gradient. */
+  private paintLevel(M: Mat, s: number, x: number, y: number): number {
+    if (M.flatten) s = 0.66 + (s - 0.66) * (1 - M.flatten * 0.6);
+    const T = this.T, K = this.K;
+    // body-local texel position: surface texture travels with the body instead of swimming over it
+    const ly = ((y + 0.5) / K - T.oy) / T.sy, lx = ((x + 0.5) / K - T.ox) / T.sx + T.shear * ly;
+    switch (M.kind) {
+      case 'metal': {
+        // polished plate mirrors a scene: dark ground, bright sky, a hard horizon line between them
+        const q = s + this.paint!.sheen * 0.035;
+        return 1.35 - 0.5 * sstep(0.12, 0.3, q) + 1.05 * sstep(0.36, 0.52, q) - 0.75 * sstep(0.575, 0.605, q) + 1.45 * sstep(0.665, 0.72, q) + 1.35 * sstep(0.845, 0.885, q);
+      }
+      case 'gem': return 1.3 + 1.5 * (1 - sstep(0.35, 0.75, s)) + 0.5 * sstep(0.6, 0.66, s) + 1.6 * sstep(0.9, 0.93, s);
+      case 'skin': return 1.1 + 0.95 * sstep(0.3, 0.46, s) + 0.55 * sstep(0.7, 0.92, s) + (s - 0.62) * 0.25;
+      case 'hair': return 1 + sstep(0.38, 0.45, s) + 0.55 * sstep(0.72, 0.86, s) + (s - 0.62) * 0.7;
+      case 'leather': {
+        const grain = Math.sin(lx * 5.1 + Math.sin(ly * 3.7) * 1.3) * Math.sin(ly * 5.9 + Math.sin(lx * 4.3)) * 0.1;
+        return 0.95 + sstep(0.36, 0.5, s) + 0.45 * sstep(0.68, 0.8, s) + 0.75 * sstep(0.86, 0.93, s) + (s - 0.62) * 0.3 + grain;
+      }
+      case 'fur': {
+        const n = Math.sin(lx * 4.6 + ly * 1.4 + Math.sin(ly * 2.3) * 1.2) * 0.13;
+        return 1 + sstep(0.34, 0.5, s + n * 0.8) + 0.75 * sstep(0.7, 0.86, s + n) + (s - 0.62) * 0.4;
+      }
+      default: {
+        // a faint twill plus slow, uneven wear
+        const weave = Math.sin((lx + ly * 0.8) * 5.2) * 0.025 + Math.sin(lx * 1.3 + Math.sin(ly * 0.9) * 1.6) * Math.sin(ly * 1.1 + lx * 0.4) * 0.07;
+        return 1 + sstep(0.38, 0.45, s) + 0.62 * sstep(0.74, 0.83, s) + (s - 0.62) * 0.55 + (M.spec ? 0.7 * sstep(0.92, 0.96, s) : 0) + weave;
+      }
+    }
+  }
+
+  private colorAt(M: Mat, s: number, f: number, x: number, y: number, out: number[], occ = 0): number {
     const rp = M.ramp;
     let lv: number;
     if (f >= 0) lv = f;
+    else if (this.paint && !M.emissive && !M.flat) lv = Math.max(0.55, this.paintLevel(M, s, x, y));
     else lv = this.level(M, s, x, y);
+    if (occ !== 0 && lv > 0.75) lv = Math.max(0.75, lv - occ);
     const n = rp.length - 1;
     if (lv > n) lv = n;
     const a = Math.floor(lv), t = lv - a;
@@ -670,6 +911,11 @@ export class Raster {
     // outline source (per-material ink, alpha = coverage) and its lit variant
     const ol = outline ? new Uint8ClampedArray(W * H * 4) : null;
     const emi = new Uint8Array(W * H);
+    // paint mode: contact + cast shadow taps toward the key light (up-left), in texels
+    const PT = this.paint;
+    const tapN = PT ? AO_TAPS.length / 3 : 0;
+    const tapX = new Int32Array(tapN), tapY = new Int32Array(tapN);
+    for (let k = 0; k < tapN; k++) { tapX[k] = Math.round(AO_TAPS[k * 3] * K); tapY[k] = Math.round(AO_TAPS[k * 3 + 1] * K); }
 
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x;
@@ -677,15 +923,42 @@ export class Raster {
       if (mi === 0) continue;
       const M = this.mats[mi]!;
       const f = this.force[i];
-      const lv = this.colorAt(M, this.shade[i], f, x, y, ct);
+      let occ = 0;
+      const lit = PT !== null && !M.emissive && !M.flat;
+      if (lit) {
+        const zi = this.order[i], gi = this.layer[i];
+        let open = 0;
+        for (let k = 0; k < tapN; k++) {
+          const nx = x + tapX[k], ny = y + tapY[k];
+          if (nx < 0 || ny < 0 || nx >= W) continue;
+          const j = ny * W + nx;
+          if (this.mat[j] === 0) { open += AO_TAPS[k * 3 + 2]; continue; }
+          if (this.order[j] <= zi || (this.layer[j] === gi && gi !== 0)) continue;
+          const Mj = this.mats[this.mat[j]];
+          if (Mj && !Mj.emissive && !Mj.flat) occ += AO_TAPS[k * 3 + 2] * this.cov[j];
+        }
+        if (M.kind === 'hair') occ *= 0.7;
+        occ -= open * 0.45; // silhouette edges facing the key light catch it
+        // the light falls off toward the ground
+        occ += (y / K - 36) * 0.0062;
+      }
+      const lv = this.colorAt(M, this.shade[i], f, x, y, ct, occ);
+      if (lit) {
+        if (M.kind === 'skin') {
+          // light scattering inside the skin warms the edge of every shadow
+          const b = Math.max(0, 1 - Math.abs(lv - 1.55) / 0.5) * 0.3;
+          ct[0] += (PT!.flesh[0] - ct[0]) * b; ct[1] += (PT!.flesh[1] - ct[1]) * b; ct[2] += (PT!.flesh[2] - ct[2]) * b;
+        }
+        // cool bounce on the side turned away from the key light, stronger low on the body
+        const away = f < 0 ? 1 - sstep(0.16, 0.42, this.shade[i]) : 0;
+        const low = clamp01((y / K - 34) / 30);
+        const b = Math.max(0, 2 - lv) * (0.05 + low * 0.12) + away * 0.16;
+        if (b > 0) { ct[0] += (PT!.bounce[0] - ct[0]) * b; ct[1] += (PT!.bounce[1] - ct[1]) * b; ct[2] += (PT!.bounce[2] - ct[2]) * b; }
+      }
       const la = this.lineA[i];
       if (la > 0) {
         const lc = M.ramp[Math.min(M.ramp.length - 1, Math.max(0, this.lineLv[i]))];
         ct[0] += (lc[0] - ct[0]) * la; ct[1] += (lc[1] - ct[1]) * la; ct[2] += (lc[2] - ct[2]) * la;
-      }
-      if (this.glz) {
-        const G = this.glz, o4 = i * 4, ga = G[o4 + 3];
-        if (ga > 0) { ct[0] = ct[0] * (1 - ga) + G[o4]; ct[1] = ct[1] * (1 - ga) + G[o4 + 1]; ct[2] = ct[2] * (1 - ga) + G[o4 + 2]; }
       }
       if (M.emissive && M.bloom !== false) { hasEmissive = true; emi[i] = 1; }
       if (rim && M.rim !== false && lv < 2.05 && f !== 0 && la < 0.5) {
@@ -699,7 +972,7 @@ export class Raster {
           let up = false;
           for (let k = 1; k <= rimW && !up; k++) if (y - k < 0 || this.mat[i - k * W] === 0) up = true;
           const fall = 1 - ((hit - 1) / rimW) * 0.6;
-          const t = Math.min(1, (up ? rimS * 1.1 : rimS) * fall * (lv < 1.5 ? 1 : (2.05 - lv) / 0.55));
+          const t = Math.min(1, (up ? rimS * 1.1 : rimS) * (lit ? 2 : 1) * fall * (lv < 1.5 ? 1 : (2.05 - lv) / 0.55));
           ct[0] += (rim[0] - ct[0]) * t; ct[1] += (rim[1] - ct[1]) * t; ct[2] += (rim[2] - ct[2]) * t;
         }
       }
@@ -714,6 +987,10 @@ export class Raster {
         if (a > 0) { r = (ct[0] * aT + cu[0] * aU) / a; g = (ct[1] * aT + cu[1] * aU) / a; b = (ct[2] * aT + cu[2] * aU) / a; }
       }
       const o = i * 4;
+      if (this.glz) {
+        const G = this.glz, ga = G[o + 3];
+        if (ga > 0) { r = r * (1 - ga) + G[o]; g = g * (1 - ga) + G[o + 1]; b = b * (1 - ga) + G[o + 2]; }
+      }
       d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = Math.round(255 * clamp01(a));
       if (ol) {
         // ink of whichever outlined material owns the edge
@@ -820,7 +1097,8 @@ function hash2(x: number, y: number): number {
 }
 
 export function makeCanvas(w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
+  // sheet workers have no DOM; an OffscreenCanvas draws the same
+  const c = typeof document === 'undefined' ? new OffscreenCanvas(1, 1) as unknown as HTMLCanvasElement : document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
   return c;
 }

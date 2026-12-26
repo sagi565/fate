@@ -4,7 +4,7 @@
 // helmets, four horn shapes and six animal ears. Coordinates are head-local
 // around (S.hx, S.hy); the skull is ~8.2 × 7.5, hair adds ~1.
 // ---------------------------------------------------------------------------
-import { Ctx, arc, ribbon, hairLock, starPts } from './ctx';
+import { Ctx, arc, hairLock, starPts, flow, streamer, crease } from './ctx';
 import { rng } from '../core/rng';
 
 /** Does this headwear press the crown of the hair flat? */
@@ -176,15 +176,15 @@ function paintHeadwear(c: Ctx) {
       if (!sweat) {
         const kx = hx - 8.4, ky = bandY(-8.4) + 0.9;
         const long = plate ? 1 : 1.5;
-        ribbon(r, kx, ky, kx - 2.6 * long - sw * 0.8, ky + 0.6 - lf * 0.4, kx - 5.2 * long - sw * 1.4, ky + 2.4 - lf * 0.6, 0.85, 0.7, m, g);
-        ribbon(r, kx, ky + 0.3, kx - 1.8 * long - sw * 0.6, ky + 2.4 - lf * 0.5, kx - 3.4 * long - sw, ky + 5.2 * (long > 1 ? 1.2 : 1) - lf * 0.7, 0.8, 0.62, m, g, -0.12);
+        streamer(r, flow(kx, ky + 0.3, 4.6 * long, 0.62, sw, lf, { wave: 0.16, N: 7 }), 0.7, 0.95, m, { g: r.newGroup(), bias: -0.12 });
+        streamer(r, flow(kx, ky, 5.6 * long, 1.0, sw, lf, { wave: 0.2, N: 7 }), 0.75, 1.05, m, { g: r.newGroup() });
         r.ellipse(kx + 0.2, ky, 1.0, 0.9, m, { g });
       }
       break;
     }
     case 'helmet': drawHelmet(c, hv ?? 'visor'); break;
     case 'halo': {
-      const bob = Math.round(pose.lift * 0.3);
+      const bob = pose.lift * 0.3;
       const y = hy - 12.5 - bob;
       arc(r, hx - 0.5, y, 6.5, 1.7, 180, 360, 0.42, 0.42, id.glowE, 3, g);
       arc(r, hx - 0.5, y, 6.5, 1.7, 0, 180, 0.48, 0.48, id.glowE, 4, g);
@@ -218,8 +218,8 @@ function drawBandana(c: Ctx) {
   for (const [dx, dy] of [[-4, -7], [0, -8.6], [3.6, -6.6], [-6.5, -4.4], [-1.5, -5.2]] as const) r.ellipse(hx + dx, hy + dy, 0.55, 0.5, id.white, { clip: m, line: -1, level: 3 });
   const kx = hx - 8.6, ky = hy - 4;
   r.ellipse(kx, ky, 1.3, 1.1, m, { g });
-  ribbon(r, kx, ky, kx - 2 - sw * 0.6, ky + 1.5 - lf * 0.3, kx - 3.4 - sw, ky + 4.4 - lf * 0.5, 1.0, 0.5, m, g);
-  ribbon(r, kx, ky + 0.3, kx - 1 - sw * 0.4, ky + 2.5 - lf * 0.3, kx - 1.6 - sw * 0.7, ky + 5.4 - lf * 0.5, 0.9, 0.45, m, g, -0.1);
+  streamer(r, flow(kx, ky + 0.3, 5.4, 0.25, sw, lf, { N: 6 }), 0.7, 0.9, m, { g: r.newGroup(), bias: -0.1 });
+  streamer(r, flow(kx, ky, 5.8, 0.62, sw, lf, { N: 6 }), 0.75, 1.0, m, { g: r.newGroup() });
 }
 
 function drawHat(c: Ctx, hv: string) {
@@ -337,9 +337,13 @@ function drawHelmet(c: Ctx, hv: string) {
       r.capsule(bx + (k < 0 ? -3.5 : 1.8), by - 4, bx + (k < 0 ? -3 : 3.6), by - 7.5, 0.9, 0.2, id.bone, { g: r.newGroup(), bias: k < 0 ? -0.15 : 0 });
     }
   } else if (!open) {
-    // plume
-    r.capsule(hx - 1, hy - 9, hx - 7 - sw, hy - 11 - lf * 0.5, 1.8, 1.1, id.red, { g });
-    r.capsule(hx - 7 - sw, hy - 11 - lf * 0.5, hx - 10 - sw * 1.4, hy - 7 - lf * 0.4, 1.1, 0.5, id.red, { g });
+    // plume: a crest of feathers arching over the crown and streaming back
+    for (let i = 0; i < 3; i++) {
+      const p = flow(hx - 0.6 - i * 1.3, hy - 8.6 - i * 0.1, 12.5 - i * 2.2, 2.05 - i * 0.2, sw, lf * 0.6, { wave: 0.1 - 0.5 * 0.6, N: 8 });
+      const g2 = r.newGroup();
+      for (let k = 0; k < 8; k++) r.capsule(p[k][0], p[k][1], p[k + 1][0], p[k + 1][1], 1.5 - Math.abs(k - 3) * 0.16, 1.5 - Math.abs(k - 2) * 0.2, id.red, { g: g2, bias: -0.08 * i });
+      crease(r, p[1][0], p[1][1], p[5][0], p[5][1], id.red, 0.8);
+    }
   }
 }
 

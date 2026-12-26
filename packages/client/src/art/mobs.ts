@@ -150,12 +150,12 @@ function poseFor(anim: MobAnim, i: number): MP {
 }
 
 /** Layout + per-frame painter of a mob sheet (painting can be spread over frames). */
-export function planMobSheet(mob: MobDef) {
+export function planMobSheet(mob: MobDef, res?: number) {
   const [fw, fh] = mobFrameSize(mob);
   const total = MOB_ANIMS.reduce((a, k) => a + COUNTS[k], 0);
   // big bosses: keep the sheet under ~4k texels and ~40 MB
-  let K = artRes();
-  while (K > 2 && fw * fh * total * K * K * 4 > 40e6) K -= 0.25;
+  let K = res ?? artRes();
+  while (res === undefined && K > 2 && fw * fh * total * K * K * 4 > 40e6) K -= 0.25;
   const cols = Math.max(1, Math.min(6, Math.floor(4096 / (fw * K))));
   const rows = Math.ceil(total / cols);
   const anims = {} as MobSheet['anims'];

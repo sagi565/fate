@@ -86,12 +86,13 @@ export function gearKitOf(kit: Kit, app: Appearance, rank: string, elements: str
   // plates keep their metal family: tint toward the outfit colour / deepen instead of swapping hue
   const pc = plateColor(gear.theme, prim, sec, t);
   const plateBase = dist(pc, trim) >= 80 ? pc : [mix(pc, prim, 0.45), adjust(mix(pc, [70, 80, 120], 0.45), -0.12)].find((x) => dist(x, trim) >= 80) ?? adjust(pc, -0.25);
+  const metalPlate = gear.theme !== 'beast' && gear.theme !== 'nature' && (gear.heavy || t >= 3);
   const m = {
-    trim: add(trim, { spec: gear.trimMetal !== 'none', contrast: gear.trimMetal === 'none' ? 0.9 : 1.25 }),
-    trimDk: add(adjust(trim, -0.18), { spec: true, contrast: 1.1 }),
-    plate: add(plateBase, { spec: gear.heavy || t >= 3, contrast: 1.2 }),
-    plateDk: add(adjust(plateBase, -0.14), { spec: true, contrast: 1.1 }),
-    gem: add(gemC, { spec: true, contrast: 1.35, rim: false }),
+    trim: add(trim, { kind: gear.trimMetal !== 'none' ? 'metal' : 'cloth', spec: gear.trimMetal !== 'none', contrast: gear.trimMetal === 'none' ? 0.9 : 1.25 }),
+    trimDk: add(adjust(trim, -0.18), { kind: 'metal', spec: true, contrast: 1.1 }),
+    plate: add(plateBase, { kind: metalPlate ? 'metal' : 'leather', spec: gear.heavy || t >= 3, contrast: 1.2 }),
+    plateDk: add(adjust(plateBase, -0.14), { kind: metalPlate ? 'metal' : 'leather', spec: true, contrast: 1.1 }),
+    gem: add(gemC, { kind: 'gem', spec: true, contrast: 1.35, rim: false }),
     gemE: add(mix(gemC, [255, 255, 255], 0.25), { emissive: true, bloom: t >= 5, rim: false, spec: true }),
     rune: add(mix(gemC, [255, 255, 255], 0.45), { emissive: true, rim: false, outline: false }),
     energy: add(mix(gemC, [255, 255, 255], 0.15), { emissive: true, rim: false, outline: false, alpha: 0.62 }),
@@ -101,9 +102,9 @@ export function gearKitOf(kit: Kit, app: Appearance, rank: string, elements: str
     lining: add(luminance(sec) > 0.75 ? adjust(sec, -0.12) : mix(sec, [30, 24, 50], 0.18), { flatten: 0.15 }),
     feather: add(gear.theme === 'infernal' || gear.theme === 'shadow' ? mix([60, 40, 80], prim, 0.3) : gear.theme === 'nature' ? [130, 200, 90] : gear.theme === 'frost' ? [210, 240, 255] : mix([252, 250, 244], gemC, 0.12), { contrast: 0.9, flatten: 0.15 }),
     flower: add(luminance(acc) > 0.3 ? acc : mix(acc, [255, 160, 200], 0.6), { flatten: 0.2 }),
-    blade: add(t >= 5 ? [228, 236, 248] : t >= 3 ? [200, 212, 228] : t >= 1 ? [176, 184, 196] : [150, 150, 156], { spec: true, contrast: 1.3 }),
-    grip: add(t >= 3 ? mix(prim, [40, 30, 50], 0.35) : [104, 70, 50], { contrast: 0.9 }),
-    shaft: add(t >= 4 ? mix(prim, [40, 30, 50], 0.25) : t >= 2 ? [130, 84, 56] : [158, 112, 70], {}),
+    blade: add(t >= 5 ? [228, 236, 248] : t >= 3 ? [200, 212, 228] : t >= 1 ? [176, 184, 196] : [150, 150, 156], { kind: 'metal', spec: true, contrast: 1.3 }),
+    grip: add(t >= 3 ? mix(prim, [40, 30, 50], 0.35) : [104, 70, 50], { kind: 'leather', contrast: 0.9 }),
+    shaft: add(t >= 4 ? mix(prim, [40, 30, 50], 0.25) : t >= 2 ? [130, 84, 56] : [158, 112, 70], { kind: 'leather' }),
   };
   const out: GearKit = { gear, mats, m };
   per.set(key, out);

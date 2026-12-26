@@ -152,7 +152,7 @@ names.forEach((n, ni) => {
   const anims = buildAnims(look.appearance, seed % 3);
   const stage = document.createElement('canvas'); stage.className = 'stage';
   const S = ZOOM, W = 48 * S;
-  const frames = [anims.idle.frames[0], anims.walk.frames[1], anims.attack.frames[Math.min(2, anims.attack.frames.length - 1)], anims.cast.frames[Math.min(3, anims.cast.frames.length - 1)]];
+  const frames = [anims.idle.frames[0], anims.walk.frames[1], anims.attack.frames[Math.min(3, anims.attack.frames.length - 1)], anims.cast.frames[Math.min(4, anims.cast.frames.length - 1)]];
   stage.width = W * frames.length; stage.height = 64 * S;
   const sx = stage.getContext('2d')!;
   frames.forEach((p, i) => sx.drawImage(scaled(renderPose(kit, look, p, seed, Math.min(8, Math.max(3, S))), S), i * W, 0));

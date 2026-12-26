@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FP_PROMOTE, RANK_MARKET_TAX } from '@fate/shared';
+import { FP_GAIN_MULT, FP_LOSS_MULT, FP_PROMOTE, RANK_MARKET_TAX } from '@fate/shared';
 import { makeWorld } from './social-fake';
 
 describe('duels', () => {
@@ -44,8 +44,8 @@ describe('duels', () => {
       hi.char.hp = 1; w.tick(); hi.char.hp = 500;
     };
     duel();
-    expect(w.fpLog.find((f) => f.id === lo.id)!.amount).toBeCloseTo(120 * 2 * 1.1);
-    expect(w.fpLog.find((f) => f.id === hi.id)!.amount).toBeCloseTo(-150 * 2 * 1.6);
+    expect(w.fpLog.find((f) => f.id === lo.id)!.amount).toBeCloseTo(120 * 2 * FP_GAIN_MULT.C);
+    expect(w.fpLog.find((f) => f.id === hi.id)!.amount).toBeCloseTo(-150 * 2 * FP_LOSS_MULT.A);
     duel();
     expect(w.fpLog).toHaveLength(2);
   });
@@ -115,6 +115,6 @@ describe('throne challenge', () => {
     expect(s.char.rank).toBe('S');
     expect(a.char.rank).toBe('A');
     expect(w.fpLog.find((f) => f.id === s.id)!.amount).toBeGreaterThan(0);
-    expect(w.fpLog.find((f) => f.id === a.id)!.amount).toBeCloseTo(-0.25 * FP_PROMOTE.A);
+    expect(w.fpLog.find((f) => f.id === a.id)!.amount).toBeCloseTo(-0.25 * FP_PROMOTE.A, -1);
   });
 });

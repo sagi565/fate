@@ -55,6 +55,7 @@ function ensureCharacter(scene: Phaser.Scene, look: CharacterLook): string {
       fw: FRAME_W, fh: FRAME_H, K, cols: SHEET_COLS, total: P.total,
       paint: (i) => renderPose(P.kit, L, P.poses[i].pose, P.seed, K),
       groupStart: (i) => starts[i],
+      worker: { src: { look: L }, core: CHAR_PRIORITY.reduce((n, a) => n + P.anims[a].count, 0) },
       order: CHAR_ORDER.flatMap((a) => Array.from({ length: P.anims[a].count }, (_, k) => P.anims[a].start + k)),
     }, [P.anims.idle.start]);
     for (const a of ANIM_ORDER) {
@@ -65,7 +66,7 @@ function ensureCharacter(scene: Phaser.Scene, look: CharacterLook): string {
     if (aura) {
       const ak = `${key}__aura`;
       addSheet(scene, ak, aura, AURA_W, AURA_H, AURA_FRAMES);
-      addAnim(scene, `${key}:aura`, ak, 0, AURA_FRAMES, L.rank === 'S' ? 10 : 7, true);
+      addAnim(scene, `${key}:aura`, ak, 0, AURA_FRAMES, L.rank === 'S' ? 14 : 10, true);
       auraKeys.set(key, ak);
     } else auraKeys.set(key, null);
   }
@@ -78,7 +79,10 @@ function ensureMob(scene: Phaser.Scene, mob: MobDef): string {
     const P = planMobSheet(mob);
     const starts: number[] = [];
     for (const a of MOB_ANIMS) for (let k = 0; k < P.anims[a].count; k++) starts.push(P.anims[a].start);
-    addProgressiveSheet(scene, key, { fw: P.fw, fh: P.fh, K: P.K, cols: P.cols, total: P.total, paint: P.paint, groupStart: (i) => starts[i] }, [0, P.anims.walk.start]);
+    addProgressiveSheet(scene, key, {
+      fw: P.fw, fh: P.fh, K: P.K, cols: P.cols, total: P.total, paint: P.paint, groupStart: (i) => starts[i],
+      worker: { src: { mob }, core: P.anims.idle.count + P.anims.walk.count },
+    });
     // frames carry an animation margin: actors size bars, shadows and hit effects by the body instead
     scene.textures.get(key).customData = { body: mobBodySize(mob) };
     for (const a of MOB_ANIMS) { const s = P.anims[a]; addAnim(scene, `${key}:${a}`, key, s.start, s.count, s.fps, s.loop); }

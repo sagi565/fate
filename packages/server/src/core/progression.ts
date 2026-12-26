@@ -4,7 +4,7 @@
 // immediately and steer every future skill forge.
 // ============================================================================
 import {
-  ADVANCEMENT_LEVELS, FP_GAIN_MULT, FP_LOSS_MULT, FP_PROMOTE, LEVEL_CAP, NAME_FLOOR_STEPS, RANKS, RANK_CLASS_NAME, RANK_INDEX,
+  ADVANCEMENT_LEVELS, FP_DEMOTE_DEBT, FP_DEMOTE_LANDING, FP_GAIN_MULT, FP_LOSS_MULT, FP_PROMOTE, LEVEL_CAP, NAME_FLOOR_STEPS, RANKS, RANK_CLASS_NAME, RANK_INDEX,
   RANK_UNDERDOG_XP, xpToNext,
   type CharacterState, type ForgeInput, type ItemDef, type Rank, type SkillDef,
 } from '@fate/shared';
@@ -111,13 +111,14 @@ export class Progression {
       char.fatePoints = threshold;
     } else if (char.fatePoints < 0) {
       const floor = RANK_INDEX[rankFloor(char.genome.birthRank)];
-      if (idx > floor) {
+      if (idx <= floor) {
+        char.fatePoints = 0; // the name holds: no debt builds up at the floor
+      } else if (char.fatePoints < -FP_DEMOTE_DEBT[char.rank]) {
         const lower = RANKS[idx - 1];
-        char.fatePoints = Math.round(0.6 * fpThreshold(lower));
+        char.fatePoints = Math.round(FP_DEMOTE_LANDING * fpThreshold(lower));
         this.setRank(char, lower, `Fate turns its back (${reason}).`);
         return;
       }
-      char.fatePoints = 0;
     }
     const pl = p ?? this.game.online.get(char.id);
     pl?.send({ t: 'selfPatch', patch: { fatePoints: char.fatePoints } });
