@@ -55,6 +55,9 @@ const CORE_ONLY: ReadonlySet<C2S['t']> = new Set<C2S['t']>([
 ]);
 const NAME_AI_TIMEOUT_MS = 4000;
 const NPC_LINE_TIMEOUT_MS = 1500;
+/** How often each player collects the next drop they are standing near. */
+const AUTO_PICKUP_MS = 100;
+const BAG_FULL_NOTICE_MS = 10_000;
 
 /** Optional extra wiring a social system may expose (T4). */
 interface SocialHooks {
@@ -186,6 +189,11 @@ export class Game {
     }
     const now = this.now();
     for (const p of this.online.values()) {
+      if (p.alive && now >= p.nextAutoPickupAt) {
+        p.nextAutoPickupAt = now + AUTO_PICKUP_MS;
+        const inst = this.mapOf(p);
+        if (inst?.players.has(p.id)) this.collectDrop(p, inst, true);
+      }
       if (p.vitalsDirty && now - p.lastVitalsSent >= 200) {
         p.vitalsDirty = false; p.lastVitalsSent = now;
         p.send({ t: 'selfPatch', patch: { hp: p.char.hp, mp: p.char.mp } });
@@ -196,6 +204,28 @@ export class Game {
     const ms = performance.now() - t0;
     const st = this.tickStats;
     st.ticks++; st.lastMs = ms; st.maxMs = Math.max(st.maxMs, ms); st.avgMs = st.avgMs * 0.98 + ms * 0.02; st.players = this.online.size;
+  }
+
+  /** Pick up the nearest drop in reach that fits in the bag; anything that does not fit stays on the ground. */
+  private collectDrop(p: Player, inst: MapInstance, auto: boolean): void {
+    let full = false;
+    for (const d of inst.dropsInReach(p, auto)) {
+      if (d.itemId === 'glyph') {
+        inst.drops.delete(d.id);
+        this.progression.grantGlyph(p, d.glyph ?? 0);
+        p.send({ t: 'notify', kind: 'loot', text: `+${d.glyph ?? 0} Glyph` });
+        return;
+      }
+      if (!this.items.give(p.char, d.itemId, d.qty)) { full = true; continue; }
+      inst.drops.delete(d.id);
+      this.items.patchInventory(p);
+      p.send({ t: 'notify', kind: 'loot', text: `Picked up ${this.itemDef(d.itemId)?.name ?? d.itemId}${d.qty > 1 ? ` ×${d.qty}` : ''}` });
+      return;
+    }
+    const now = this.now();
+    if (!full || (auto && now < p.nextBagFullNoticeAt)) return;
+    p.nextBagFullNoticeAt = now + BAG_FULL_NOTICE_MS;
+    p.send({ t: 'error', code: 'full', message: 'Your bag is full.' });
   }
 
   private everySecond(): void {
@@ -781,12 +811,7 @@ export class Game {
       case 'respawn': return this.respawn(p);
       case 'pickup': {
         if (!inst || !p.alive) return;
-        const d = inst.takeDrop(p);
-        if (!d) return;
-        if (d.itemId === 'glyph') { this.progression.grantGlyph(p, d.glyph ?? 0); p.send({ t: 'notify', kind: 'loot', text: `+${d.glyph ?? 0} Glyph` }); return; }
-        if (!this.items.give(p.char, d.itemId, d.qty)) { inst.addDrop(d.itemId, d.qty, d.x, d.y, p.id); p.send({ t: 'error', code: 'full', message: 'Your bag is full.' }); return; }
-        this.items.patchInventory(p);
-        p.send({ t: 'notify', kind: 'loot', text: `Picked up ${this.itemDef(d.itemId)?.name ?? d.itemId}${d.qty > 1 ? ` ×${d.qty}` : ''}` });
+        this.collectDrop(p, inst, false);
         return;
       }
       case 'allocateStat': {
