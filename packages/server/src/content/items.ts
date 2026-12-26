@@ -6,7 +6,9 @@
 //   weapons   wpn_<Appearance.weapon>_t1..t5   (every weapon except 'none')
 //   armor     arm_<slot>_t1..t5                (helmet, armor, gloves, boots, accessory)
 //   regalia   arm_<slot>_<title>               (rank-gated crown jewels)
-//   materials mat_*      cosmetics cos_*
+//   themed    arm_<slot>_<name>, wpn_<weapon>_<name>   (side-grades, see wearables.ts + budget.ts)
+//   food      food_*, tonics tonic_*
+//   materials mat_*      cosmetics cos_* (worn in the wardrobe, see ItemDef.look)
 //
 // Icon keys are `<family>:<base>:<variant>` so the procedural icon painter (T7)
 // can parse them: 'weapon:sword:3', 'armor:helmet:5', 'potion:hp:m',
@@ -16,7 +18,9 @@
 // (B+), regalia is Noble / Sovereign only. Rank never changes how an item
 // works — only who may wield it.
 // ============================================================================
-import type { Appearance, BuffComp, ItemDef, ItemRarity, ItemSlot, Rank } from '@fate/shared';
+import type { Appearance, BuffComp, CosmeticLook, ItemDef, ItemRarity, ItemSlot, Rank } from '@fate/shared';
+import { spread, statBudget } from './budget';
+import { ACCESSORY_SPECS, REGALIA_ACCESSORIES, THEMED_ARMOR, THEMED_WEAPONS } from './wearables';
 
 export type WeaponKind = Exclude<Appearance['weapon'], 'none'>;
 export type ArmorSlot = Exclude<ItemSlot, 'weapon'>;
@@ -329,15 +333,42 @@ const REGALIA: ItemDef[] = [
   },
 ];
 
-/** Boss trophies (SCAFFOLD stats: same budget as the tier accessory of their level). */
-const BOSS_ACCESSORIES: ItemDef[] = ([
-  ['barnacle_band', 'Barnacle Band', 3, undefined], ['tidesong_pearl', 'Tidesong Pearl', 3, undefined], ['widows_locket', "Widow's Locket", 4, 'C'],
-  ['perpetual_watch', 'Perpetual Watch', 4, 'C'], ['stormcaller_plume', 'Stormcaller Plume', 4, 'C'], ['ninth_star', 'The Ninth Star', 5, 'B'],
-] as [string, string, Tier, Rank | undefined][]).map(([id, name, tier, rankReq]) => ({
-  id: `arm_accessory_${id}`, name, kind: 'equip', slot: 'accessory', rarity: TIER_TABLE[tier].rarity, levelReq: TIER_TABLE[tier].level, ...(rankReq ? { rankReq } : {}),
-  price: TIER_TABLE[tier].price, icon: `armor:accessory:${id}`, description: name,
-  stats: { def: round(ARMOR_POWER[tier] * 0.25), fte: round(tier * tier * 1.2) + tier, hp: tier * 25, mp: tier * 25 },
-}));
+const STANDARD: ItemDef[] = [...weaponItems(), ...armorItems()];
+/** Stat budget of a tier's standard piece: what every alternative in that tier gets to spend. */
+const tierBudget = (id: string): number => statBudget(STANDARD.find((i) => i.id === id)?.stats);
+
+/** The parts every tiered item shares. */
+const tiered = (tier: Tier, priceMult: number) => {
+  const t = TIER_TABLE[tier];
+  return { rarity: t.rarity, levelReq: t.level, ...(t.rankReq ? { rankReq: t.rankReq } : {}), price: round(t.price * priceMult) };
+};
+
+const ACCESSORIES: ItemDef[] = [
+  ...ACCESSORY_SPECS.map((a): ItemDef => ({
+    id: `arm_accessory_${a.id}`, name: a.name, kind: 'equip', slot: 'accessory', ...tiered(a.tier, 1.2),
+    stats: spread(tierBudget(`arm_accessory_t${a.tier}`), a.shares), icon: `armor:accessory:${a.id}`, description: a.description,
+  })),
+  ...REGALIA_ACCESSORIES.map((a): ItemDef => ({
+    id: `arm_accessory_${a.id}`, name: a.name, kind: 'equip', slot: 'accessory', rarity: a.rarity, levelReq: a.level, rankReq: a.rankReq, price: a.price,
+    bound: true, stats: spread(a.budget, a.shares), icon: `armor:accessory:${a.id}`, description: a.description,
+  })),
+];
+
+const THEMED_GEAR: ItemDef[] = [
+  ...THEMED_ARMOR.map((a): ItemDef => ({
+    id: a.id, name: a.name, kind: 'equip', slot: a.slot, ...tiered(a.tier, a.slot === 'armor' ? 1.1 : 0.75),
+    stats: spread(tierBudget(`arm_${a.slot}_t${a.tier}`), a.shares), icon: `armor:${a.slot}:${a.id.replace(`arm_${a.slot}_`, '')}`, description: a.description,
+  })),
+  ...THEMED_WEAPONS.map((w): ItemDef => {
+    const std = STANDARD.find((i) => i.id === weaponId(w.kind, w.tier))!.stats!;
+    const attack = Object.fromEntries((['matk', 'atk'] as const).flatMap((k) => (std[k] ? [[k, Math.floor(std[k]! * w.edge)]] : [])));
+    return {
+      id: w.id, name: w.name, kind: 'equip', slot: 'weapon', ...tiered(w.tier, WEAPONS[w.kind].priceMult),
+      stats: { ...attack, ...spread(statBudget(std) - statBudget(attack), w.shares) },
+      icon: `weapon:${w.kind}:${w.id.replace(`wpn_${w.kind}_`, '')}`, description: w.description,
+    };
+  }),
+];
 
 const buff = (stat: BuffComp['stat'], pct: number, minutes: number): BuffComp =>
   ({ type: 'buff', target: 'self', stat, pct, durationMs: minutes * 60_000 });
@@ -380,6 +411,39 @@ const CONSUMABLES: ItemDef[] = [
   { id: 'food_feast', name: 'Hero’s Feast', kind: 'consumable', rarity: 'rare', levelReq: 40, price: 4_000, stack: 20,
     effect: { hp: 1500, mp: 500, buff: buff('regen', 30, 15) }, icon: 'food:feast',
     description: 'Restores 1500 HP, 500 MP and boosts regeneration for 15 minutes.' },
+  // Content v5 — flasks for the high roads, and what each region cooks. Buffs never exceed the scrolls and never stack with them.
+  { id: 'potion_hp_xl', name: 'Leviathan Draught', kind: 'consumable', rarity: 'rare', levelReq: 80, price: 1_500, stack: 100,
+    effect: { hp: 2500 }, icon: 'potion:hp:xl', description: 'Restores 2500 HP. It has a tide of its own.' },
+  { id: 'potion_mp_xl', name: 'Bottled Midnight', kind: 'consumable', rarity: 'rare', levelReq: 80, price: 1_700, stack: 100,
+    effect: { mp: 1600 }, icon: 'potion:mp:xl', description: 'Restores 1600 MP. Best kept away from mornings.' },
+  { id: 'tonic_updraft', name: 'Updraft Tonic', kind: 'consumable', rarity: 'uncommon', levelReq: 30, price: 900, stack: 50,
+    effect: { buff: buff('jump', 15, 10) }, icon: 'potion:tonic:updraft', description: '+15% jump power for 10 minutes. Your hair will not settle until it wears off.' },
+  { id: 'tonic_quicksilver', name: 'Quicksilver Tonic', kind: 'consumable', rarity: 'rare', levelReq: 60, price: 1_700, stack: 50,
+    effect: { buff: buff('speed', 15, 10) }, icon: 'potion:tonic:quicksilver', description: '+15% movement speed for 10 minutes. Not actually quicksilver. Probably.' },
+  { id: 'food_fish_skewer', name: 'Dockside Skewer', kind: 'consumable', rarity: 'common', levelReq: 5, price: 42, stack: 100,
+    effect: { hp: 95 }, icon: 'food:skewer', description: 'Restores 95 HP. Three small fish that never saw it coming.' },
+  { id: 'food_apple_tart', name: 'Vale Apple Tart', kind: 'consumable', rarity: 'common', levelReq: 8, price: 72, stack: 100,
+    effect: { hp: 145, mp: 10 }, icon: 'food:tart', description: 'Restores 145 HP and 10 MP. The lattice is for steam. The corner is for you.' },
+  { id: 'food_amber_honeycomb', name: 'Amber Honeycomb', kind: 'consumable', rarity: 'uncommon', levelReq: 15, price: 420, stack: 50,
+    effect: { mp: 90, buff: buff('mpregen', 12, 5) }, icon: 'food:honeycomb', description: 'Restores 90 MP, +12% MP regeneration for 5 minutes.' },
+  { id: 'food_pumpkin_stew', name: 'Hollow Pumpkin Stew', kind: 'consumable', rarity: 'common', levelReq: 18, price: 165, stack: 100,
+    effect: { hp: 330 }, icon: 'food:pumpkin', description: 'Restores 330 HP. Eat the bowl last.' },
+  { id: 'food_grilled_crab', name: 'Grilled Brine Crab', kind: 'consumable', rarity: 'uncommon', levelReq: 22, price: 820, stack: 50,
+    effect: { hp: 300, buff: buff('def', 8, 5) }, icon: 'food:crab', description: 'Restores 300 HP, +8% defense for 5 minutes. Some of the shell rubs off.' },
+  { id: 'food_kelp_soup', name: 'Tidepool Soup', kind: 'consumable', rarity: 'common', levelReq: 25, price: 300, stack: 100,
+    effect: { hp: 230, mp: 190 }, icon: 'food:soup', description: 'Restores 230 HP and 190 MP. Something in it winks.' },
+  { id: 'food_ghost_pepper', name: 'Haunted Pepper', kind: 'consumable', rarity: 'uncommon', levelReq: 34, price: 850, stack: 50,
+    effect: { buff: buff('atk', 9, 5) }, icon: 'food:pepper', description: '+9% attack for 5 minutes. It screams a little. So will you.' },
+  { id: 'food_pearl_pudding', name: 'Pearl Pudding', kind: 'consumable', rarity: 'rare', levelReq: 40, price: 1_700, stack: 50,
+    effect: { mp: 450, buff: buff('mpregen', 20, 10) }, icon: 'food:pudding', description: 'Restores 450 MP, +20% MP regeneration for 10 minutes. Count the pearls. Then count again.' },
+  { id: 'food_rock_candy', name: 'Cavern Rock Candy', kind: 'consumable', rarity: 'rare', levelReq: 50, price: 2_100, stack: 50,
+    effect: { buff: buff('crit', 7, 5) }, icon: 'food:rockcandy', description: '+7% critical chance for 5 minutes. Check that it is candy before you bite.' },
+  { id: 'food_engine_coffee', name: "Engineer's Coffee", kind: 'consumable', rarity: 'uncommon', levelReq: 60, price: 1_100, stack: 50,
+    effect: { mp: 120, buff: buff('speed', 12, 8) }, icon: 'food:coffee', description: 'Restores 120 MP, +12% movement speed for 8 minutes. The spoon stands up by itself.' },
+  { id: 'food_thunder_jerky', name: 'Thunder Jerky', kind: 'consumable', rarity: 'rare', levelReq: 78, price: 2_300, stack: 50,
+    effect: { hp: 1200, buff: buff('atk', 10, 5) }, icon: 'food:jerky', description: 'Restores 1200 HP, +10% attack for 5 minutes. Cured in a single flash.' },
+  { id: 'food_star_mochi', name: 'Star Mochi', kind: 'consumable', rarity: 'rare', levelReq: 100, price: 3_000, stack: 50,
+    effect: { hp: 2200, mp: 1200 }, icon: 'food:mochi', description: 'Restores 2200 HP and 1200 MP. Pounded on the observatory roof at new moon.' },
 ];
 
 interface MatSpec { id: string; name: string; rarity: ItemRarity; level: number; price: number; icon: string; description: string; bound?: boolean }
@@ -423,34 +487,59 @@ const MATERIALS: ItemDef[] = MATERIAL_SPECS.map((m) => ({
   icon: m.icon, description: m.description, stack: 200, ...(m.bound ? { bound: true } : {}),
 }));
 
-interface CosSpec { id: string; name: string; rarity: ItemRarity; price: number; rankReq?: Rank; icon: string; description: string; bound?: boolean }
+interface CosSpec { id: string; name: string; rarity: ItemRarity; price: number; rankReq?: Rank; icon: string; description: string; bound?: boolean; look: CosmeticLook }
 
+/** Auras are only painted for Knights and above (art/aura.ts), so aura cosmetics are gated at B or carry something else to see. */
 const COSMETIC_SPECS: CosSpec[] = [
-  { id: 'cos_flower_crown', name: 'Flower Crown', rarity: 'common', price: 1_500, icon: 'cosmetic:flowercrown', description: 'Meadow blossoms woven by a patient hand.' },
-  { id: 'cos_party_hat', name: 'Party Hat', rarity: 'common', price: 800, icon: 'cosmetic:partyhat', description: 'For victories, birthdays, and the occasional boss kill.' },
-  { id: 'cos_red_scarf', name: 'Red Scarf', rarity: 'uncommon', price: 4_000, icon: 'cosmetic:scarf', description: 'Long enough to flutter dramatically in any wind.' },
-  { id: 'cos_pirate_hat', name: "Captain's Tricorne", rarity: 'uncommon', price: 6_500, icon: 'cosmetic:tricorne', description: 'Smells faintly of salt and stolen gold.' },
-  { id: 'cos_fox_mask', name: 'Fox Mask', rarity: 'uncommon', price: 7_000, icon: 'cosmetic:foxmask', description: 'Hides your face. Never your name.' },
-  { id: 'cos_star_trail', name: 'Star Trail', rarity: 'rare', price: 25_000, icon: 'cosmetic:startrail', description: 'Tiny stars follow your footsteps for a moment.' },
-  { id: 'cos_shadow_cape', name: 'Shadow Cape', rarity: 'rare', price: 32_000, rankReq: 'C', icon: 'cosmetic:shadowcape', description: 'A cape that moves a half-second after you do.' },
-  { id: 'cos_knight_plume', name: "Knight's Plume", rarity: 'rare', price: 45_000, rankReq: 'B', icon: 'cosmetic:plume', description: 'A tall plume in the colours of the Knight class.' },
-  { id: 'cos_angel_wings', name: 'Seraph Wings', rarity: 'epic', price: 180_000, rankReq: 'A', icon: 'cosmetic:wings', description: 'Feathered wings that only Nobles are permitted to unfold.' },
-  { id: 'cos_golden_aura', name: 'Gilded Aura', rarity: 'epic', price: 400_000, rankReq: 'A', icon: 'cosmetic:aura', description: 'A soft golden haze that tells every room who arrived.' },
-  { id: 'cos_sovereign_mantle', name: 'Sovereign Mantle', rarity: 'legendary', price: 1_500_000, rankReq: 'S', bound: true, icon: 'cosmetic:mantle', description: 'Ermine and starlight. The mantle of those who sit the Throne.' },
-  { id: 'cos_sovereign_crown', name: 'Crown of the Named', rarity: 'legendary', price: 2_000_000, rankReq: 'S', bound: true, icon: 'cosmetic:crown', description: 'A purely ceremonial crown. Wearing it is never purely ceremonial.' },
+  // ---- head
+  { id: 'cos_party_hat', name: 'Party Hat', rarity: 'common', price: 800, icon: 'cosmetic:partyhat', description: 'For victories, birthdays, and the occasional boss kill.', look: { slot: 'head', headwear: 'hat', headVariant: 'wizard' } },
+  { id: 'cos_flower_crown', name: 'Flower Crown', rarity: 'common', price: 1_500, icon: 'cosmetic:flowercrown', description: 'Meadow blossoms woven by a patient hand.', look: { slot: 'head', headwear: 'leaves' } },
+  { id: 'cos_straw_hat', name: 'Harvest Straw Hat', rarity: 'common', price: 1_200, icon: 'cosmetic:strawhat', description: 'Wide enough for you and one opinionated crow.', look: { slot: 'head', headwear: 'strawhat' } },
+  { id: 'cos_deckhand_bandana', name: 'Deckhand Bandana', rarity: 'common', price: 1_800, icon: 'cosmetic:bandana', description: 'Polka dots strike fear into no one, which is the trick.', look: { slot: 'head', headwear: 'headband', headVariant: 'bandana' } },
+  { id: 'cos_painter_beret', name: "Painter's Beret", rarity: 'common', price: 2_200, icon: 'cosmetic:beret', description: 'Tilt it until strangers ask about your process.', look: { slot: 'head', headwear: 'hat', headVariant: 'beret' } },
+  { id: 'cos_snow_beanie', name: 'Bobble Beanie', rarity: 'common', price: 2_000, icon: 'cosmetic:beanie', description: 'Knitted by a yeti with excellent tension.', look: { slot: 'head', headwear: 'hat', headVariant: 'beanie' } },
+  { id: 'cos_cat_ears', name: 'Alley Cat Ears', rarity: 'uncommon', price: 5_000, icon: 'cosmetic:catears', description: 'They turn toward the sound of an opening fish tin.', look: { slot: 'head', headwear: 'ears', headVariant: 'cat' } },
+  { id: 'cos_rabbit_ears', name: 'Meadow Rabbit Ears', rarity: 'uncommon', price: 5_000, icon: 'cosmetic:rabbitears', description: 'One stands up. One has given up.', look: { slot: 'head', headwear: 'ears', headVariant: 'rabbit' } },
+  { id: 'cos_pirate_hat', name: "Captain's Tricorne", rarity: 'uncommon', price: 6_500, icon: 'cosmetic:tricorne', description: 'Smells faintly of salt and stolen gold.', look: { slot: 'head', headwear: 'hat', headVariant: 'tricorn' } },
+  { id: 'cos_witch_hat', name: 'Manor Witch Hat', rarity: 'uncommon', price: 7_500, icon: 'cosmetic:witchhat', description: 'The bend in the tip is from listening at keyholes.', look: { slot: 'head', headwear: 'hat', headVariant: 'witch' } },
+  { id: 'cos_top_hat', name: "Foundry Master's Top Hat", rarity: 'uncommon', price: 8_500, icon: 'cosmetic:tophat', description: 'Tall enough to keep a spare, smaller hat inside.', look: { slot: 'head', headwear: 'hat', headVariant: 'top' } },
+  { id: 'cos_antlers', name: 'Amberwood Antlers', rarity: 'rare', price: 18_000, icon: 'cosmetic:antlers', description: 'Dropped each winter by something polite and very old.', look: { slot: 'head', headwear: 'horns', headVariant: 'antlers' } },
+  { id: 'cos_moon_circlet', name: 'Moonwake Circlet', rarity: 'rare', price: 34_000, rankReq: 'C', icon: 'cosmetic:circlet', description: 'A single drop of moonlight, worn where a thought would be.', look: { slot: 'head', headwear: 'crown', headVariant: 'circlet' } },
+  { id: 'cos_knight_plume', name: "Knight's Plume", rarity: 'rare', price: 45_000, rankReq: 'B', icon: 'cosmetic:plume', description: 'A tall plume in the colours of the Knight class.', look: { slot: 'head', headwear: 'helmet', headVariant: 'visor' } },
+  { id: 'cos_golden_laurel', name: 'Golden Laurel', rarity: 'epic', price: 150_000, rankReq: 'A', icon: 'cosmetic:laurel', description: 'Awarded for a victory nobody else was invited to.', look: { slot: 'head', headwear: 'crown', headVariant: 'laurel' } },
+  { id: 'cos_halo', name: 'Borrowed Halo', rarity: 'epic', price: 220_000, rankReq: 'A', icon: 'cosmetic:halo', description: 'It is due back at the end of the world.', look: { slot: 'head', headwear: 'halo' } },
+  { id: 'cos_sovereign_crown', name: 'Crown of the Named', rarity: 'legendary', price: 2_000_000, rankReq: 'S', bound: true, icon: 'cosmetic:crown', description: 'A purely ceremonial crown. Wearing it is never purely ceremonial.', look: { slot: 'head', headwear: 'crown', headVariant: 'spiked' } },
+  // ---- adornment
+  { id: 'cos_red_scarf', name: 'Red Scarf', rarity: 'uncommon', price: 4_000, icon: 'cosmetic:scarf', description: 'Long enough to flutter dramatically in any wind.', look: { slot: 'adorn', accessory: 'scarf', palette: { accent: '#d8343c' } } },
+  { id: 'cos_tide_scarf', name: 'Tideglass Scarf', rarity: 'uncommon', price: 5_500, icon: 'cosmetic:tidescarf', description: 'Dyed in a rock pool. It is always slightly ahead of the weather.', look: { slot: 'adorn', accessory: 'scarf', palette: { accent: '#2fb7b4' } } },
+  { id: 'cos_fox_mask', name: 'Fox Mask', rarity: 'uncommon', price: 7_000, icon: 'cosmetic:foxmask', description: 'Hides your face. Never your name.', look: { slot: 'adorn', accessory: 'mask' } },
+  { id: 'cos_fox_tail', name: 'Emberbrush Tail', rarity: 'uncommon', price: 8_000, icon: 'cosmetic:foxtail', description: 'It wags before you have decided to be happy. It takes the colour of your hair.', look: { slot: 'adorn', accessory: 'tail' } },
+  { id: 'cos_pearl_strand', name: 'Moonwake Strand', rarity: 'rare', price: 20_000, icon: 'cosmetic:pearls', description: 'A fine gold chain and one pearl that glows in your own colour.', look: { slot: 'adorn', accessory: 'necklace' } },
+  { id: 'cos_shadow_cape', name: 'Shadow Cape', rarity: 'rare', price: 32_000, rankReq: 'C', icon: 'cosmetic:shadowcape', description: 'A cape that moves a half-second after you do.', look: { slot: 'adorn', accessory: 'cape' } },
+  { id: 'cos_angel_wings', name: 'Seraph Wings', rarity: 'epic', price: 180_000, rankReq: 'A', icon: 'cosmetic:wings', description: 'Feathered wings that only Nobles are permitted to unfold.', look: { slot: 'adorn', accessory: 'wings' } },
+  { id: 'cos_sovereign_mantle', name: 'Sovereign Mantle', rarity: 'legendary', price: 1_500_000, rankReq: 'S', bound: true, icon: 'cosmetic:mantle', description: 'Ermine and starlight. The mantle of those who sit the Throne.', look: { slot: 'adorn', accessory: 'cape', collar: 'fur', palette: { accent: '#f0c04a' } } },
+  // ---- aura
+  { id: 'cos_star_trail', name: 'Star Trail', rarity: 'rare', price: 25_000, icon: 'cosmetic:startrail', description: 'A star stitched on your chest. Around Knights and above, more of them follow.', look: { slot: 'aura', auraStyle: 'motes', emblem: 'star' } },
+  { id: 'cos_storm_aura', name: 'Tempest Aura', rarity: 'epic', price: 90_000, rankReq: 'B', icon: 'cosmetic:stormaura', description: 'Skarn’s leftover weather, looking for somewhere to live.', look: { slot: 'aura', auraStyle: 'electric' } },
+  { id: 'cos_autumn_aura', name: 'Everfall Aura', rarity: 'epic', price: 90_000, rankReq: 'B', icon: 'cosmetic:autumnaura', description: 'The leaves have been falling around you for some time now.', look: { slot: 'aura', auraStyle: 'leaves' } },
+  { id: 'cos_golden_aura', name: 'Gilded Aura', rarity: 'epic', price: 400_000, rankReq: 'A', icon: 'cosmetic:aura', description: 'A soft golden haze that tells every room who arrived.', look: { slot: 'aura', auraStyle: 'halo', palette: { glow: '#ffd45a' } } },
+  // ---- dye
+  { id: 'cos_dye_coral', name: 'Coral Dye', rarity: 'common', price: 2_500, icon: 'cosmetic:dye:coral', description: 'Recolours your trims and accents in temple coral.', look: { slot: 'dye', palette: { accent: '#ff6f61' } } },
+  { id: 'cos_dye_verdigris', name: 'Verdigris Dye', rarity: 'common', price: 2_500, icon: 'cosmetic:dye:verdigris', description: 'Recolours your trims and accents in old foundry copper.', look: { slot: 'dye', palette: { accent: '#3fae8c' } } },
+  { id: 'cos_dye_astral', name: 'Astral Dye', rarity: 'uncommon', price: 9_000, icon: 'cosmetic:dye:astral', description: 'Recolours your trims and accents in the violet between two stars.', look: { slot: 'dye', palette: { accent: '#8a6cff' } } },
 ];
 
 const COSMETICS: ItemDef[] = COSMETIC_SPECS.map((c) => ({
-  id: c.id, name: c.name, kind: 'cosmetic', rarity: c.rarity, levelReq: 1, price: c.price,
+  id: c.id, name: c.name, kind: 'cosmetic', rarity: c.rarity, levelReq: 1, price: c.price, look: c.look,
   icon: c.icon, description: c.description, ...(c.rankReq ? { rankReq: c.rankReq } : {}), ...(c.bound ? { bound: true } : {}),
 }));
 
 export const ITEMS: ItemDef[] = [
   ...CONSUMABLES,
-  ...weaponItems(),
-  ...armorItems(),
+  ...STANDARD,
   ...REGALIA,
-  ...BOSS_ACCESSORIES,
+  ...ACCESSORIES,
+  ...THEMED_GEAR,
   ...MATERIALS,
   ...COSMETICS,
 ];

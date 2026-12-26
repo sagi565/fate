@@ -343,6 +343,21 @@ export interface AdvancementReview {
 export type ItemSlot = 'weapon' | 'armor' | 'helmet' | 'gloves' | 'boots' | 'accessory';
 export type ItemRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 
+/** Where a cosmetic is worn: on the head, around the body, as an aura, or as a dye for the accents. */
+export type WardrobeSlot = 'head' | 'adorn' | 'aura' | 'dye';
+
+/** Appearance traits a worn cosmetic overrides (never stats). Only values the renderer already draws. */
+export interface CosmeticLook {
+  slot: WardrobeSlot;
+  headwear?: Appearance['headwear'];
+  headVariant?: AppearanceStyle['headVariant'];
+  accessory?: Appearance['accessory'];
+  auraStyle?: Appearance['auraStyle'];
+  collar?: AppearanceStyle['collar'];
+  emblem?: AppearanceStyle['emblem'];
+  palette?: Partial<Pick<Palette, 'accent' | 'glow'>>;
+}
+
 export interface ItemDef {
   id: string;
   name: string;
@@ -355,6 +370,8 @@ export interface ItemDef {
   stats?: Partial<Stats & { atk: number; matk: number; def: number; hp: number; mp: number }>;
   effect?: { hp?: number; mp?: number; buff?: BuffComp };
   icon: string;            // procedural icon key
+  /** kind 'cosmetic' only: what wearing it changes */
+  look?: CosmeticLook;
   description: string;
   stack?: number;
   bound?: boolean;
@@ -458,6 +475,8 @@ export interface CharacterState {
   hotbar: (string | null)[];          // 10 slots of skill ids or item ids
   inventory: InventoryEntry[];
   equipment: Partial<Record<ItemSlot, InventoryEntry>>;
+  /** Worn cosmetics (missing on characters saved before the wardrobe existed). `genome` stays the born look on the server; clients receive it already dressed. */
+  wardrobe?: Partial<Record<WardrobeSlot, InventoryEntry>>;
   ledger: DeedLedger;
   mapId: string;
   partyId?: string; clanId?: string;

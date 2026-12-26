@@ -1,18 +1,20 @@
 // Inventory: tabbed grid with rarity borders, tooltips, equip/use/sell, drag to hotbar.
 import type { ClientState } from '../../contracts';
-import type { InventoryEntry } from '@fate/shared';
-import { RANK_MARKET_TAX } from '@fate/shared';
+import { WARDROBE_SLOTS, wardrobeSlotRef, type InventoryEntry, type WardrobeSlot } from '@fate/shared';
 import { h, replace, cx, text } from '../core/dom';
 import type { Ctx } from '../core/ctx';
-import { button, itemSlot, money, emptyState } from '../core/widgets';
-import { itemCategory, RARITY_COLORS, fmtNum } from '../core/format';
+import { button, itemSlot, money, emptyState, itemTip, rankBelow, sectionTitle } from '../core/widgets';
+import { itemCategory, RARITY_COLORS, WARDROBE_LABEL, fmtNum } from '../core/format';
 import { beginDrag } from '../core/drag';
 import type { WinDef } from './manager';
 
 const COLS = 6, ROWS = 6;
 type Tab = 'all' | 'equip' | 'use' | 'etc';
 
-export function sellValue(price: number, rankTax: number): number { return Math.max(1, Math.floor(price * 0.5 * (1 - rankTax))); }
+const WARDROBE_GLYPH: Record<WardrobeSlot, string> = { head: 'crown', adorn: 'armor', aura: 'star', dye: 'drop' };
+
+/** What an NPC pays per unit: the server's flat rate (content/shops.ts SELL_BACK_RATE). */
+export function sellValue(price: number): number { return Math.floor(price * 0.25); }
 
 /** Roving-focus arrow navigation over a grid of focusable children. */
 export function gridNav(grid: HTMLElement, cols: number, onEnter?: (i: number) => void): void {
@@ -37,7 +39,27 @@ export const inventoryWindow: WinDef = {
     const detail = h('div', { class: 'f-inv-detail' });
     const glyph = h('div', { class: 'f-inv-money' });
     const used = h('div', { class: 'f-inv-used' });
-    body.append(tabs, grid, detail, h('div', { class: 'f-inv-foot' }, glyph, used));
+    const wardrobe = h('div', { class: 'f-wardrobe' });
+    const renderWardrobe = (s: ClientState) => {
+      const me = s.me;
+      const takeOff = (k: WardrobeSlot) => { ctx.sfx('ui_click'); ctx.store.send({ t: 'unequip', slot: wardrobeSlotRef(k) }); };
+      replace(wardrobe, ...WARDROBE_SLOTS.map((k) => {
+        const e = me?.wardrobe?.[k] ?? null;
+        const d = e ? ctx.item(e.itemId) : undefined;
+        const hidden = !!(me && d?.rankReq && rankBelow(me.rank, d.rankReq));
+        const el = itemSlot(ctx, e, { placeholder: WARDROBE_GLYPH[k], cls: cx('f-ward-slot', hidden && 'off') }) as HTMLElement & { __tip?: () => Node };
+        if (e && d) {
+          el.__tip = () => itemTip(ctx, d, e, h('div', { class: 'f-tip-hint' }, hidden ? `Hidden until you are rank ${d.rankReq} again` : 'Double-click to take off'));
+          el.addEventListener('dblclick', () => takeOff(k));
+          el.addEventListener('contextmenu', (ev) => { ev.preventDefault(); takeOff(k); });
+          el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); takeOff(k); } });
+        } else el.__tip = () => h('div', { class: 'f-tipc f-tip-mini' }, `${WARDROBE_LABEL[k]}: nothing worn`);
+        return h('div', { class: 'f-ward-cell' }, el,
+          h('div', { class: 'f-ward-label' }, WARDROBE_LABEL[k]),
+          e ? h('button', { class: 'f-ward-x', type: 'button', title: `Take off ${d?.name ?? 'cosmetic'}`, onclick: () => takeOff(k) }, '×') : null);
+      }));
+    };
+    body.append(sectionTitle('Wardrobe', h('span', { class: 'f-dim' }, 'looks only, no stats')), wardrobe, tabs, grid, detail, h('div', { class: 'f-inv-foot' }, glyph, used));
 
     const entries = (s: ClientState) => (s.me?.inventory ?? []).filter((e) => {
       if (tab === 'all') return true;
@@ -58,17 +80,16 @@ export const inventoryWindow: WinDef = {
       const d = e && ctx.item(e.itemId);
       if (!e || !d) { replace(detail, h('div', { class: 'f-inv-hint' }, 'Double-click to use or equip · drag to hotbar')); return; }
       const shopOpen = !!s.dialog?.shop;
-      const tax = RANK_MARKET_TAX[s.me!.rank];
       replace(detail,
         h('div', { class: 'f-inv-sel', style: { '--rar': RARITY_COLORS[d.rarity] } }, h('b', null, d.name), e.qty > 1 ? h('span', { class: 'f-dim' }, ` ×${e.qty}`) : null),
         h('div', { class: 'f-inv-actions' },
-          d.kind === 'equip' || d.kind === 'cosmetic' ? button(ctx, 'Equip', () => primary(e), { small: true, sfx: null, key: 'Enter' }) : null,
+          d.kind === 'equip' || d.kind === 'cosmetic' ? button(ctx, d.kind === 'cosmetic' ? 'Wear' : 'Equip', () => primary(e), { small: true, sfx: null, key: 'Enter' }) : null,
           d.kind === 'consumable' ? button(ctx, 'Use', () => primary(e), { small: true, sfx: null, key: 'Enter' }) : null,
-          shopOpen && !d.bound ? button(ctx, h('span', null, 'Sell ', money(sellValue(d.price, tax) * e.qty)), () => sell(e), { small: true, sfx: null }) : null));
+          shopOpen && !d.bound ? button(ctx, h('span', null, 'Sell ', money(sellValue(d.price) * e.qty)), () => sell(e), { small: true, sfx: null }) : null));
     };
 
     const render = (s: ClientState) => {
-      renderTabs();
+      renderTabs(); renderWardrobe(s);
       const list = entries(s);
       const total = Math.max(COLS * ROWS, Math.ceil(list.length / COLS) * COLS);
       replace(grid, ...Array.from({ length: total }, (_, i) => {
@@ -94,7 +115,7 @@ export const inventoryWindow: WinDef = {
     gridNav(grid, COLS, (i) => { const e = entries(ctx.s())[i]; if (e) primary(e); });
     void fmtNum;
     return {
-      update(s, prev, force) { if (force || s.me?.inventory !== prev.me?.inventory || s.me?.glyph !== prev.me?.glyph || !!s.dialog?.shop !== !!prev.dialog?.shop || s.itemDefs !== prev.itemDefs) render(s); },
+      update(s, prev, force) { if (force || s.me?.inventory !== prev.me?.inventory || s.me?.glyph !== prev.me?.glyph || s.me?.wardrobe !== prev.me?.wardrobe || s.me?.rank !== prev.me?.rank || !!s.dialog?.shop !== !!prev.dialog?.shop || s.itemDefs !== prev.itemDefs) render(s); },
     };
   },
 };

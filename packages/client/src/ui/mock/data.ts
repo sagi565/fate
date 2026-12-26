@@ -64,7 +64,7 @@ export const ITEMS: ItemDef[] = [
   { id: 'arm_accessory_t3', name: 'Captain\'s Band', kind: 'equip', slot: 'accessory', rarity: 'epic', levelReq: 30, price: 64000, stats: { fte: 10, hp: 200 }, icon: 'gem', description: 'Others follow whoever wears it.' },
   { id: 'mat_slime_jelly', name: 'Slime Jelly', kind: 'material', rarity: 'common', levelReq: 1, price: 8, icon: 'gem', description: 'Wobbles. Smells faintly of mint.', stack: 999 },
   { id: 'mat_star_shard', name: 'Star Shard', kind: 'material', rarity: 'rare', levelReq: 1, price: 900, icon: 'gem', description: 'Still warm from the sky.', stack: 999 },
-  { id: 'cos_crown_paper', name: 'Paper Crown', kind: 'cosmetic', slot: 'helmet', rarity: 'uncommon', levelReq: 1, price: 2500, icon: 'crown', description: 'A king of nothing, and proud of it.' },
+  { id: 'cos_crown_paper', name: 'Paper Crown', kind: 'cosmetic', slot: 'helmet', rarity: 'uncommon', levelReq: 1, price: 2500, icon: 'crown', look: { slot: 'head', headwear: 'crown', headVariant: 'spiked' }, description: 'A king of nothing, and proud of it.' },
 ];
 export const ITEM_DEFS: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 
@@ -130,6 +130,7 @@ export function characterFor(name: keyof typeof PERSONAS | string, level = 37): 
       { itemId: 'arm_boots_t4', qty: 1, uid: 'u7' }, { itemId: 'mat_slime_jelly', qty: 212, uid: 'u8' }, { itemId: 'mat_star_shard', qty: 4, uid: 'u9' },
       { itemId: 'cos_crown_paper', qty: 1, uid: 'u10' }, { itemId: 'arm_gloves_t1', qty: 1, uid: 'u11' },
     ],
+    wardrobe: { head: { itemId: 'cos_crown_paper', qty: 1, uid: 'w1' } },
     equipment: { weapon: { itemId: 'wpn_ball_t3', qty: 1, uid: 'e1', enhance: 7 }, armor: { itemId: 'arm_armor_t3', qty: 1, uid: 'e2' }, accessory: { itemId: 'arm_accessory_t3', qty: 1, uid: 'e3' } },
     ledger: ledger(), mapId: 'lumen_fields', titles: ['First Blood'], createdAt: Date.now() - 86400e3 * 3,
   };

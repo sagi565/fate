@@ -74,6 +74,7 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
     case 'skillFx':
     case 'death':
     case 'transform':
+    case 'playerLooks': // kept by core/looks.ts
     case 'pong':
       return out(s);
 

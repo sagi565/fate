@@ -3,11 +3,16 @@
 // economy system may claim the shop messages instead).
 // ============================================================================
 import { randomBytes } from 'node:crypto';
-import { RANK_INDEX, type CharacterState, type InventoryEntry, type ItemDef, type ItemSlot } from '@fate/shared';
+import {
+  RANK_INDEX, WARDROBE_SLOTS, dressLook, parseWardrobeSlot,
+  type CharacterState, type CosmeticLook, type InventoryEntry, type ItemDef, type ItemSlot, type S2C, type WardrobeSlot,
+} from '@fate/shared';
 import type { Game } from './game';
 import type { Player } from '../world/player';
 
 export const INVENTORY_SLOTS = 96;
+/** Every new look is painted by each client on the map: changing clothes is not a strobe light. */
+export const WARDROBE_COOLDOWN_MS = 400;
 const SLOTS: ItemSlot[] = ['weapon', 'armor', 'helmet', 'gloves', 'boots', 'accessory'];
 
 export function newUid(): string { return `i_${randomBytes(6).toString('hex')}`; }
@@ -85,11 +90,19 @@ export class Inventory {
       return;
     }
     const eff = def.effect ?? {};
+    if (eff.buff) {
+      // One item buff per stat: scrolls and foods never stack, and a weaker one never replaces a stronger one.
+      const { stat, pct } = eff.buff;
+      if (p.buffs.some((b) => b.stat === stat && b.key.startsWith('item:') && b.until > now && b.pct > pct)) {
+        p.send({ t: 'error', code: 'buff_stronger', message: 'A stronger effect is already on you.' });
+        return;
+      }
+    }
     if (eff.hp) p.hp = Math.min(c.derived.maxHp, c.hp + eff.hp);
     if (eff.mp) p.addMp(eff.mp);
     if (eff.buff) {
-      const key = `item:${def.id}:${eff.buff.stat}`;
-      p.buffs = p.buffs.filter((b) => b.key !== key);
+      const key = `item:${eff.buff.stat}`;
+      p.buffs = p.buffs.filter((b) => !(b.stat === eff.buff!.stat && b.key.startsWith('item:')));
       p.buffs.push({ stat: eff.buff.stat, pct: eff.buff.pct, until: now + Math.max(1000, eff.buff.durationMs), key });
       this.game.progression.refresh(c, p);
     }
@@ -103,6 +116,7 @@ export class Inventory {
     const c = p.char;
     const entry = c.inventory.find((e) => e.uid === uid);
     const def = entry && this.game.itemDef(entry.itemId);
+    if (entry && def?.kind === 'cosmetic') { this.wear(p, entry, def); return; }
     if (!entry || !def || def.kind !== 'equip' || !def.slot) { p.send({ t: 'error', code: 'not_equip', message: 'That cannot be equipped.' }); return; }
     if (c.level < def.levelReq) { p.send({ t: 'error', code: 'level', message: `Requires level ${def.levelReq}.` }); return; }
     if (def.rankReq && RANK_INDEX[c.rank] < RANK_INDEX[def.rankReq]) { p.send({ t: 'error', code: 'rank', message: `Only rank ${def.rankReq} and above may wear this.` }); return; }
@@ -117,6 +131,8 @@ export class Inventory {
 
   unequip(p: Player, slot: string): void {
     const c = p.char;
+    const worn = parseWardrobeSlot(slot);
+    if (worn) { this.takeOff(p, worn); return; }
     if (!SLOTS.includes(slot as ItemSlot)) return;
     const cur = c.equipment[slot as ItemSlot];
     if (!cur) return;
@@ -125,6 +141,82 @@ export class Inventory {
     c.inventory.push(cur);
     this.game.progression.refresh(c, p);
     this.patchInventory(p);
+  }
+
+  // ---- wardrobe -------------------------------------------------------------------
+  /** Looks of the cosmetics this character wears right now (rank-bound ones hide while the rank is too low). */
+  wornLooks(c: CharacterState): CosmeticLook[] {
+    return WARDROBE_SLOTS.flatMap((slot) => {
+      const e = c.wardrobe?.[slot];
+      const def = e && this.game.itemDef(e.itemId);
+      if (!def?.look || (def.rankReq && RANK_INDEX[c.rank] < RANK_INDEX[def.rankReq])) return [];
+      return [def.look];
+    });
+  }
+
+  /** The character as clients should see it: same data, genome dressed by the wardrobe. The stored genome is never touched. */
+  dressed(c: CharacterState): CharacterState {
+    const looks = this.wornLooks(c);
+    return looks.length === 0 ? c : { ...c, genome: { ...c.genome, ...dressLook(c.genome, looks) } };
+  }
+
+  private lookOf(p: Player): Extract<S2C, { t: 'playerLooks' }>['looks'][number] {
+    const { display, appearance, palette } = this.dressed(p.char).genome;
+    return { name: display, appearance, palette };
+  }
+
+  /** On map entry: the newcomer learns every look on the map and everyone there learns the newcomer's. */
+  introduceLooks(p: Player, onMap: Player[]): void {
+    const others = onMap.filter((o) => o.id !== p.id);
+    if (others.length === 0) return;
+    p.send({ t: 'playerLooks', looks: others.map((o) => this.lookOf(o)) });
+    const mine: S2C = { t: 'playerLooks', looks: [this.lookOf(p)] };
+    for (const o of others) o.send(mine);
+  }
+
+  /** Re-send a player's look to themselves and to everyone on their map. */
+  refreshLook(p: Player): void {
+    p.send({ t: 'selfPatch', patch: { wardrobe: p.char.wardrobe ?? {}, genome: this.dressed(p.char).genome } });
+    this.game.broadcastMap(p.mapId, { t: 'playerLooks', looks: [this.lookOf(p)] });
+  }
+
+  private changing(p: Player): boolean {
+    const now = this.game.now();
+    if ((p.cooldowns.get('wardrobe') ?? 0) > now) { p.send({ t: 'error', code: 'wardrobe_busy', message: 'One outfit at a time.' }); return true; }
+    p.cooldowns.set('wardrobe', now + WARDROBE_COOLDOWN_MS);
+    return false;
+  }
+
+  private wear(p: Player, entry: InventoryEntry, def: ItemDef): void {
+    const c = p.char;
+    if (!def.look) { p.send({ t: 'error', code: 'not_equip', message: 'That cannot be worn.' }); return; }
+    if (c.level < def.levelReq) { p.send({ t: 'error', code: 'level', message: `Requires level ${def.levelReq}.` }); return; }
+    if (def.rankReq && RANK_INDEX[c.rank] < RANK_INDEX[def.rankReq]) { p.send({ t: 'error', code: 'rank', message: `Only rank ${def.rankReq} and above may wear this.` }); return; }
+    const { slot } = def.look;
+    const prev = c.wardrobe?.[slot];
+    if (prev?.itemId === def.id) return; // already wearing one
+    if (this.changing(p)) return;
+    this.take(c, entry.uid, 1);
+    if (prev && !this.give(c, prev.itemId, 1)) {
+      this.give(c, def.id, 1);
+      p.send({ t: 'error', code: 'full', message: 'Your bag is full.' });
+      return;
+    }
+    c.wardrobe = { ...c.wardrobe, [slot]: { itemId: def.id, qty: 1, uid: newUid() } };
+    this.patchInventory(p);
+    this.refreshLook(p);
+  }
+
+  private takeOff(p: Player, slot: WardrobeSlot): void {
+    const c = p.char;
+    const cur = c.wardrobe?.[slot];
+    if (!cur || this.changing(p)) return;
+    if (!this.give(c, cur.itemId, 1)) { p.send({ t: 'error', code: 'full', message: 'Your bag is full.' }); return; }
+    const rest = { ...c.wardrobe };
+    delete rest[slot];
+    c.wardrobe = rest;
+    this.patchInventory(p);
+    this.refreshLook(p);
   }
 
   // ---- shops ---------------------------------------------------------------------

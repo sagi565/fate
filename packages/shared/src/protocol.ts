@@ -89,7 +89,7 @@ export type S2C =
   | { t: 'skillFx'; casterId: string; skillId: string; skill: Pick<SkillDef, 'id' | 'name' | 'visual' | 'components' | 'element' | 'kind'>; x: number; y: number; facing: -1 | 1; aimX: number; aimY: number }
   | { t: 'death'; entityId: string; killerId?: string }
   | { t: 'self'; character: CharacterState }                       // full private state refresh
-  | { t: 'selfPatch'; patch: Partial<Pick<CharacterState, 'hp' | 'mp' | 'xp' | 'level' | 'glyph' | 'fatePoints' | 'rank' | 'inventory' | 'equipment' | 'freeStatPoints' | 'stats' | 'derived' | 'hotbar' | 'skills' | 'job'>> }
+  | { t: 'selfPatch'; patch: Partial<Pick<CharacterState, 'hp' | 'mp' | 'xp' | 'level' | 'glyph' | 'fatePoints' | 'rank' | 'inventory' | 'equipment' | 'wardrobe' | 'genome' | 'freeStatPoints' | 'stats' | 'derived' | 'hotbar' | 'skills' | 'job'>> }
   | { t: 'levelUp'; level: number; canAdvance: boolean }
   | { t: 'advancement'; job: JobInstance; newSkills: SkillDef[]; review: AdvancementReview }
   | { t: 'rankChange'; from: Rank; to: Rank; reason: string }
@@ -108,6 +108,8 @@ export type S2C =
       /** entity ids of the duelists / winner */ aId?: string; bId?: string; winnerId?: string }
   | { t: 'quests'; quests: QuestState[] }
   | { t: 'playerInfo'; id: string; name: string; genome: Pick<NameGenome, 'palette' | 'appearance' | 'elements' | 'archetype' | 'flags' | 'display'>; rank: Rank; rankPower: number; jobTitle: string; level: number; clan?: string }
+  /** current looks of players on your map (dressed by their wardrobe); sent on map entry and whenever one changes */
+  | { t: 'playerLooks'; looks: { name: string; appearance: NameGenome['appearance']; palette: NameGenome['palette'] }[] }
   | { t: 'pong'; ts: number; serverTime: number }
   | { t: 'transform'; entityId: string; visual: VisualBase | null };
 
