@@ -8,7 +8,6 @@ import './core/fonts';
 import './core/fullscreen'; // F11 / Alt+Enter + Settings toggle (desktop bridge or Fullscreen API)
 
 import Phaser from 'phaser';
-import { adultsOnly } from './core/adults';
 import { createStore } from './state/store';
 import { createNet } from './net/client';
 import { loadModules } from './core/modules';
@@ -21,7 +20,6 @@ import { trackSession } from './core/session';
 import { trackLooks } from './core/looks';
 
 async function start(): Promise<void> {
-  await adultsOnly(); // before the socket: nothing leaves this device until then
   const store = createStore();
   trackSession(store);
   trackLooks(store);

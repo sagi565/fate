@@ -34,7 +34,7 @@ export function titleScreen(ctx: Ctx): ScreenComp {
       h('div', { class: 'f-title-hint' }, 'Press ', h('span', { class: 'f-key' }, 'Enter'), ' to speak your name')),
     h('div', { class: 'f-title-foot' },
       h('div', { class: 'f-conn' }, statusDot, statusText),
-      h('div', { class: 'f-ver' }, `${GAME_NAME} · Early Access · 18+ · Partly written by AI`)),
+      h('div', { class: 'f-ver' }, `${GAME_NAME} · Early Access`)),
   );
   const lan = lanPanel(ctx, scope);
   if (lan) el.appendChild(lan);

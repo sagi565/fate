@@ -118,7 +118,7 @@ function footer(g: G, d: CardData): void {
   spacing(g, 16);
   put(g, fit(g, GAME_NAME.toUpperCase(), (s) => `900 ${s}px ${TITLE}`, 74, 40, 760), MID + 8, 1770, 'center', (t) => { g.fillStyle = linear(g, 0, -52, 0, 0, [[0, '#fff3c8'], [0.55, '#e8b860'], [1, '#a8702c']]); g.fillText(t, 0, 0); });
   spacing(g, 3);
-  put(g, fit(g, `${GAME_TAGLINE}  ·  18+`, (s) => `500 ${s}px ${LABEL}`, 30, 20, 760), MID, 1822, 'center', (t) => { g.fillStyle = 'rgba(255,255,255,.6)'; g.fillText(t, 0, 0); });
+  put(g, fit(g, GAME_TAGLINE, (s) => `500 ${s}px ${LABEL}`, 30, 20, 760), MID, 1822, 'center', (t) => { g.fillStyle = 'rgba(255,255,255,.6)'; g.fillText(t, 0, 0); });
   spacing(g, 0);
 }
 

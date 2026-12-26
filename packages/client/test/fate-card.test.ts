@@ -91,7 +91,7 @@ describe('fate card', () => {
       expect(words.map((w) => w.text)).toContain(GAME_ADDRESS);
       for (const w of words) {
         expect(w.x0, w.text).toBeGreaterThanOrEqual(60); expect(w.x1, w.text).toBeLessThanOrEqual(1000); expect(w.y, w.text).toBeGreaterThan(110);
-        if (w.y > 1632) expect([GAME_NAME.toUpperCase(), 'Your name is your destiny.  ·  18+']).toContain(w.text);
+        if (w.y > 1632) expect([GAME_NAME.toUpperCase(), 'Your name is your destiny.']).toContain(w.text);
       }
     }
   });
