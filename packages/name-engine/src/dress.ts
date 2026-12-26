@@ -276,7 +276,7 @@ box crate package cardboard carton parcel chest | o:costume h:box p:c99a62 s:e8c
 door gate window wall brick house home building tower castle fort | o:coat h:box hc:b8543a p:b8543a s:e8d8c0 a:5a3a28 t:e8d8c0 pa:bricks w:key ft:boots st:heavy em:none
 castle tower fort fortress | o:armor h:spiked p:9aa2ac s:6a727c pa:bricks w:flag st:heavy
 key lock | o:suit h:cap p:7a5a1f s:4a3a1f a:e8b93a t:e8b93a w:key ft:shoes em:none
-lamp light bulb candle lantern torch lighthouse | o:sundress h:bulb p:ffe27a s:f4a83a a:ffffff w:lantern hr:ffe9a8 ft:shoes em:none
+lamp light bulb lantern torch lighthouse | o:sundress h:bulb p:ffe27a s:f4a83a a:ffffff w:lantern hr:ffe9a8 ft:shoes em:none
 candle | h:candle o:robe p:f3e6c8 s:c98a3c w:lantern
 torch match lighter | h:flame w:torch p:c8502a
 sock mitten glove | o:sweater h:beanie p:e8465a s:f4f1ea a:3f7fd0 pa:hoops w:none ft:shoes em:none
@@ -648,7 +648,7 @@ function lookUp(word: string, rng: Rng): Part | undefined {
     // several full designs for one word are alternatives; a partial one refines the family it follows
     const full = all.filter((d) => d.outfit), extra = all.filter((d) => !d.outfit);
     const d = Object.assign({}, full.length ? rng.pick(full) : {}, ...extra) as LookDesign;
-    if (m === FOOD && !d.outfit) d.outfit = 'costume';
+    if (m === FOOD) { d.outfit ??= 'costume'; d.holds ??= rng.pick(['fork', 'spoon']); }
     return { d, role: 'form', creature: creature || !!d.body };
   }
   return undefined;
@@ -717,6 +717,10 @@ function splitCompound(w: NameWord): NameWord[] {
   }
   return [w];
 }
+
+/** The same idea in clothes he would wear. */
+const HIS_CUT: Record<string, string> = { gown: 'coat', sundress: 'tunic', skirt: 'uniform' };
+export const forHim = (d: LookDesign): LookDesign => (d.outfit && HIS_CUT[d.outfit] ? { ...d, outfit: HIS_CUT[d.outfit] } : d);
 
 export const hasCostume = (word: string): boolean => JOBS.has(word);
 export const isFamous = (ws: readonly NameWord[]): boolean => ws.some((w) => FAMOUS.has(w.text));

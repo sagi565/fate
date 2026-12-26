@@ -2,7 +2,7 @@
 // appearance and flags — everything other systems read from a name.
 import { Rng, type Appearance, type Archetype, type Element, type LookDesign, type NameGenome, type Palette, type Rank } from '@fate/shared';
 import type { LookHint } from './lexicon/dsl';
-import { complexionOf, dressWords, everyday, genderOf, hasCostume, hintOf, isFamous, type NameWord } from './dress';
+import { complexionOf, dressWords, everyday, forHim, genderOf, hasCostume, hintOf, isFamous, type NameWord } from './dress';
 import { designLook } from './look';
 import { soundProfile } from './phonetics';
 import type { ScoreResult, ScoredSegment } from './score';
@@ -260,7 +260,7 @@ export function dressName(d: DressInput): { palette: Palette; appearance: Appear
     // DarkGoku is Goku, in the dark's colours
     if (byWords && !byWords.design.body) { const { primary, secondary, trim, eyes, back } = byWords.design; looks.push(hintOf({ primary, secondary, trim, eyes, back })); }
     looks.push(...famous);
-  } else if (byWords) looks.push(hintOf(byWords.design));
+  } else if (byWords) looks.push(hintOf(gender === 'male' ? forHim(byWords.design) : byWords.design));
   const whole = !famous.length && !!(d.design?.outfit || byWords?.design.outfit);
   if (!whole) looks.push(...others); else looks.push(...others.map((l) => ({ appearance: l.appearance.auraStyle ? { auraStyle: l.appearance.auraStyle } : {}, colors: l.colors, style: {} })));
   const plain = !whole && !famous.length && !others.some((l) => l.appearance.outfit) && (d.archetype === 'ordinary' || words.some((w) => w.kind === 'name' || w.tags.includes('given_name')));
