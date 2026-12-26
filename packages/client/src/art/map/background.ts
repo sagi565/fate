@@ -11,7 +11,7 @@ import { RGB, hexToRgb, mix, adjust, rgba } from '../core/color';
 import { rng, Rng } from '../core/rng';
 import { artRes, tagRes } from '../core/res';
 import { WILD_LAYERS } from './themes-wild';
-import { ARCANE_LAYERS } from './themes-arcane';
+import { ARCANE_LAYERS, ARCANE_SKIES } from './themes-arcane';
 
 export const LAYER_W = 768;
 
@@ -103,6 +103,7 @@ export function renderSky(t: Theme, seed: number, w = 640, h = 360): HTMLCanvasE
       }
     }
   }
+  if (t.skyArt) ARCANE_SKIES[t.skyArt](x, w, h, t, seed);
   dither(cv);
   return cv;
 }
@@ -133,7 +134,7 @@ export function renderRays(t: Theme, seed: number, w = 640, h = 360): HTMLCanvas
   if (!L) return null;
   const K = 1.5; // heavily blurred: low texel density is invisible
   const { cv, x } = surface(w, h, K);
-  const c = hexToRgb(L.color);
+  const base = hexToRgb(L.color), c = base;
   const R = rng(seed + 77);
   const S = L.strength;
   let sx: number, sy: number;
@@ -166,6 +167,7 @@ export function renderRays(t: Theme, seed: number, w = 640, h = 360): HTMLCanvas
       const len = Math.hypot(tx - sx, ty - sy) * (0.8 + R() * 0.35);
       const half = 0.018 + R() * 0.045;
       const a = (0.1 + R() * 0.12) * S;
+      const c = L.spectrum ? hexToRgb(L.spectrum[i % L.spectrum.length]) : base;
       x.save();
       x.translate(sx, sy); x.rotate(ang);
       const g = x.createLinearGradient(0, 0, len, 0);

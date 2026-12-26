@@ -14,9 +14,12 @@ import { makeCanvas, ctx2d } from '../core/raster';
 import { RGB, hexToRgb, mix, ramp, rgba, adjust } from '../core/color';
 import { noise2, rng, hashStr, fbm1 } from '../core/rng';
 import { tagRes } from '../core/res';
+import { ARCANE_CAPS, ARCANE_ROPES, type ArcaneCap, type ArcaneRope } from './themes-arcane';
 
 export const CELL = 16;
 const MASONRY = new Set(['cobble', 'marble', 'stone']);
+/** Caps painted by the arcane biomes (undefined for the built-in ones). */
+const arcane = (t: Theme) => ARCANE_CAPS[t.cap as ArcaneCap];
 
 export interface TerrainPalette {
   soil: RGB[]; deep: RGB; stone: RGB[]; cap: RGB[]; capLight: RGB; outline: RGB; light: RGB;
@@ -48,6 +51,8 @@ function rrect(px: number, py: number, w: number, h: number, r: number): number 
 
 /** Colour of solid ground at world (x,y); d = depth below the surface. Writes into `o`. */
 function bodyColor(t: Theme, P: TerrainPalette, x: number, y: number, d: number, seed: number, o: number[], fbx = fbm1(x * 0.015, seed)) {
+  const A = arcane(t);
+  if (A?.body) { A.body(x, y, d, seed, P, o); return; }
   const fade = Math.min(0.9, Math.pow(Math.max(0, d) / 115, 0.8));
   if (MASONRY.has(t.cap)) {
     // dressed stone courses: alternating course heights, per-course block widths
@@ -116,13 +121,16 @@ function bodyColor(t: Theme, P: TerrainPalette, x: number, y: number, d: number,
 
 /** cap thickness at world x */
 function capDepth(t: Theme, x: number, seed: number): number {
+  const A = arcane(t);
+  if (A?.depth) return A.depth;
   const base = t.cap === 'snow' ? 7 : t.cap === 'cloud' ? 8 : t.cap === 'sand' ? 5 : MASONRY.has(t.cap) ? 5 : 6;
   return base + fbm1(x * 0.12, seed + 5, 3) * 3;
 }
 
 /** Colour of the surface cap at depth d (0 = surface) of thickness cd. Writes into `o`. */
 function capColor(t: Theme, P: TerrainPalette, x: number, y: number, d: number, cd: number, seed: number, o: number[]) {
-  const C = P.cap;
+  const C = P.cap, A = arcane(t);
+  if (A?.cap) { A.cap(x, y, d, cd, seed, P, o); return; }
   if (t.cap === 'cobble') {
     // rounded cobblestones in staggered courses
     const rowH = cd / 2;
@@ -211,6 +219,7 @@ export function renderGround(map: MapDef, t: Theme, P: TerrainPalette, x0: numbe
     const cd = CD[tx];
     if (d < cd) { capColor(t, P, x, y, d, cd, seed, o); return 1; }
     bodyColor(t, P, x, y, d, seed, o, FB[tx]);
+    if (arcane(t)?.hard) return 1;
     if (!masonry) {
       // scalloped cap lip hanging over the soil + a soft contact shadow beneath it
       const lip = LIP[tx];
@@ -242,7 +251,8 @@ export function renderGround(map: MapDef, t: Theme, P: TerrainPalette, x0: numbe
   const x = ctx2d(base);
   x.scale(K, K);
   x.translate(-x0, -top);
-  if (!masonry) soilDetail(x, t, P, x0, x0 + w, gy, map.height, seed);
+  arcane(t)?.ground?.(x, P, x0, x0 + w, gy, map.height, seed);
+  if (!masonry && !arcane(t)?.body) soilDetail(x, t, P, x0, x0 + w, gy, map.height, seed);
   surfaceDetail(x, t, P, x0 - 2, x0 + w + 2, gy, seed);
   return { x: x0, y: top, w, h, canvas: base };
 }
@@ -293,6 +303,7 @@ function soilDetail(x: CanvasRenderingContext2D, t: Theme, P: TerrainPalette, xa
 /** Grass blades, snow lips, sand ripples, crystal shards along a surface at y = sy (vector). */
 function surfaceDetail(x: CanvasRenderingContext2D, t: Theme, P: TerrainPalette, xa: number, xb: number, sy: number, seed: number) {
   x.lineCap = 'round';
+  arcane(t)?.surface?.(x, P, xa, xb, sy, seed);
   switch (t.cap) {
     case 'grass': case 'moss': {
       for (let px = xa; px < xb; px += 0.85) {
@@ -348,6 +359,7 @@ function surfaceDetail(x: CanvasRenderingContext2D, t: Theme, P: TerrainPalette,
 /** A floating (one-way) or solid platform as its own anti-aliased piece. */
 export function renderPlatform(t: Theme, P: TerrainPalette, p: Platform, seed: number, K: number): TerrainPiece {
   const solid = !p.oneWay;
+  const A = arcane(t);
   const thick = solid ? 24 : 12;
   const R = rng(hashStr(`${p.x},${p.y},${seed}`));
   const pad = 6;
@@ -356,13 +368,13 @@ export function renderPlatform(t: Theme, P: TerrainPalette, p: Platform, seed: n
   const bottomAt = (x: number) => {
     const fromL = x - p.x, fromR = p.x + p.w - x;
     const edge = Math.max(0, Math.min(fromL, fromR));
-    const under = solid ? thick : thick - 2 + fbm1(x * 0.15, seed + 21, 3) * 7;
+    const under = solid ? thick : A?.under ? A.under : thick - 2 + fbm1(x * 0.15, seed + 21, 3) * 7;
     const taper = edge < 6 ? (6 - edge) * (solid ? 0.4 : 1.1) : 0;
     return p.y + Math.max(4, under - taper);
   };
   // hanging bits (icicles, vines, roots, crystals) under floating platforms
   const hang: { x: number; len: number }[] = [];
-  if (!solid) for (let x = p.x + 4; x < p.x + p.w - 4; x += 1) if (R() < 0.07) hang.push({ x, len: 3 + R() * 9 });
+  if (!solid && !A?.trim) for (let x = p.x + 4; x < p.x + p.w - 4; x += 1) if (R() < 0.07) hang.push({ x, len: 3 + R() * 9 });
   const h = thick + 18;
   // shape path (world coords)
   const shape = (x: CanvasRenderingContext2D) => {
@@ -380,8 +392,8 @@ export function renderPlatform(t: Theme, P: TerrainPalette, p: Platform, seed: n
     if (d < -0.5 || x < p.x - 1 || x > p.x + p.w + 1) return 0;
     const cd = Math.min(capDepth(t, x, seed), 5);
     if (d < cd) { capColor(t, P, x, y, Math.max(0, d), cd, seed, o); return 1; }
-    bodyColor(t, P, x, y, d * 2.2, seed, o);
-    if (!MASONRY.has(t.cap)) {
+    bodyColor(t, P, x, y, d * (A?.hard ? 1 : 2.2), seed, o);
+    if (!A?.hard && !MASONRY.has(t.cap)) {
       // the cap hangs over the body in soft scallops, with a contact shadow beneath
       const lip = cd + 1 + (noise2(x * 0.5, p.y, seed + 9) - 0.35) * 2.6;
       if (d < lip) lerpC([o[0], o[1], o[2]], P.cap[1], sstep(lip, lip - 0.6, d), o);
@@ -432,6 +444,7 @@ export function renderPlatform(t: Theme, P: TerrainPalette, p: Platform, seed: n
   // top lip highlight + grass
   x.strokeStyle = rgba(P.capLight, 0.9); x.lineWidth = 0.7;
   x.beginPath(); x.moveTo(p.x + 1.6, p.y + 0.35); x.lineTo(p.x + p.w - 1.6, p.y + 0.35); x.stroke();
+  A?.trim?.(x, P, p, seed);
   surfaceDetail(x, t, P, p.x + 1.5, p.x + p.w - 1.5, p.y, seed);
   return { x: x0, y: y0, w, h, canvas: cv };
 }
@@ -453,6 +466,8 @@ export function renderRope(t: Theme, rp: Rope, K: number): TerrainPiece {
     x.fillStyle = rgba(c[0]); x.beginPath(); x.roundRect(cx - width / 2 - 0.4, y1 - 0.4, width + 0.8, y2 - y1 + 0.8, width / 2); x.fill();
     x.fillStyle = g; x.beginPath(); x.roundRect(cx - width / 2, y1, width, y2 - y1, width / 2); x.fill();
   };
+  const custom = ARCANE_ROPES[t.rope as ArcaneRope];
+  if (custom) { custom(x, X, y1, y2); return { x: x0, y: y0, w, h, canvas: cv }; }
   switch (t.rope) {
     case 'ladder': {
       for (let y = y1 + 3; y <= y2 - 1; y += 7) {

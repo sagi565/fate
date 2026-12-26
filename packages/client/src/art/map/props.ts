@@ -13,7 +13,7 @@ import { ARCANE_PROPS, ARCANE_PROP_SIZE } from './themes-arcane';
 export interface PropLight { x: number; y: number; r: number; color: string; flicker: number }
 export interface PropArt { canvas: HTMLCanvasElement; w: number; h: number; lights: PropLight[] }
 
-export interface PCtx { r: Raster; R: Rng; t: Theme; m: Record<string, number>; cx: number; by: number; lights: PropLight[] }
+export interface PCtx { r: Raster; R: Rng; t: Theme; m: Record<string, number>; cx: number; by: number; lights: PropLight[]; /** vector passes (world units) under / over the resolved raster */ before: ((x: CanvasRenderingContext2D) => void)[]; after: ((x: CanvasRenderingContext2D) => void)[] }
 
 const SIZE: Partial<Record<PropKind, [number, number]>> = {
   tree: [64, 80], pine: [40, 76], snowpine: [40, 76], palm: [48, 72], house: [104, 92], windmill: [56, 92],
@@ -47,9 +47,15 @@ export function renderProp(kind: PropKind, t: Theme, R: Rng): PropArt {
     flower: M(R.pick(['#ff7090', '#ffd040', '#a080ff', '#ff9040', '#ffffff'])), cactus: M('#5a9a4a', { dither: true }), sand: M(t.capColor),
     bone: M('#ece2cc', { contrast: 0.8 }), pot: M('#c06a3a'), glowCap: M(t.cap === 'crystal' ? '#70f0e0' : '#80d0ff', { emissive: true }),
   };
-  const P: PCtx = { r, R, t, m, cx: w / 2, by: h, lights: [] };
+  const P: PCtx = { r, R, t, m, cx: w / 2, by: h, lights: [], before: [], after: [] };
   (PROPS[kind] ?? PROPS.rock!)(P);
-  return { canvas: r.resolve({ rim: hexToRgb(t.light), rimStrength: 0.3 }), w, h: h + 2, lights: P.lights };
+  const canvas = r.resolve({ rim: hexToRgb(t.light), rimStrength: 0.3 });
+  if (P.before.length || P.after.length) {
+    const x = canvas.getContext('2d')!;
+    const pass = (fns: typeof P.after, op: GlobalCompositeOperation) => { for (const f of fns) { x.save(); x.scale(r.K, r.K); x.globalCompositeOperation = op; f(x); x.restore(); } };
+    pass(P.after, 'source-over'); pass(P.before, 'destination-over');
+  }
+  return { canvas, w, h: h + 2, lights: P.lights };
 }
 
 /** Registers a light source at a local point of the prop. */
