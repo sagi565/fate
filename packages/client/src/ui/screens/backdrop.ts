@@ -75,6 +75,8 @@ export function createBackdrop(initial: Partial<Mood> = {}): Backdrop {
     }
     // moon
     if (mood.mountains && mood.moon !== false) {
+      // up in the corner, clear of the wide title logo
+      g.save(); g.translate(37, -26);
       const halo = g.createRadialGradient(250, 46, 10, 250, 46, 34);
       halo.addColorStop(0, 'rgba(255,240,210,0.16)'); halo.addColorStop(1, 'rgba(255,240,210,0)');
       g.fillStyle = halo; g.beginPath(); g.arc(250, 46, 34, 0, 7); g.fill();
@@ -83,6 +85,7 @@ export function createBackdrop(initial: Partial<Mood> = {}): Backdrop {
       g.fillStyle = disc; g.beginPath(); g.arc(250, 46, 13, 0, 7); g.fill();
       g.fillStyle = 'rgba(190,168,128,0.45)';
       for (const [cx, cy, r] of [[245.5, 43.5, 2], [255, 51.5, 2.4], [252, 40, 1.2], [247, 51, 1.1]]) { g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); }
+      g.restore();
     }
     // mountains with parallax drift
     if (mood.mountains) {
