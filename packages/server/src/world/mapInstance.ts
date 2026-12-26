@@ -3,7 +3,7 @@
 // the game loop; produces 20Hz snapshots.
 // ============================================================================
 import {
-  Rng, hash32, physAnim, physParamsFor, stepPlayer, surfaceBelow,
+  Rng, SnapshotPacker, hash32, physAnim, physParamsFor, stepPlayer, surfaceBelow,
   type AnimState, type DamageEvent, type MapDef, type MobDef, type PhysMap, type Platform, type PlayerSnap, type S2C,
   type SkillDef, type WorldEventSnap, type Facing,
 } from '@fate/shared';
@@ -39,6 +39,9 @@ export class MapInstance {
   physMap: PhysMap;
   event: WorldEventSnap | null = null;
   tick = 0;
+  readonly packer = new SnapshotPacker();
+  /** the next packed snapshot must describe everything (somebody new is reading) */
+  fullSnapshotDue = true;
 
   private readonly dynamicPlatforms = new Map<string, Platform>();
   private readonly pending: PendingHit[] = [];
@@ -130,6 +133,7 @@ export class MapInstance {
     p.inputs = [];
     p.casting = null;
     this.players.set(p.id, p);
+    this.fullSnapshotDue = true;
   }
 
   removePlayer(id: string): void {

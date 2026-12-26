@@ -6,6 +6,7 @@ import { startFateServer } from '../src/core/server';
 import { TestClient, sleep } from './support/client';
 import type { S2C } from '@fate/shared';
 
+process.env.FATE_AI ??= 'off'; // do not spend real AI quota on bots
 const NAMES = ['God', 'Messi', 'Tree', 'Banana', 'Kevin', 'Naruto'];
 const failures: string[] = [];
 const check = (ok: unknown, what: string) => { if (!ok) { failures.push(what); console.error(`  ✗ ${what}`); } else console.log(`  ✓ ${what}`); };

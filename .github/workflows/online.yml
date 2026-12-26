@@ -1,0 +1,62 @@
+# Tests the game, builds the online world's image, and (once hosting is set up) deploys it.
+# Deploying needs the repository variable FLY_DEPLOY=1 and the secret FLY_API_TOKEN: see docs/online.md.
+name: online
+on:
+  push:
+    branches: [main, online-server]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  FATE_AI: 'off'
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit -p .
+      - run: npx tsc --noEmit -p packages/client
+      - run: npx vitest run
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Load (idle, 60 and 200 players on 6 maps, 60 in one town)
+        run: |
+          npx tsx packages/server/test/load.ts 1 10 1
+          npx tsx packages/server/test/load.ts 60 10 6 --plain
+          npx tsx packages/server/test/load.ts 60 10 6
+          npx tsx packages/server/test/load.ts 200 15 6
+          npx tsx packages/server/test/load.ts 60 10 1
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: docker build -t fate .
+      - name: Play, restart the server, and come back
+        run: node scripts/check-image.mjs fate
+  deploy:
+    needs: [test, image]
+    if: github.ref == 'refs/heads/main' && vars.FLY_DEPLOY == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: deploy
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSL https://fly.io/install.sh | sh
+      - run: ~/.fly/bin/flyctl deploy --remote-only --ha=false
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

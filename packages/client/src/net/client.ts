@@ -4,7 +4,7 @@
 // a server-clock estimate for snapshot interpolation.
 // ============================================================================
 import type { C2S, S2C } from '@fate/shared';
-import { decode, encode } from '@fate/shared';
+import { SnapshotUnpacker, decode, encode, type PackedSnapshot } from '@fate/shared';
 import type { ClientStore } from '../state/store';
 
 export const TOKEN_KEY = 'fate.token';
@@ -23,6 +23,13 @@ export interface NetClient {
   readonly connected: boolean;
   token(): string | null;
   forgetToken(): void;
+}
+
+/** Compressed frames need DecompressionStream (every current browser); without it the server sends plain JSON. */
+const CAN_UNPACK = typeof DecompressionStream === 'function';
+
+function inflate(data: ArrayBuffer): Promise<string> {
+  return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate'))).text();
 }
 
 export function storedToken(): string | null {
@@ -61,6 +68,8 @@ export function createNet(store: ClientStore): NetClient {
   let clockOffset: number | null = null;
   const clockSamples: { offset: number; rtt: number }[] = [];
   let token = storedToken();
+  let build: string | undefined;
+  let unpacker = new SnapshotUnpacker();
 
   function sendRaw(msg: C2S): boolean {
     if (!ws || !open || ws.readyState !== WebSocket.OPEN) return false;
@@ -69,9 +78,16 @@ export function createNet(store: ClientStore): NetClient {
 
   store.setSender(sendRaw);
 
-  function onMessage(ev: MessageEvent): void {
+  function onMessage(raw: string): void {
     let msg: S2C;
-    try { msg = decode<S2C>(String(ev.data)); } catch (err) {
+    try {
+      const wire = decode<S2C | PackedSnapshot>(raw);
+      if (wire?.t === 'snap') {
+        const snap = unpacker.unpack(wire);
+        if (!snap) return;
+        msg = snap;
+      } else msg = wire;
+    } catch (err) {
       console.warn('[net] bad message', err);
       return;
     }
@@ -80,6 +96,9 @@ export function createNet(store: ClientStore): NetClient {
     switch (msg.t) {
       case 'welcome':
         if (clockOffset === null) clockOffset = msg.serverTime - performance.now();
+        // The server came back with a newer game: load it. (Only where this page came from that server.)
+        if (build && msg.build && msg.build !== build) { location.reload(); return; }
+        build = msg.build ?? build;
         // hello only identifies the account. In the world (a reconnect), login puts the same
         // character back; anywhere else, fetch the roster for the home screen.
         if (token) {
@@ -100,6 +119,7 @@ export function createNet(store: ClientStore): NetClient {
         // Snapshots keep the clock honest between pings (one-way delay folds into the interp buffer).
         if (clockOffset === null) clockOffset = msg.time - performance.now();
         break;
+      case 'account':
       case 'characterCreated':
         token = msg.token;
         saveToken(token);
@@ -136,16 +156,30 @@ export function createNet(store: ClientStore): NetClient {
       return;
     }
     ws = socket;
+    socket.binaryType = 'arraybuffer';
+    unpacker = new SnapshotUnpacker();
+    // Inflating is asynchronous; one chain keeps every message in the order it was sent.
+    let queue: Promise<void> | null = null;
+    const receive = (data: string | ArrayBuffer): void => {
+      if (typeof data === 'string' && !queue) { onMessage(data); return; }
+      const text = typeof data === 'string' ? data : inflate(data);
+      const job: Promise<void> = (queue ?? Promise.resolve())
+        .then(() => text)
+        .then((raw) => { if (ws === socket) onMessage(raw); })
+        .catch((err: unknown) => console.warn('[net] bad frame', err))
+        .then(() => { if (queue === job) queue = null; });
+      queue = job;
+    };
     socket.onopen = () => {
       if (ws !== socket) return;
       open = true;
       backoff = BACKOFF_MIN_MS;
-      sendRaw({ t: 'hello', token: token ?? undefined, client: CLIENT_ID });
+      sendRaw({ t: 'hello', token: token ?? undefined, client: CLIENT_ID, packed: CAN_UNPACK });
       clearInterval(pingTimer);
       ping();
       pingTimer = setInterval(ping, PING_EVERY_MS);
     };
-    socket.onmessage = (ev) => { if (ws === socket) onMessage(ev); };
+    socket.onmessage = (ev) => { if (ws === socket) receive(ev.data as string | ArrayBuffer); };
     socket.onerror = () => { /* onclose follows; the retry lives there */ };
     socket.onclose = (ev) => {
       if (ws !== socket) return;

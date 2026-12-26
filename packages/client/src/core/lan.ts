@@ -10,6 +10,10 @@ export interface LanInfo {
   port: number | null;
   /** Set when playing on a friend's server. */
   joinedUrl: string | null;
+  /** Playing in the official online world. */
+  online?: boolean;
+  /** This version of the app knows an official online world. */
+  hasOnline?: boolean;
   pcName: string;
   /** This PC's addresses a friend can type (hosting only). */
   addresses: string[];

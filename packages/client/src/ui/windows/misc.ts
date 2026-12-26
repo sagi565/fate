@@ -1,6 +1,6 @@
 // Settings & World Map windows.
 import type { ClientState } from '../../contracts';
-import { h, replace, cx } from '../core/dom';
+import { h, replace, cx, Scope } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { sectionTitle, button } from '../core/widgets';
 import { settings, type UiSettings } from '../core/settings';
@@ -8,6 +8,7 @@ import { fullscreen } from '../../core/fullscreen';
 import { RANK_COLORS } from '../core/format';
 import { glyphImg } from '../core/icons';
 import type { WinDef } from './manager';
+import { loginCodeMaker } from '../screens/loginCode';
 
 function slider(ctx: Ctx, label: string, key: 'master' | 'music' | 'sfx'): HTMLElement {
   const val = h('b', { class: 'f-sl-val' });
@@ -39,13 +40,15 @@ export const settingsWindow: WinDef = {
     const syncFs = (on: boolean) => fs.classList.toggle('on', on);
     syncFs(fullscreen.get());
     const offFs = fullscreen.subscribe(syncFs);
+    const scope = new Scope();
     body.append(
       sectionTitle('Audio'), slider(ctx, 'Master', 'master'), slider(ctx, 'Music', 'music'), slider(ctx, 'Effects', 'sfx'),
       ...(fullscreen.supported() ? [sectionTitle('Display'), h('div', { class: 'f-set-row' }, fs)] : []),
       sectionTitle('Interface'), h('div', { class: 'f-set-row' }, h('span', null, 'UI scale'), scaleRow), h('div', { class: 'f-set-row' }, fade),
+      sectionTitle('Account'), loginCodeMaker(ctx, scope),
       sectionTitle('Controls'), h('div', { class: 'f-keys' }, KEYS.map(([k, v]) => h('div', { class: 'f-keys-row' }, h('span', { class: 'f-key' }, k), h('span', null, v)))),
       h('div', { class: 'f-row-end' }, button(ctx, 'Reset window positions', () => { Object.keys(localStorage).filter((k) => k.startsWith('fate.ui.win.')).forEach((k) => localStorage.removeItem(k)); ctx.store.toast('info', 'Window positions reset. Reopen windows to apply.'); }, { small: true, kind: 'ghost' })));
-    return { update() { /* static */ }, destroy() { offFs(); } };
+    return { update() { /* static */ }, destroy() { offFs(); scope.dispose(); } };
   },
 };
 

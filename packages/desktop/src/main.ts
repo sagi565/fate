@@ -3,7 +3,7 @@
 //
 //  1. Reads settings.json from the app data folder (%APPDATA%\Fate on Windows),
 //     the command line and the environment (see config.ts).
-//  2. Unless a remote server is configured, starts the embedded game server
+//  2. Joins the online world (online.ts) or the configured server; without one, starts the embedded game server
 //     (dist/server/fate-server.mjs) as a child process running on Electron's own
 //     Node (ELECTRON_RUN_AS_NODE), saving into <app data>/data. By default it is
 //     open to the home network on port 2567 so a friend can join (see lan.ts);
@@ -20,6 +20,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AI_ENV_KEYS, parseSettings, partitionFor, resolveLaunchConfig, SETTINGS_TEMPLATE, type DesktopSettings, type LaunchConfig } from './config';
 import { allowFirewall, foundGames, LAN_BEACON_PORT, LAN_PORT, lanAddresses, lanUrl, startLan, stopLan } from './lan';
+import { ONLINE_SERVER } from './online';
 import { hostname } from 'node:os';
 
 const APP_SCHEME = 'fate';
@@ -134,10 +135,29 @@ function stopEmbeddedServer(): Promise<void> {
 }
 
 // ---- client protocol -------------------------------------------------------------------
-function serveClient(ses: Session): void {
+/** The online world's web client when it is reachable: every update reaches players without a new EXE. */
+async function onlineClient(cfg: LaunchConfig): Promise<string | null> {
+  if (!cfg.online || !cfg.remoteUrl) return null;
+  const base = new URL(cfg.remoteUrl.replace(/^ws/, 'http')).origin;
+  try {
+    const res = await net.fetch(`${base}/`, { signal: AbortSignal.timeout(6000), cache: 'no-cache' });
+    return res.ok && (await res.text()).includes('<title>Fate</title>') ? base : null;
+  } catch {
+    return null; // offline or restarting: the bundled client shows "Reaching for the realm…" and retries
+  }
+}
+
+/** The page always lives at fate://app (same login storage), wherever its files come from. */
+function serveClient(ses: Session, onlineBase: string | null): void {
   if (ses.protocol.isProtocolHandled(APP_SCHEME)) return;
-  ses.protocol.handle(APP_SCHEME, (request) => {
+  ses.protocol.handle(APP_SCHEME, async (request) => {
     const { pathname } = new URL(request.url);
+    if (onlineBase) {
+      try {
+        const res = await ses.fetch(onlineBase + pathname);
+        if (res.ok) return res;
+      } catch { /* fall back to the bundled files */ }
+    }
     let rel = decodeURIComponent(pathname);
     if (rel.endsWith('/')) rel += 'index.html';
     let file = normalize(join(clientDir, rel));
@@ -153,9 +173,9 @@ function serveClient(ses: Session): void {
 // ---- window ------------------------------------------------------------------------------
 let win: BrowserWindow | null = null;
 
-function createWindow(cfg: LaunchConfig, settings: DesktopSettings, wsUrl: string): void {
+function createWindow(cfg: LaunchConfig, settings: DesktopSettings, wsUrl: string, onlineBase: string | null): void {
   const ses = session.fromPartition(partitionFor(cfg.remoteUrl));
-  serveClient(ses);
+  serveClient(ses, onlineBase);
 
   const saved = settings.window;
   // Only restore a position that is still on a connected monitor.
@@ -266,7 +286,7 @@ ipcMain.handle('fate:fullscreen:set', (_e, on: unknown) => {
 });
 
 // LAN bridge for the title screen (packages/client/src/core/lan.ts).
-let lanState: { hosting: boolean; port: number | null; joinedUrl: string | null } = { hosting: false, port: null, joinedUrl: null };
+let lanState: { hosting: boolean; port: number | null; joinedUrl: string | null; online: boolean } = { hosting: false, port: null, joinedUrl: null, online: false };
 
 function relaunch(): void {
   const args = process.argv.slice(1).filter((a) => !/^--(server|local)(=|$)/.test(a));
@@ -279,6 +299,8 @@ ipcMain.handle('fate:lan:info', () => ({
   hosting: lanState.hosting,
   port: lanState.port,
   joinedUrl: lanState.joinedUrl,
+  online: lanState.online,
+  hasOnline: ONLINE_SERVER !== '',
   pcName: hostname(),
   addresses: lanState.hosting ? lanAddresses().map((a) => a.address) : [],
   games: foundGames().map(({ name, host, port, url }) => ({ name, host, port, url })),
@@ -312,13 +334,13 @@ async function boot(): Promise<void> {
   let wsUrl: string;
   if (cfg.remoteUrl) {
     wsUrl = cfg.remoteUrl;
-    lanState = { hosting: false, port: null, joinedUrl: cfg.remoteUrl };
+    lanState = { hosting: false, port: null, joinedUrl: cfg.remoteUrl, online: cfg.online };
     startLan(null);
   } else {
     try {
       const port = await startEmbeddedServer(cfg);
       wsUrl = `ws://127.0.0.1:${port}/ws`;
-      lanState = { hosting: cfg.lan, port: cfg.lan ? port : null, joinedUrl: null };
+      lanState = { hosting: cfg.lan, port: cfg.lan ? port : null, joinedUrl: null, online: false };
       startLan(cfg.lan ? port : null);
     } catch (err) {
       dialog.showErrorBox('Fate', `Could not start the game server.\n\n${err instanceof Error ? err.message : String(err)}\n\nLog: ${join(logDir, 'server.log')}`);
@@ -326,7 +348,7 @@ async function boot(): Promise<void> {
       return;
     }
   }
-  createWindow(cfg, settings, wsUrl);
+  createWindow(cfg, settings, wsUrl, await onlineClient(cfg));
 }
 
 if (!app.requestSingleInstanceLock()) {

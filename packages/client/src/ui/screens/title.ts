@@ -4,6 +4,7 @@ import { h, Scope, text, toggle } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { createBackdrop } from './backdrop';
 import { button } from '../core/widgets';
+import { loginCodeEntry } from './loginCode';
 import { lanBridge, type LanInfo } from '../../core/lan';
 
 export interface ScreenComp { el: HTMLElement; update(s: ClientState, prev: ClientState): void; destroy(): void }
@@ -28,7 +29,7 @@ export function titleScreen(ctx: Ctx): ScreenComp {
       h('div', { class: 'f-logo', 'aria-label': 'Fate' }, h('div', { class: 'f-logo-glow' }), h('div', { class: 'f-logo-word' }, letters), h('div', { class: 'f-logo-shine' })),
       h('div', { class: 'f-logo-rule' }, h('i'), h('span', null, '◆'), h('i')),
       h('div', { class: 'f-tagline' }, 'Your name is your destiny'),
-      h('div', { class: 'f-title-actions' }, start),
+      h('div', { class: 'f-title-actions' }, start, loginCodeEntry(ctx, scope)),
       h('div', { class: 'f-title-hint' }, 'Press ', h('span', { class: 'f-key' }, 'Enter'), ' to speak your name')),
     h('div', { class: 'f-title-foot' },
       h('div', { class: 'f-conn' }, statusDot, statusText),
@@ -82,6 +83,9 @@ function lanPanel(ctx: Ctx, scope: Scope): HTMLElement | null {
 
   const render = () => {
     if (!info) return;
+    // In the online world everyone is already together: no home-network card.
+    el.style.display = info.online ? 'none' : '';
+    if (info.online) return;
     if (joining) {
       gameList.replaceChildren(...(info.games.length
         ? info.games.map((g) => button(ctx, `${g.name}  ·  ${g.host}`, () => void join(g.url), { small: true, kind: 'gold', cls: 'f-lan-game' }))
@@ -108,7 +112,7 @@ function lanPanel(ctx: Ctx, scope: Scope): HTMLElement | null {
         h('div', null, 'You are in a friend\'s world: ', h('b', null, named ? `${named} (${host})` : host)),
         h('div', { class: 'f-lan-hint' }, ctx.s().connected ? 'Connected.' : 'Can\'t reach it yet? Make sure Fate is open on your friend\'s PC.'),
         h('div', { class: 'f-lan-row' },
-          button(ctx, 'Back to my own world', () => { if (!busy) { busy = true; void bridge.leave(); } }, { small: true }),
+          button(ctx, info.hasOnline ? 'Back to the online world' : 'Back to my own world', () => { if (!busy) { busy = true; void bridge.leave(); } }, { small: true }),
           button(ctx, 'Join another game', startJoining, { small: true, kind: 'ghost' })),
       );
       return;
