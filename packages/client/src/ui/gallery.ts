@@ -3,6 +3,11 @@
 //   ui-gallery.html            → scene index
 //   ui-gallery.html#hud        → a scene;  #reveal-S&skip → jump to the end state
 // ============================================================================
+import { heraldScenes } from './gallery/herald';
+import { bondScenes } from './gallery/bonds';
+import { rivalScenes } from './gallery/rivals';
+import { courtScenes } from './gallery/court';
+import { cardScenes } from './gallery/card';
 import { createUi } from './index';
 import { createMockStore, type MockStore } from './mock/store';
 import { mockArt } from './mock/art';
@@ -12,8 +17,9 @@ import type { ClientState } from '../contracts';
 import type { Rank, PlayerSnap } from '@fate/shared';
 import { RANK_COLORS } from '@fate/shared';
 
-type Scene = { title: string; group: string; run(st: MockStore): void; initial?: Partial<ClientState> };
+export type Scene = { title: string; group: string; run(st: MockStore): void; initial?: Partial<ClientState> };
 
+export type GameState = (name?: string, extra?: Partial<ClientState>) => Partial<ClientState>;
 const game = (name = 'Messi', extra: Partial<ClientState> = {}): Partial<ClientState> => ({
   screen: 'game', me: characterFor(name), map: MAP, party: PARTY, clan: CLAN, quests: QUESTS, chat: CHAT, ping: 38, ...extra,
 });
@@ -76,6 +82,8 @@ const SCENES: Record<string, Scene> = {
   'adv-none': { title: 'Advancement: holds', group: 'Advancement', initial: game('Messi'), run(st) { adv(st, 'Messi', 'none', 'S', 'S'); } },
   'adv-skills': { title: 'Advancement: skills page', group: 'Advancement', initial: game('Messi'), run(st) { adv(st, 'Messi', 'up', 'A', 'S'); setTimeout(() => { press(' '); press('Enter'); }, 300); } },
 };
+
+Object.assign(SCENES, ...[heraldScenes, bondScenes, rivalScenes, courtScenes, cardScenes].map((f) => f(game)));
 
 function adv(st: MockStore, name: string, change: 'up' | 'down' | 'none', a: Rank, b: Rank) {
   const ch = characterFor(name);
@@ -143,6 +151,7 @@ function boot() {
   const ui = createUi();
   ui.mount(host, st, mockArt, createMockAudio());
   scene.run(st);
+  setTimeout(() => { (window as unknown as { __galleryReady: boolean }).__galleryReady = true; }, 1200); // scripts/shot.mjs
   if (flags.includes('skip')) setTimeout(() => press(' '), 250);
   (window as unknown as { __fate: unknown }).__fate = { store: st, ui };
 }
