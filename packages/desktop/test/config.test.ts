@@ -29,8 +29,8 @@ describe('parseSettings', () => {
 
 describe('resolveLaunchConfig', () => {
   const base = '/appdata/Fate/data';
-  it('defaults to the embedded server with app-data storage', () => {
-    const c = resolveLaunchConfig([], {}, {}, base);
+  it('runs the embedded server with app-data storage when there is no online world', () => {
+    const c = resolveLaunchConfig([], {}, {}, base, '');
     expect(c).toMatchObject({ remoteUrl: null, dataDir: base, anthropicApiKey: null, devCommands: false, fullscreen: false });
   });
   it('prefers flag > env > settings', () => {
