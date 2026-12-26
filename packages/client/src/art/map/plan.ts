@@ -10,7 +10,7 @@ import { renderProp, propSize, PropArt, PropLight } from './props';
 import { rng, hashStr } from '../core/rng';
 import { artRes } from '../core/res';
 import { WILD_BIG } from './themes-wild';
-import { ARCANE_BIG } from './themes-arcane';
+import { ARCANE_BIG, ARCANE_MAP_THEMES, ARCANE_PROPS } from './themes-arcane';
 
 /** Ground strip chunk width (world units); keeps textures well under 4k texels. */
 export const CHUNK_W = 640;
@@ -40,7 +40,7 @@ export function planMapCached(map: MapDef): MapPlan {
 }
 
 export function planMap(map: MapDef): MapPlan {
-  const theme = THEMES[map.biome] ?? THEMES.meadow;
+  const theme = ARCANE_MAP_THEMES[map.id] ?? THEMES[map.biome] ?? THEMES.meadow;
   const seed = hashStr(map.id + ':' + map.biome);
   const R = rng(seed);
   const props: PlacedProp[] = [];
@@ -64,16 +64,25 @@ export function planMap(map: MapDef): MapPlan {
     lastVariant = key;
     return cache.get(key)!;
   };
+  // the arcane sets have large, distinctive pieces: never place the same one twice in a row
+  const recent: string[] = [];
+  const choose = (list: PropKind[], keep: number) => {
+    let k = R.pick(list);
+    if (!(k in ARCANE_PROPS)) return k;
+    for (let i = 0; i < 8 && recent.includes(k); i++) k = R.pick(list);
+    recent.push(k); if (recent.length > keep) recent.shift();
+    return k;
+  };
   // ---- ground props
   const pool = theme.props.filter((k) => k !== 'house' || map.town || map.biome === 'city');
   if (map.town && !pool.includes('house')) pool.push('house', 'lamp', 'banner');
   let x = 30 + R() * 40;
   while (x < map.width - 30) {
-    let kind = R.pick(pool);
+    let kind = choose(pool, 3);
     const [w, h] = propSize(kind);
     const x0 = x - w / 2, x1 = x + w / 2;
     if (blocked(x0, x1) || clearance(x0, x1, map.groundY) < h || (kind === 'house' && blocked(x0, x1, npcOut))) {
-      kind = R.pick(theme.smallProps);
+      kind = choose(theme.smallProps, 2);
       const [sw] = propSize(kind);
       if (!blocked(x - sw / 2, x + sw / 2)) { const a = art(kind); props.push({ kind, x, y: map.groundY, art: a, front: true, variant: lastVariant }); }
       x += 24 + R() * 30;
@@ -82,7 +91,7 @@ export function planMap(map: MapDef): MapPlan {
     { const a = art(kind); props.push({ kind, x, y: map.groundY, art: a, front: !BIG.has(kind), variant: lastVariant }); }
     x += w * 0.6 + 26 + R() * (map.town ? 40 : 70);
     if (R() < 0.6) {
-      const sk = R.pick(theme.smallProps);
+      const sk = choose(theme.smallProps, 2);
       const sx = x - 10 - R() * 12;
       if (!blocked(sx - 8, sx + 8)) { const a = art(sk); props.push({ kind: sk, x: sx, y: map.groundY, art: a, front: true, variant: lastVariant }); }
     }
@@ -94,7 +103,7 @@ export function planMap(map: MapDef): MapPlan {
       if (R() < 0.45) continue;
       const px = p.x + 18 + R() * Math.max(1, p.w - 36);
       if (blocked(px - 8, px + 8)) continue;
-      const kind = R.pick(theme.smallProps);
+      const kind = choose(theme.smallProps, 2);
       { const a = art(kind); props.push({ kind, x: px, y: p.y, art: a, front: true, variant: lastVariant }); }
     }
   }

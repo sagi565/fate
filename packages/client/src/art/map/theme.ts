@@ -1,9 +1,9 @@
 // Biome art direction: every color and decoration choice per biome lives here.
 import type { Biome } from '@fate/shared';
 import { WILD_THEMES, type WildSilhouette, type WildProp, type WildAmbient } from './themes-wild';
-import { ARCANE_THEMES, type ArcaneSilhouette, type ArcaneProp, type ArcaneAmbient } from './themes-arcane';
+import { ARCANE_THEMES, type ArcaneSilhouette, type ArcaneProp, type ArcaneAmbient, type ArcaneCap, type ArcaneRope, type ArcaneSky } from './themes-arcane';
 
-export type Cap = 'grass' | 'moss' | 'snow' | 'sand' | 'ash' | 'stone' | 'marble' | 'cloud' | 'crystal' | 'cobble';
+export type Cap = 'grass' | 'moss' | 'snow' | 'sand' | 'ash' | 'stone' | 'marble' | 'cloud' | 'crystal' | 'cobble' | ArcaneCap;
 export type Silhouette = 'hills' | 'pines' | 'skyline' | 'dunes' | 'peaks' | 'volcano' | 'columns' | 'islands' | 'spires' | 'palace' | 'mesas' | 'canopy' | 'houses' | 'cloudsea' | WildSilhouette | ArcaneSilhouette;
 export type Ambient = 'pollen' | 'leaves' | 'dust' | 'sand' | 'snow' | 'embers' | 'motes' | 'feathers' | 'wisps' | 'petals' | 'fireflies' | WildAmbient | ArcaneAmbient;
 export type PropKind =
@@ -14,6 +14,8 @@ export type PropKind =
 
 export interface Theme {
   sky: [string, string, string];          // top, middle, horizon
+  /** hand-painted sky pass over the gradient, stars and sun (moons, nebulae, planets) */
+  skyArt?: ArcaneSky;
   sun?: { x: number; y: number; r: number; color: string; kind: 'sun' | 'moon' | 'eclipse' };
   stars?: number;                          // 0..1 density
   clouds: { color: string; shade: string; density: number; y: number } | null;
@@ -21,7 +23,7 @@ export interface Theme {
   haze: string;                            // aerial perspective color
   soil: string; soilDeep: string; stone: string;
   cap: Cap; capColor: string; capLight: string;
-  rope: 'rope' | 'ladder' | 'vine' | 'chain';
+  rope: 'rope' | 'ladder' | 'vine' | 'chain' | ArcaneRope;
   props: PropKind[];
   smallProps: PropKind[];
   ambient: Ambient;
@@ -29,7 +31,7 @@ export interface Theme {
   water?: string;
   lava?: boolean;
   /** soft light shafts + glow veil painted over the parallax (additive) */
-  rays?: { color: string; strength: number; from: 'sun' | 'top' | 'bottom'; count?: number };
+  rays?: { color: string; strength: number; from: 'sun' | 'top' | 'bottom'; count?: number; /** each shaft takes its own hue (light split by a prism) */ spectrum?: string[] };
 }
 
 export const THEMES: Record<Biome, Theme> = {
