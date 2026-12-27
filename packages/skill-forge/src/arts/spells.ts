@@ -3,7 +3,7 @@
 // the path, and saying what a spell is worth. The path grows job by job; `v: 2`.
 // ============================================================================
 import {
-  SpellRun, learnSpell, measureSpell, sealSpell, readSpell, type ArtPath, type ArtPathMove, type BuffComp, type EffectComponent, type Element, type SkillKind, type Spell, type SpellFacts, type StatusId,
+  SPELL_STRIKE_MS, SpellRun, learnSpell, measureSpell, sealSpell, readSpell, type ArtPath, type ArtPathMove, type BuffComp, type EffectComponent, type Element, type SkillKind, type Spell, type SpellFacts, type StatusId,
 } from '@fate/shared';
 import { STATUS_BASE_MS, STATUS_POWER } from '../lexicon';
 import type { ArtMove } from './kit';
@@ -26,7 +26,8 @@ export function spellComps(m: ArtMove, s: Spell, _el: Element, kind: SkillKind, 
   const status = s.status, power = status && STATUS_POWER[status];
   out.push({
     type: 'spell', spell: s.id, size, damagePct: f.blows ? 100 : 0, blows: Math.max(1, Math.min(kind === 'ultimate' || s.long ? 24 : 12, f.blows)), crowd: f.crowd, reach: f.reach,
-    lastsMs: Math.round(f.last * 1000) || Math.round(f.ends * 1000), knockback: s.push, travel: f.travel,
+    // what was written as a long move waits before it comes back, however early its last blow falls
+    lastsMs: Math.max(s.long ? SPELL_STRIKE_MS + 1 : 0, Math.round(f.last * 1000) || Math.round(f.ends * 1000)), knockback: s.push, travel: f.travel,
     ...(status && f.blows ? { onHit: [{ status, durationMs: STATUS_BASE_MS[status], chance: CHANCE[status] ?? 0.35, ...(power !== undefined ? { power } : {}) }] } : {}),
   });
   for (const g of (m.self ?? []).slice(0, 2)) out.push(g === 'heal' ? { type: 'heal', target: 'self', pct: 14, visual: 'orb' } : { type: 'buff', target: 'self', stat: g, pct: 22, durationMs: 9000 });
@@ -137,16 +138,20 @@ export function readBirth(raw: unknown, name: string): { path: ArtPath | null; p
   return { path: { v: 2, element: pickWord(raw.element, PATH_ELEMENTS) ?? 'none', color, idea: cleanText(raw.idea, 400, [name]), plan: lines, titles, basic: basic.move, jobs: [[first.move], [], [], [], [], []], traits, from: 0, shaped: 0 }, problems: [...basic.problems, ...first.problems] };
 }
 
-/** The answer for later jobs: two moves for each job that was asked for. A job with less than two is left for the next ask. */
-export function readJobs(raw: unknown, name: string, jobs: readonly number[], held: ArtPath): { moves: Record<number, ArtPathMove[]>; problems: string[] } {
+/** Moves a job brings. The first job after the awakening also brings the second move of the awakening itself. */
+export const movesDue = (j: number): number => (j === 1 ? 3 : 2);
+
+/** The answer for later jobs: the moves of each job that was asked for. A job with less than two is left for the next ask; `whole`: so is one that is short of any. */
+export function readJobs(raw: unknown, name: string, jobs: readonly number[], held: ArtPath, whole = false): { moves: Record<number, ArtPathMove[]>; problems: string[] } {
   const moves: Record<number, ArtPathMove[]> = {}, problems: string[] = [], taken = new Set(movesOf(held).map((m) => m.name.toLowerCase()));
   const given = isObj(raw) && Array.isArray(raw.moves) ? raw.moves.filter(isObj) : [];
   for (const j of jobs) {
     const mine = given.filter((m) => Math.round(Number(m.job)) === j + 1), out: ArtPathMove[] = [];
-    for (const m of mine) { if (out.length >= 2) break; const r = readSpellMove(m, name, j, taken); problems.push(...r.problems); if (r.move) { out.push(r.move); taken.add(r.move.name.toLowerCase()); } }
+    for (const m of mine) { if (out.length >= movesDue(j)) break; const r = readSpellMove(m, name, j, taken); problems.push(...r.problems); if (r.move) { out.push(r.move); taken.add(r.move.name.toLowerCase()); } }
     // every job brings an attack that never waits; the last two open with the greatest thing of all
     const free = out.findIndex((m) => !m.self?.length && !m.spell!.long);
-    if (out.length < 2 || free < 0) { problems.push(`job ${j + 1} needs two moves, one of them a plain attack`); continue; }
+    if (out.length < (whole ? movesDue(j) : 2) || free < 0) { problems.push(`job ${j + 1} needs ${movesDue(j)} moves, one of them a plain attack`); continue; }
+    if (out.length < movesDue(j)) problems.push(`job ${j + 1} needs ${movesDue(j)} moves`);
     if (j >= 4 && free === 0 && (out[1]!.self?.length || out[1]!.spell!.long)) out.reverse();
     moves[j] = out;
   }
@@ -157,4 +162,4 @@ export function readJobs(raw: unknown, name: string, jobs: readonly number[], he
 export function learnPath(p: ArtPath | undefined): void { if (isSpellPath(p)) for (const m of movesOf(p)) if (m.spell) learnSpell(m.spell); }
 
 /** The path with these jobs written into it. */
-export const withJobs = (p: ArtPath, moves: Record<number, ArtPathMove[]>): ArtPath => ({ ...p, jobs: p.jobs.map((ms, j) => (ms.length ? ms : moves[j] ?? ms)) });
+export const withJobs = (p: ArtPath, moves: Record<number, ArtPathMove[]>): ArtPath => ({ ...p, jobs: p.jobs.map((ms, j) => (j === 0 && ms.length === 1 && moves[1]?.[2] && !p.jobs[1]!.length ? [...ms, moves[1][2]] : ms.length ? ms : moves[j]?.slice(0, 2) ?? ms)) });

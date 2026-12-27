@@ -6,6 +6,7 @@
 //   (all send into a generated-impulse reverb that returns into master; see mix.ts)
 // Extras beyond AudioApi: ready, currentTheme.
 // ============================================================================
+import { playSpellSound } from './spellSound';
 import type { SpellSound } from '@fate/shared';
 import type { Biome, NameGenome } from '@fate/shared';
 import type { AudioApi } from '../contracts';
@@ -151,17 +152,7 @@ class AudioEngine implements AudioApi {
     const s = this.s, out = this.strip(this.mix!.sfxBus, level, pan, end + 0.5), mix = s.gain(1);
     mix.connect(out.dry); mix.connect(out.wet);
     try {
-      for (const o of sounds) {
-        const t = now + 0.005 + o.at, a = Math.min(0.02, o.len * 0.2), wide = o.wave === 'square' || o.wave === 'sawtooth';
-        // low and loud things get body, bright waves are tamed so nothing pierces
-        if (o.noise < 0.95) s.tone(mix, t, { type: o.wave, f: o.from, f1: o.to, glide: o.len, a, d: o.len, gain: (1 - o.noise) * o.vol * (wide ? 0.3 : o.from < 160 ? 0.95 : 0.55), ...(wide ? { lp: Math.min(5200, Math.max(o.from, o.to) * 3 + 500) } : {}) });
-        if (o.noise > 0.05) {
-          const stop = t + o.len, src = s.noiseSrc(t, stop), f = s.filter('bandpass', o.from, 0.9), g = s.gain(0);
-          f.frequency.setValueAtTime(Math.max(60, o.from), t); f.frequency.exponentialRampToValueAtTime(Math.max(60, o.to), stop);
-          s.env(g.gain, t, { a, d: o.len, peak: o.noise * o.vol * 1.1 });
-          src.connect(f).connect(g).connect(mix);
-        }
-      }
+      playSpellSound(s, mix, sounds, now + 0.005);
     } catch (err) { console.warn('[audio] spell failed', err); }
   }
 

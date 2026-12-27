@@ -35,33 +35,37 @@ function shapeOf(l: SpellLayer): Shape {
     }
     default: path.addPath(new Path2D(l.shape));
   }
+  if (!Number.isFinite(s.top) || !Number.isFinite(s.bottom)) { s.top = -50; s.bottom = 50; }
   if (s.bottom - s.top < 1) s.bottom = s.top + 1;
   shapes.set(l, s);
   return s;
 }
 
+/** A layer that cannot be drawn is left out; the rest of the picture stands. */
 function paint(g: CanvasRenderingContext2D, art: SpellArt): void {
   g.lineCap = g.lineJoin = 'round';
-  for (const l of art.layers) {
-    const s = shapeOf(l);
-    if (s.text && s.round) {
-      g.font = `900 ${s.round.r}px "Arial Black", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      if (l.stroke) { g.strokeStyle = l.stroke; g.lineWidth = l.lw ?? 5; g.strokeText(s.text, s.round.x, s.round.y); }
-      const fill = g.createLinearGradient(0, s.top, 0, s.bottom);
-      fill.addColorStop(0, l.fill ?? l.stroke!); fill.addColorStop(1, l.fill2 ?? l.fill ?? l.stroke!);
-      g.fillStyle = fill; g.fillText(s.text, s.round.x, s.round.y);
-      continue;
-    }
-    if (l.fill && !s.open) {
-      let fill: string | CanvasGradient = l.fill;
-      if (l.fill2) {
-        const r = s.round, q = r ? g.createRadialGradient(r.x, r.y, 0, r.x, r.y, r.r) : g.createLinearGradient(0, s.top, 0, s.bottom);
-        q.addColorStop(0, l.fill); q.addColorStop(1, l.fill2); fill = q;
-      }
-      g.fillStyle = fill; g.fill(s.path);
-    }
-    if (l.stroke || s.open) { g.strokeStyle = l.stroke ?? l.fill!; g.lineWidth = l.lw ?? 5; g.stroke(s.path); }
+  for (const l of art.layers) try { paintLayer(g, l); } catch (err) { console.warn('[spell] layer left out', l.shape.slice(0, 60), err); }
+}
+
+function paintLayer(g: CanvasRenderingContext2D, l: SpellLayer): void {
+  const s = shapeOf(l);
+  if (s.text && s.round) {
+    g.font = `900 ${s.round.r}px "Arial Black", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (l.stroke) { g.strokeStyle = l.stroke; g.lineWidth = l.lw ?? 5; g.strokeText(s.text, s.round.x, s.round.y); }
+    const fill = g.createLinearGradient(0, s.top, 0, s.bottom);
+    fill.addColorStop(0, l.fill ?? l.stroke!); fill.addColorStop(1, l.fill2 ?? l.fill ?? l.stroke!);
+    g.fillStyle = fill; g.fillText(s.text, s.round.x, s.round.y);
+    return;
   }
+  if (l.fill && !s.open) {
+    let fill: string | CanvasGradient = l.fill;
+    if (l.fill2) {
+      const r = s.round, q = r ? g.createRadialGradient(r.x, r.y, 0, r.x, r.y, r.r) : g.createLinearGradient(0, s.top, 0, s.bottom);
+      q.addColorStop(0, l.fill); q.addColorStop(1, l.fill2); fill = q;
+    }
+    g.fillStyle = fill; g.fill(s.path);
+  }
+  if (l.stroke || s.open) { g.strokeStyle = l.stroke ?? l.fill!; g.lineWidth = l.lw ?? 5; g.stroke(s.path); }
 }
 
 function sheet(px: number): [HTMLCanvasElement, CanvasRenderingContext2D] {

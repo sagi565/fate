@@ -53,12 +53,18 @@ export class SpellFx {
   update(dtMs: number): void {
     for (let i = this.runs.length - 1; i >= 0; i--) {
       const r = this.runs[i]!;
-      r.at += dtMs / 1000; r.frame++;
-      r.run.step(r.at);
-      for (const c of r.run.live) this.draw(r, c, dtMs);
-      for (const [key, s] of r.shown) if (s.seen !== r.frame) { this.free(s); r.shown.delete(key); }
-      this.moveBody(r);
-      if (r.run.done && r.at > 1) { this.drop(r); this.runs.splice(i, 1); }
+      try {
+        r.at += dtMs / 1000; r.frame++;
+        r.run.step(r.at);
+        for (const c of r.run.live) this.draw(r, c, dtMs);
+        for (const [key, s] of r.shown) if (s.seen !== r.frame) { this.free(s); r.shown.delete(key); }
+        this.moveBody(r);
+        if (r.run.done && r.at > 1) { this.drop(r); this.runs.splice(i, 1); }
+      } catch (err) { // one attack that cannot be shown must never take the others, or the screen, with it
+        console.warn('[spell] taken off the screen', r.spell.id, err);
+        this.runs.splice(i, 1);
+        try { this.drop(r); } catch { /* its pictures are gone already */ }
+      }
     }
   }
 

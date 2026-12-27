@@ -41,7 +41,7 @@ describe('attacks are invented by the AI', () => {
     expect(a!.titles.length).toBe(6); expect(a!.jobs.map((x) => x.length)).toEqual([1, 0, 0, 0, 0, 0]); expect(b).toEqual(a);
     expect(said.length).toBe(1); expect(said[0]!.tier).toBe('fast');
     const c = await make().designArts!({ ...ask, held: a!, jobs: [1, 2] });
-    expect(c!.jobs.map((x) => x.length)).toEqual([1, 2, 2, 0, 0, 0]); expect(c!.basic).toEqual(a!.basic);
+    expect(c!.jobs.map((x) => x.length)).toEqual([2, 2, 2, 0, 0, 0]); expect(c!.basic).toEqual(a!.basic);
     expect(JSON.parse(said[1]!.user)).toMatchObject({ jobs: [2, 3], has: [expect.stringContaining('Toss'), expect.stringContaining('Burst')] });
   });
 
@@ -52,6 +52,26 @@ describe('attacks are invented by the AI', () => {
     const transport = { online: true, models: { smart: 's', fast: 'f' }, async callJson(r: { user: string }) { said.push(r.user); return miss; } } as never;
     const p = await createAiDirector({ transport, kv: memoryKv(), log: () => {} }).designArts!({ genome: analyzeName('Kevin'), jobs: [] });
     expect(p).not.toBeNull(); expect(said.length).toBe(2); expect(said[1]).toContain('too late');
+  });
+
+  it('an answer that claims to be a finished path is read like any other', async () => {
+    let n = 0;
+    const transport = { online: true, models: { smart: 's', fast: 'f' }, async callJson() { return n++ ? rawBirth() : { v: 2, titles: [], jobs: [[]] }; } } as never;
+    const p = await createAiDirector({ transport, kv: memoryKv(), log: () => {} }).designArts!({ genome: analyzeName('Kevin'), jobs: [] });
+    expect(n).toBe(2); expect(p!.basic.spell).toBeDefined();
+  });
+
+  it('nobody holds fewer attacks after the change than before, in any job, for any rank', async () => {
+    for (const rank of ['E', 'C', 'S'] as const) for (const index of [0, 1, 3, 5]) {
+      const w = await world(answerOf), c = w.born('Samurai'), forge = (await loadAdapters(() => {})).forge;
+      const at = { rank, rankPower: c.genome.rankPower, deeds: forge.deedVectorFromLedger(emptyLedger()) };
+      c.rank = rank; c.genome.birthRank = rank; c.level = c.job.level = [1, 10, 60, 150][[0, 1, 3, 5].indexOf(index)]!; c.job.rankAtAdvancement = rank;
+      for (let j = 1; j <= index; j++) c.skills = [...c.skills, ...forge.forgeJob({ genome: c.genome, ...at, jobIndex: j, level: c.level, previousSkills: c.skills }).newSkills];
+      c.job.index = index; w.store.set('characters', c.id, c);
+      const ids = c.skills.map((s) => s.id).sort();
+      expect(await w.game.arts.ask(c)).toBe(true);
+      expect(w.load(c).skills.map((s) => s.id).sort(), `${rank} job ${index}`).toEqual(ids);
+    }
   });
 
   it('a character from before keeps the old attacks until every job they hold is written, then all change at once', async () => {

@@ -13,7 +13,9 @@
 import { parseFormula, VARS, type Formula, type Vars } from './formula';
 import { SKILL_POSES, type SkillPose, type StatusId } from './types';
 
-export const SPELL_LIMITS = { arts: 6, layers: 9, layerChars: 420, pieces: 7, copies: 24, live: 72, life: 3, longLife: 8, size: 620, reach: 640 } as const;
+export const SPELL_LIMITS = { arts: 6, layers: 9, layerChars: 420, pieces: 7, copies: 24, live: 72, life: 3, longLife: 8, size: 620, reach: 640,
+  /** Formula steps all copies together may take in one frame: copies are cut down to it, so no attack slows the world. */
+  work: 2400 } as const;
 
 /** One layer of a drawing: a shape in a box from -50 to 50, facing right, y downward as in SVG. */
 export interface SpellLayer { shape: string; fill?: string; fill2?: string; stroke?: string; lw?: number }
@@ -70,6 +72,8 @@ function readLayer(v: unknown, bad: (s: string) => void): SpellLayer | null {
   const [shape = '', fill = '', stroke = ''] = v.split('|').map((s) => s.trim());
   const s = shape.replace(/^path\s+/i, '');
   if (!s || s.length > SPELL_LIMITS.layerChars || (!TEXT_SHAPE.test(s) && (!SHAPE.test(s) || !/\d/.test(s) || !/^(?:[Mm]|circle|ellipse|poly|line|rect)/.test(s)))) { bad(`cannot draw "${s.slice(0, 40)}"`); return null; }
+  const sign = TEXT_SHAPE.exec(s), dots = /^(?:poly|line)\s+(.*)/i.exec(s);
+  if ((sign && [1, 2, 3].some((k) => !Number.isFinite(Number(sign[k])))) || (dots && dots[1]!.split(/[\s,]+/).filter((n) => n && Number.isFinite(Number(n))).length < 4)) { bad(`cannot draw "${s.slice(0, 40)}"`); return null; }
   const [f1, f2] = fill.split('>');
   const st = /^(#?[0-9a-f]{3,8})\s*([\d.]+)?/i.exec(stroke);
   const a = hex(f1), b = hex(f2), c = hex(st?.[1]);
@@ -118,7 +122,11 @@ export function readSpell(raw: unknown, statuses: readonly string[] = [], long =
   // a piece may only follow one that stands before it, so no chain ever closes on itself
   for (const [k, p] of pieces.entries()) if (p.after && p.after !== 'hit' && !pieces.slice(0, k).some((x) => x.id === p.after)) { bad(`${p.id}: "${p.after}" must be listed before it`); delete p.after; }
   // what is born from a blow is only a picture: it would strike without end
-  for (const p of pieces) if (p.after === 'hit') { delete p.hits; delete p.stop; }
+  const bloom = new Set<string>();
+  for (const p of pieces) if (p.after === 'hit' || (p.after && bloom.has(p.after))) { bloom.add(p.id); delete p.hits; delete p.stop; }
+  const steps = (p: SpellPiece): number => [p.x, p.y, p.w, p.h, p.alpha, ...(p.rot === 'path' ? [p.x, p.y] : [p.rot])].reduce((a, f) => a + (parseFormula(f).size ?? 1), 0);
+  const work = pieces.reduce((a, p) => a + Math.min(p.n, SPELL_LIMITS.live) * steps(p), 0);
+  if (work > SPELL_LIMITS.work) { bad('too many copies with long formulas: fewer copies, shorter formulas'); for (const p of pieces) p.n = Math.max(1, Math.floor((p.n * SPELL_LIMITS.work) / work)); }
   if (!pieces.some((p) => !p.after)) return { spell: null, problems: [...problems, 'nothing appears'] };
   const b = isObj(raw.body) ? raw.body : {};
   const pose = SKILL_POSES.find((x) => x === word(b.pose)) ?? 'cast';
@@ -153,7 +161,7 @@ export const spellById = (id: string): Spell | undefined => BOOK.get(id);
 
 // ---- playing -----------------------------------------------------------------
 interface Compiled { p: SpellPiece; at: Formula; life: Formula; x: Formula; y: Formula; w: Formula; h: Formula; rot: Formula | null; alpha: Formula; kids: number[]; maxLife: number }
-interface CompiledSpell { pieces: Compiled[]; onHit: number[]; go: Formula; lift: Formula; rot: Formula; alpha: Formula }
+interface CompiledSpell { pieces: Compiled[]; /** Does this piece, or anything born from it, strike? */ strikes: boolean[]; onHit: number[]; go: Formula; lift: Formula; rot: Formula; alpha: Formula }
 const COMPILED = new WeakMap<Spell, CompiledSpell>();
 function compile(s: Spell): CompiledSpell {
   let c = COMPILED.get(s);
@@ -161,7 +169,9 @@ function compile(s: Spell): CompiledSpell {
     const f = (t: string): Formula => { try { return parseFormula(t); } catch { return () => 0; } };
     const maxLife = s.long ? SPELL_LIMITS.longLife : SPELL_LIMITS.life;
     const kids = (id: string): number[] => s.pieces.flatMap((p, i) => (p.after === id ? [i] : []));
+    const strikes = (p: SpellPiece): boolean => !!p.hits || s.pieces.some((k) => k.after === p.id && k !== p && strikes(k));
     c = {
+      strikes: s.pieces.map(strikes),
       pieces: s.pieces.map((p) => ({ p, at: f(p.at), life: f(p.life), x: f(p.x), y: f(p.y), w: f(p.w), h: f(p.h), rot: p.rot === 'path' ? null : f(p.rot), alpha: f(p.alpha), kids: kids(p.id), maxLife })),
       onHit: kids('hit'), go: f(s.body.go), lift: f(s.body.lift), rot: f(s.body.rot), alpha: f(s.body.alpha),
     };
@@ -203,8 +213,8 @@ export class SpellRun {
   private aim: { x: number; y: number };
   now = 0;
 
-  /** `ox, oy`: feet of the caster when it began. `size`: larger for the greatest names. */
-  constructor(readonly spell: Spell, readonly seed: number, private readonly ox: number, private readonly oy: number, private readonly f: 1 | -1, aim: { x: number; y: number }, private readonly world: SpellWorld, size = 1) {
+  /** `ox, oy`: feet of the caster when it began. `size`: larger for the greatest names. `blowsOnly`: leave out what is only a picture. */
+  constructor(readonly spell: Spell, readonly seed: number, private readonly ox: number, private readonly oy: number, private readonly f: 1 | -1, aim: { x: number; y: number }, private readonly world: SpellWorld, size = 1, private readonly blowsOnly = false) {
     this.size = size * (spell.boost ?? 1);
     this.c = compile(spell);
     this.aim = aim;
@@ -220,6 +230,7 @@ export class SpellRun {
   }
 
   private plant(index: number, at: number, px: number, py: number, salt: number): void {
+    if (this.blowsOnly && !this.c.strikes[index]) return;
     const c = this.c.pieces[index]!, v = this.v;
     for (let i = 0; i < c.p.n; i++) {
       if (this.total >= SPELL_LIMITS.live * 2) return;
@@ -353,7 +364,7 @@ export function measureSpell(spell: Spell, size = 1): SpellFacts {
     const run = new SpellRun(spell, 12345 + d, 0, 0, 1, { x: d, y: -20 }, {
       caster: () => me, target: () => ({ x: d, y: -20 }), foes: () => row,
       onBlow: (foe) => { count.set(foe.id, (count.get(foe.id) ?? 0) + 1); if (foe.id === 't') { out.first = Math.min(out.first, now); out.last = Math.max(out.last, now); } },
-    }, size);
+    }, size, d !== 110);
     const go = run.go();
     if (d === 110) out.travel = go;
     for (let k = 0; !run.done && k < 420; k++) {

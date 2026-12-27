@@ -20,6 +20,15 @@ describe('reading a spell', () => {
     const r = readSpell({ ...raw(), art: [{ id: 'ball', layers: ['circle 0 0 40|#ff0000', '<script>|#ffffff', 'url(http://x)|#ffffff', 'M0 0 L9 9 Z|javascript:1', 'text 0 0 90 HELLO|#ffffff', 'text 0 0 90 7|#ffffff'] }] });
     expect(r.spell!.art[0]!.layers.map((l) => l.shape)).toEqual(['circle 0 0 40', 'text 0 0 90 7']);
   });
+  it('leaves out a shape without enough points or with broken numbers: the screen could not paint it', () => {
+    const r = readSpell({ ...raw(), art: [{ id: 'ball', layers: ['circle 0 0 40|#ff0000', 'poly 5|#ff8040>#c03030', 'line 5|#ff8040>#c03030', 'poly 1,2 3|#ff8040', 'poly , ,|#ff8040', 'text 1.2.3 0 90 7|#ffffff', 'line 0,0 9,9|#ffffff'] }] });
+    expect(r.spell!.art[0]!.layers.map((l) => l.shape)).toEqual(['circle 0 0 40', 'line 0,0 9,9']); expect(r.problems.length).toBe(5);
+  });
+  it('cuts copies down when long formulas would slow the world, and leaves ordinary attacks alone', () => {
+    const f = `20+${Array(16).fill('sin(t+i)').join('+')}`, heavy = readSpell({ ...raw(), pieces: Array.from({ length: 7 }, () => ({ art: 'ball', n: 24, life: '3', x: f, y: f, w: f, h: f, hits: true, again: 0.08 })) });
+    expect(heavy.spell!.pieces.every((p) => p.n < 5)).toBe(true); expect(heavy.problems.join()).toContain('too many copies');
+    expect(read(raw({ n: 24, x: 'px+cos(i*1.25)*80*u' })).pieces[0]!.n).toBe(24);
+  });
   it('keeps to its limits', () => {
     const s = read({ art: Array.from({ length: 40 }, (_, i) => ({ id: `a${i}`, layers: Array(50).fill('circle 0 0 9|#fff') })), pieces: Array.from({ length: 40 }, () => ({ art: 'a0', n: 9999 })) });
     expect(s.art.length).toBe(SPELL_LIMITS.arts); expect(s.art[0]!.layers.length).toBe(SPELL_LIMITS.layers); expect(s.pieces.length).toBe(SPELL_LIMITS.pieces); expect(s.pieces[0]!.n).toBe(SPELL_LIMITS.copies);
@@ -46,6 +55,11 @@ describe('playing a spell', () => {
       const r = play(read({ ...raw(), pieces: [p('a'), p('b', 'a'), p('c', 'b'), p('d', 'hit'), p('e', 'c'), p('f', 'e'), p('g', 'f')] }, long));
       expect(r.most).toBeLessThanOrEqual(SPELL_LIMITS.live); expect(r.sec).toBeLessThan(60);
     }
+  });
+  it('the server may leave the mere pictures out and deals the very same blows', () => {
+    const s = read({ ...raw({ again: 0.1, life: '1', x: 'tx' }), pieces: [...(raw({ again: 0.1, life: '1', x: 'tx' }) as { pieces: object[] }).pieces, { id: 'b', art: 'ball', n: 9, after: 'a' }, { id: 'c', art: 'ball', n: 2, x: '10', life: '0.3' }, { id: 'd', art: 'ball', after: 'c', x: 'tx', life: '0.3', hits: true }] });
+    const log = (only: boolean): string[] => { const out: string[] = []; let sec = 0; const run = new SpellRun(s, 7, 0, 0, 1, { x: 100, y: -20 }, { caster: () => ({ x: 0, y: 0 }), target: () => ({ x: 100, y: -20 }), foes: () => [{ id: 'f', x: 100, y: 0, w: 34, h: 40 }], onBlow: (_, p) => { out.push(`${p.id}@${sec.toFixed(2)}`); } }, 1, only); for (; !run.done && sec < 9; sec += 1 / 30) run.step(sec); return out; };
+    expect(log(true)).toEqual(log(false)); expect(log(true).some((x) => x.startsWith('d'))).toBe(true);
   });
   it('what follows a blow is only a picture', () => { expect(read({ ...raw(), pieces: [...(raw() as { pieces: object[] }).pieces, { id: 'b', art: 'ball', hits: true, after: 'hit' }] }).pieces[1]!.hits).toBeUndefined(); });
   it('is measured quickly', () => {

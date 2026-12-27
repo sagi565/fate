@@ -13,7 +13,7 @@ const WORDS = ['Alpha', 'Bravo', 'Cedar', 'Delta', 'Ember', 'Fable'];
 export const rawBirth = (who = 'Round'): object => ({
   idea: 'Somebody who throws balls.', element: 'none', color: '#c03030', glow: '#ffe0c0',
   plan: WORDS.map((w) => ({ title: `${w} Thrower`, brings: `Two more ${w} balls.` })),
-  basic: move(`${who} Toss`), first: move(`${who} Burst`), traits: [{ name: 'Good Arm', stats: ['atk'], line: 'Years of practice.' }],
+  basic: move(`${who} Toss`), first: move(`${who} Burst`), traits: [{ name: 'Good Arm', stats: ['atk'], line: 'Years of practice.' }, { name: 'Quick Feet', stats: ['speed'], line: 'Always first.' }],
 });
 /** `jobs`: numbers as the AI is told them, 1 to 6. */
-export const rawJobs = (jobs: number[], who = 'Round'): object => ({ moves: jobs.flatMap((job) => ['Lob', 'Drop'].map((w) => ({ ...move(`${who} ${WORDS[job - 1]} ${w}`), job }))) });
+export const rawJobs = (jobs: number[], who = 'Round'): object => ({ moves: jobs.flatMap((job) => ['Lob', 'Drop', ...(job === 2 ? ['Spin'] : [])].map((w) => ({ ...move(`${who} ${WORDS[job - 1]} ${w}`), job }))) });

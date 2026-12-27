@@ -519,7 +519,8 @@ export function renewSkills(genome: NameGenome, skills: readonly SkillDef[], at:
     for (let j = 0; j <= Math.max(0, Math.min(5, at.jobIndex)); j++) out.push(...artsOfJob(kit, genome, j, at, out.filter((s) => s.kind === 'ultimate').length));
     // the first job's moves have long outgrown the awakening
     const grown = at.jobIndex > 0 ? out.map((s) => (s.jobIndex === 0 && !s.id.endsWith(':basic') ? regrowArt(kit, s, { genome, ...at }) ?? s : s)) : out;
-    const extra = skills.filter((s) => !own(s));
+    // a path with a single trait takes nothing away from somebody who had two
+    const extra = skills.filter((s) => !own(s) || (s.kind === 'passive' && s.id.endsWith(':j4:s3') && at.jobIndex >= 4 && !out.some((o) => o.id === s.id)));
     assignKeys(grown, extra);
     return [...grown, ...extra];
   }

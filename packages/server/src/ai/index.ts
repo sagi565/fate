@@ -215,7 +215,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
     });
   }
 
-  async function run<T>(method: AiMethod, key: string, user: unknown, sanitize: (raw: unknown, notes: string[], flaws: string[]) => T | null, patient = false): Promise<T | null> {
+  async function run<T>(method: AiMethod, key: string, user: unknown, sanitize: (raw: unknown, notes: string[], flaws: string[], stored?: boolean) => T | null, patient = false): Promise<T | null> {
     if (!transport || !online) return null;
     const bestOnly = patient && !!chain?.craft, spec: MethodSpec = bestOnly ? { ...SPECS[method], ...PATIENT } : SPECS[method];
     const cacheKey = `${method}:${key}`;
@@ -226,7 +226,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
       const stored = kv.get(cacheKey);
       if (stored) {
         try {
-          const v = sanitize(JSON.parse(stored), [], []);
+          const v = sanitize(JSON.parse(stored), [], [], true);
           if (v !== null) { lru.set(cacheKey, v, spec.ttlMs); stats.cacheHits++; return v; }
         } catch { /* corrupt entry: regenerate */ }
       }
@@ -362,9 +362,9 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
         ...(g.tags.includes('unwritten') ? { meaning: 'not in our dictionary: decide yourself what this word means or sounds like' } : { meaning: g.concept, tags: g.tags.slice(0, 8) }),
         temperament: g.temperament,
       };
-      if (!held) return run('birthArts', `v4:${g.canonical}`, who, (raw, notes, flaws) => {
+      if (!held) return run('birthArts', `v4:${g.canonical}`, who, (raw, notes, flaws, stored) => {
         if (anyPorn(raw)) return null;
-        if (isSpellPath(raw as ArtPath)) return raw as ArtPath; // read before, back from the store
+        if (stored && isSpellPath(raw as ArtPath)) return raw as ArtPath; // read before
         const r = readBirth(raw, g.display);
         notes.push(...r.problems);
         if (r.path) flaws.push(...flawsOf(r.path.basic, -1), ...flawsOf(r.path.jobs[0]![0]!, 0));
@@ -381,7 +381,8 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
       };
       return run('jobArts', `v4:${g.canonical}:${jobs.join('+')}`, payload, (raw, notes, flaws) => {
         if (anyPorn(raw)) return null;
-        const r = readJobs(raw, g.display, jobs, held);
+        const r = readJobs(raw, g.display, jobs, held, ask.patient);
+        if (r.problems.some((p) => p.startsWith('job '))) flaws.push(...r.problems.filter((p) => p.startsWith('job ')), 'moves are missing');
         notes.push(...r.problems);
         for (const [j, ms] of Object.entries(r.moves)) for (const m of ms) flaws.push(...flawsOf(m, Number(j)));
         return Object.keys(r.moves).length ? withJobs(held, r.moves) : null;

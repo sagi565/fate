@@ -49,7 +49,7 @@ export function castSpell(inst: MapInstance, caster: Combatant, src: AttackSourc
       const pull = c.knockback < 0;
       dealDamage(inst, src, e, { pct: c.damagePct, onHit: n < 3 ? c.onHit : undefined, knockback: n === 0 || n === blows - 1 ? Math.abs(c.knockback) : 0, dirX: pull ? Math.sign(caster.x - e.x) || 1 : cc.facing });
     },
-  }, c.size);
+  }, c.size, true);
   const go = run.go();
   if (Math.abs(go) >= 8) {
     carry(go * cc.facing, Math.round(spell.body.goTime * 1000));

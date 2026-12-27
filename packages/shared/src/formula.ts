@@ -7,7 +7,7 @@
 export const VARS = ['t', 'u', 'i', 'n', 'r', 'q', 'tx', 'ty', 'cx', 'cy', 'px', 'py', 'life'] as const;
 export type VarName = typeof VARS[number];
 export type Vars = Float64Array;
-export type Formula = (v: Vars) => number;
+export interface Formula { (v: Vars): number; /** How many steps working it out takes. */ size?: number }
 
 const MAX_CHARS = 220, MAX_NODES = 90, MAX_DEPTH = 24, HUGE = 1e6;
 const CONST: Record<string, number> = { pi: Math.PI, tau: Math.PI * 2, e: Math.E };
@@ -107,5 +107,7 @@ export function parseFormula(source: string | number): Formula {
   };
   const f = expr();
   if (at < tokens.length) throw new Error(`unexpected "${tokens[at]}"`);
-  return (v) => { const x = f(v); return x === x ? (x > HUGE ? HUGE : x < -HUGE ? -HUGE : x) : 0; };
+  const out: Formula = (v) => { const x = f(v); return x === x ? (x > HUGE ? HUGE : x < -HUGE ? -HUGE : x) : 0; };
+  out.size = nodes;
+  return out;
 }

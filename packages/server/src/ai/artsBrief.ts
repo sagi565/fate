@@ -63,7 +63,7 @@ ${GOOD}
 
 For each move: "name" 1 to 4 vivid words (at most 28 letters, our own invention, never canonical), "see": what happens before our eyes in at most 25 words, "line": one short sentence with character, no numbers. Write "see" first and then build exactly that.`;
 
-export const JOB_ARTS_BRIEF = `TASK: a hero of our 2D game grows. Their NAME decides how they fight. Invent the moves of the jobs listed in "jobs": exactly two moves for each of them, as programs in the language below. The player must look at them and say "of course, that is exactly me, and nobody else has this".
+export const JOB_ARTS_BRIEF = `TASK: a hero of our 2D game grows. Their NAME decides how they fight. Invent the moves of the jobs listed in "jobs": exactly two moves for each of them (job 2 brings THREE), as programs in the language below. The player must look at them and say "of course, that is exactly me, and nobody else has this".
 
 "idea" and "plan" say who they are and what each job brings: follow the plan, make it better if you can. "has" lists the moves they already hold: every new move must look and work differently from all of them, and still belong to the same hero. "deeds" is how they really played: let it colour the new moves.
 Moves grow with the job: job 2 is skilled, job 3 and 4 are big and strange, the FIRST move of jobs 5 and 6 is the ultimate: the greatest thing this name could ever do, filling the screen, up to 4 s long, long:true.
@@ -100,6 +100,6 @@ const JOB_MOVE = obj({ job: num, ...rich(MOVE_PROPS, 3, 4), long: bool, self: li
 export const BIRTH_ARTS_SCHEMA = obj({
   idea: str, element: { type: 'string', enum: [...PATH_ELEMENTS] }, color: str, glow: str,
   plan: list(obj({ title: str, brings: str })), basic: BASIC, first: MOVE,
-  traits: list(obj({ name: str, stats: list({ type: 'string', enum: [...PATH_STATS] }), line: str })),
+  traits: { ...list(obj({ name: str, stats: list({ type: 'string', enum: [...PATH_STATS] }), line: str })), minItems: 2 },
 });
 export const JOB_ARTS_SCHEMA = obj({ moves: list(JOB_MOVE) });
