@@ -7,6 +7,7 @@ import { settings, type UiSettings } from '../core/settings';
 import { fullscreen } from '../../core/fullscreen';
 import { RANK_COLORS } from '../core/format';
 import { glyphImg } from '../core/icons';
+import { keymap, type Action } from '../../core/keymap';
 import type { WinDef } from './manager';
 import { loginCodeMaker } from '../screens/loginCode';
 
@@ -21,13 +22,18 @@ function slider(ctx: Ctx, label: string, key: 'master' | 'music' | 'sfx'): HTMLE
   return h('label', { class: 'f-sl' }, h('span', { class: 'f-sl-label' }, label), input, val);
 }
 
-const KEYS: [string, string][] = [
-  ['← →', 'Move'], ['↑ ↓', 'Climb · ↑ enter portal'], ['Space', 'Jump'], ['Z', 'Basic attack'], ['X', 'Pick up (automatic when near)'], ['1 – 0', 'Hotbar'],
-  ['I', 'Inventory'], ['K', 'Skills'], ['J', 'Character'], ['L', 'Quests'], ['P', 'Party'], ['G', 'Clan'], ['M', 'World map'], ['O', 'Settings'], ['Enter', 'Chat'], ['Esc', 'Close'], ['F11', 'Fullscreen'],
-];
+/** The controls list: always the keys in use right now. */
+function controls(): HTMLElement[] {
+  const k = (...b: Action[]) => b.map((x) => keymap.label(x)).filter(Boolean).join(' ');
+  const rows: [string, string][] = [
+    [k('left', 'right'), 'Move'], [k('up', 'down'), 'Climb · up enters a portal'], [k('jump'), 'Jump'], [k('attack'), 'Basic attack'], [k('pickup'), 'Pick up (automatic when near)'], [k('job'), 'Claim a new job'],
+    ['Enter', 'Chat'], ['Esc', 'Close'], ['F11', 'Fullscreen'],
+  ];
+  return rows.filter(([key]) => key).map(([key, v]) => h('div', { class: 'f-keys-row' }, h('span', { class: 'f-key' }, key), h('span', null, v)));
+}
 
 export const settingsWindow: WinDef = {
-  id: 'settings', title: 'Settings', glyph: 'gear', key: 'O', width: 236,
+  id: 'settings', title: 'Settings', glyph: 'gear', width: 236,
   pos: (vw, vh) => ({ x: Math.round(vw / 2 - 118), y: Math.round(Math.max(40, vh / 2 - 140)) }),
   build(ctx: Ctx, body) {
     const scaleRow = h('div', { class: 'f-seg' });
@@ -41,19 +47,21 @@ export const settingsWindow: WinDef = {
     syncFs(fullscreen.get());
     const offFs = fullscreen.subscribe(syncFs);
     const scope = new Scope();
+    const keyList = h('div', { class: 'f-keys' }, controls());
+    scope.add(keymap.subscribe(() => replace(keyList, controls())));
     body.append(
       sectionTitle('Audio'), slider(ctx, 'Master', 'master'), slider(ctx, 'Music', 'music'), slider(ctx, 'Effects', 'sfx'),
       ...(fullscreen.supported() ? [sectionTitle('Display'), h('div', { class: 'f-set-row' }, fs)] : []),
       sectionTitle('Interface'), h('div', { class: 'f-set-row' }, h('span', null, 'UI scale'), scaleRow), h('div', { class: 'f-set-row' }, fade),
       sectionTitle('Account'), loginCodeMaker(ctx, scope),
-      sectionTitle('Controls'), h('div', { class: 'f-keys' }, KEYS.map(([k, v]) => h('div', { class: 'f-keys-row' }, h('span', { class: 'f-key' }, k), h('span', null, v)))),
+      sectionTitle('Controls'), h('div', { class: 'f-set-row' }, button(ctx, 'Change keys', () => ctx.store.set({ windows: { ...ctx.s().windows, keys: true } }), { small: true }), h('span', { class: 'f-dim' }, 'Move any action, attack or item to any key')), keyList,
       h('div', { class: 'f-row-end' }, button(ctx, 'Reset window positions', () => { Object.keys(localStorage).filter((k) => k.startsWith('fate.ui.win.')).forEach((k) => localStorage.removeItem(k)); ctx.store.toast('info', 'Window positions reset. Reopen windows to apply.'); }, { small: true, kind: 'ghost' })));
     return { update() { /* static */ }, destroy() { offFs(); scope.dispose(); } };
   },
 };
 
 export const mapWindow: WinDef = {
-  id: 'map', title: 'World Map', glyph: 'eye', key: 'M', width: 360,
+  id: 'map', title: 'World Map', glyph: 'eye', width: 360,
   pos: (vw, vh) => ({ x: Math.round(vw / 2 - 180), y: Math.round(Math.max(30, vh / 2 - 130)) }),
   build(ctx: Ctx, body) {
     const canvas = h('canvas', { class: 'f-wm-canvas' });

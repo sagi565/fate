@@ -189,7 +189,7 @@ export class Bonds implements LegendPart {
     ctx.storage.set(MET, pairId(a.id, b.id), { at: ctx.now() });
     for (const [p, q] of [[a, b], [b, a]] as const) {
       notify(ctx, p.id, `Your name is bound to ${q.name}: ${l.rel.bondTitle}`, 'rank');
-      systemChat(ctx, p.id, `${l.rel.bondTitle}. ${l.rel.story} Stand together and press B to strike as one.`);
+      systemChat(ctx, p.id, `${l.rel.bondTitle}. ${l.rel.story} Stand together and press your bond key (B unless you moved it) to strike as one.`);
     }
   }
 

@@ -110,6 +110,9 @@ answered each call.
 
 ## Controls
 
+These are the usual keys. The Key settings window (`\`, the keyboard button, or Settings) moves any action, attack or
+usable item to any key; each character's layout is kept on the computer (`packages/client/src/core/keymap.ts`).
+
 | Key | Action |
 |---|---|
 | ← → | Move |
@@ -123,6 +126,9 @@ answered each call.
 | L / P / G | Quests / Party / Clan |
 | M / O | World map / Settings |
 | U / V / C | Court of an S / Fated rivals of the week / Fate card to share |
+| Y / N | Accept / decline an invitation |
+| H | Home, all your names |
+| \ | Key settings |
 | B | Strike together with a bonded name (both A or S, close to each other) |
 | Enter | Chat (`/w Name msg` whisper, `/r` reply, `/p` party, `/c` clan, `/world`, `/help`) |
 | Esc | Close the top window or dialog |

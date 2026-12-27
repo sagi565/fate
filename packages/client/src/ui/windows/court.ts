@@ -29,7 +29,7 @@ function sureButton(ctx: Ctx, label: string, sure: string, fn: () => void): HTML
 }
 
 export const courtWindow: WinDef = {
-  id: 'court', title: 'Court', glyph: 'helmet', key: 'U', width: 262,
+  id: 'court', title: 'Court', glyph: 'helmet', width: 262,
   pos: (vw, vh) => ({ x: Math.round(vw / 2 - 131), y: Math.round(Math.max(14, vh / 2 - 160)) }),
   build(ctx, body) {
     const scope = new Scope();

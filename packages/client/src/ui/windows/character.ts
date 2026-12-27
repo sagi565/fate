@@ -21,7 +21,7 @@ const STAT_INFO: Record<keyof Stats, { label: string; hint: string }> = {
 const SLOT_GLYPH: Record<ItemSlot, string> = { weapon: 'sword', armor: 'armor', helmet: 'helmet', gloves: 'gloves', boots: 'boots', accessory: 'gem' };
 
 export const characterWindow: WinDef = {
-  id: 'stats', title: 'Character', glyph: 'shield', key: 'J', width: 272,
+  id: 'stats', title: 'Character', glyph: 'shield', width: 272,
   pos: (_vw, vh) => ({ x: 16, y: Math.round(Math.max(64, vh / 2 - 120)) }),
   build(ctx: Ctx, body) {
     const doll = h('div', { class: 'f-doll' });

@@ -9,6 +9,7 @@ import type { Ctx } from '../core/ctx';
 import { button, rankLetter } from '../core/widgets';
 import { RANK_COLORS, RANK_CLASS_NAME, fmtClock } from '../core/format';
 import { glyphImg } from '../core/icons';
+import { keymap } from '../../core/keymap';
 
 export const TIER_META: Record<WorldEventSnap['tier'], { label: string; color: string }> = {
   local: { label: 'Local Event', color: '#9be8ff' }, regional: { label: 'Regional Event', color: '#ffae3a' },
@@ -40,7 +41,7 @@ export function createBanners(ctx: Ctx): { el: HTMLElement; update(s: ClientStat
   let lvShown: { node: HTMLElement; num: HTMLElement; sub: HTMLElement } | null = null;
   scope.add(ctx.store.on('levelUp', (m) => {
     const subFor = (adv: boolean) => adv
-      ? h('div', { class: 'f-lvup-adv' }, glyphImg('star', '#ffd84a', 'f-glyph-sm'), 'New job unlocked! Press ', h('span', { class: 'f-key' }, 'F'), ' to claim it and its new attacks')
+      ? h('div', { class: 'f-lvup-adv' }, glyphImg('star', '#ffd84a', 'f-glyph-sm'), 'New job unlocked! ', ...(keymap.label('job') ? ['Press ', h('span', { class: 'f-key' }, keymap.label('job')), ' to claim it'] : ['Click below to claim it']), ' and its new attacks')
       : h('div', { class: 'f-lvup-sub' }, '+5 attribute points');
     if (lvShown && (lvShown.node.isConnected || queue.some((q) => q.node === lvShown!.node)) && !lvShown.node.classList.contains('out')) {
       text(lvShown.num, String(m.level));

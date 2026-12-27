@@ -43,10 +43,10 @@ import { rivalsWindow } from './windows/rivals';
 import { courtWindow } from './windows/court';
 import { cardWindow } from './card/window';
 import { createJobCall } from './overlays/jobcall';
+import { keysWindow } from './windows/keys';
+import { keymap } from '../core/keymap';
 
 interface Part { el: HTMLElement; update(s: ClientState, prev: ClientState): void; destroy(): void }
-
-const WINDOW_KEYS: Record<string, WinId> = { i: 'inventory', k: 'skills', j: 'stats', l: 'quests', p: 'party', g: 'clan', m: 'map', o: 'settings', u: 'court', v: 'rivals', c: 'card' };
 
 export function createUi(): UiApi & { unmount(): void } {
   let root: HTMLElement | null = null;
@@ -139,6 +139,7 @@ export function createUi(): UiApi & { unmount(): void } {
     let wm: ReturnType<typeof createWindowManager> | null = null;
 
     const mountGame = () => {
+      const id = store.get().me?.id; if (id) keymap.use(id);
       const hud = createHud(ctx);
       layers.hud.appendChild(hud.el);
       const chat = createChat(ctx);
@@ -164,7 +165,7 @@ export function createUi(): UiApi & { unmount(): void } {
       const rivalry = createRivalry(ctx);
       layers.overlay.appendChild(rivalry.el);
       game = [hud, chat, banners, invites, dialog, trade, card, jobCall, adv, herald, bonds, rivalry];
-      wm = createWindowManager(ctx, [inventoryWindow, characterWindow, skillsWindow, questsWindow, partyWindow, clanWindow, settingsWindow, mapWindow, courtWindow, rivalsWindow, cardWindow]);
+      wm = createWindowManager(ctx, [inventoryWindow, characterWindow, skillsWindow, questsWindow, partyWindow, clanWindow, settingsWindow, mapWindow, courtWindow, rivalsWindow, cardWindow, keysWindow]);
       const s = store.get();
       const blank = { ...s, windows: { ...s.windows, ...Object.fromEntries(Object.keys(s.windows).map((k) => [k, false])) }, dialog: null, trade: null, targetInfo: null, advancement: null, invites: [], chat: [], toasts: [], bonds: [], rivalry: null, court: null } as ClientState;
       for (const p of game) p.update(s, blank);
@@ -196,6 +197,7 @@ export function createUi(): UiApi & { unmount(): void } {
 
     setScreen(store.get());
     scope.add(store.subscribe((s, prev) => {
+      if (s.me && s.me.id !== prev.me?.id) keymap.use(s.me.id);
       setScreen(s);
       if (s.screen !== 'game') screen?.update(s, prev);
       else { for (const p of game) p.update(s, prev); wm?.update(s, prev); }
@@ -206,12 +208,13 @@ export function createUi(): UiApi & { unmount(): void } {
     scope.listen(window, 'keydown', (e) => {
       if (e.defaultPrevented) return;
       const s = store.get();
-      if (s.screen !== 'game' || isTyping() || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'Escape') { if (ctx.closeTop()) e.preventDefault(); return; }
+      if (s.screen !== 'game' || isTyping()) return;
+      if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey) { if (ctx.closeTop()) e.preventDefault(); return; }
       if (e.repeat || s.advancement) return;
-      if (e.key.toLowerCase() === 'h') { e.preventDefault(); goHome(ctx); return; }
-      const id = WINDOW_KEYS[e.key.toLowerCase()];
-      if (id) {
+      const bind = keymap.hit(e);
+      if (bind === 'home') { e.preventDefault(); goHome(ctx); return; }
+      if (bind?.startsWith('win:')) {
+        const id = bind.slice(4) as WinId;
         e.preventDefault();
         const open = !s.windows[id];
         ctx.sfx(open ? 'ui_open' : 'ui_close');

@@ -113,7 +113,7 @@ export function revealShare(ctx: Ctx, me: CharacterState): { el: HTMLElement; pa
 }
 
 export const cardWindow: WinDef = {
-  id: 'card', title: 'Fate Card', glyph: 'card', key: 'C', width: 292,
+  id: 'card', title: 'Fate Card', glyph: 'card', width: 292,
   pos: (vw, vh) => ({ x: Math.round(vw / 2 - 146), y: Math.round(Math.max(24, vh / 2 - 150)) }),
   build(ctx, body) {
     const panel = cardPanel(ctx);

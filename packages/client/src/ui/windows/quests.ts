@@ -31,7 +31,7 @@ export function objectiveRow(o: QuestState['objectives'][number]): HTMLElement {
 }
 
 export const questsWindow: WinDef = {
-  id: 'quests', title: 'Quests', glyph: 'scroll', key: 'L', width: 300,
+  id: 'quests', title: 'Quests', glyph: 'scroll', width: 300,
   pos: (vw, vh) => ({ x: Math.round(vw / 2 - 150 + 40), y: Math.round(Math.max(40, vh / 2 - 130)) }),
   build(ctx: Ctx, body) {
     let sel: string | null = null;

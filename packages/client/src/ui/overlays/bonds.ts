@@ -1,7 +1,7 @@
 // ============================================================================
 // Name bonds on screen: one small chip per bonded name under the player frame,
 // a big prompt when a partner calls, and the flourish of a joint strike.
-// Pressing B (or clicking) goes through the game's own key handling, so the aim
+// Pressing the bond key (B at first) or clicking goes through the game's own key handling, so the aim
 // is the same either way.
 // ============================================================================
 import './bonds.css';
@@ -9,6 +9,7 @@ import type { ClientState } from '../../contracts';
 import type { BondView, S2C } from '@fate/shared';
 import { cx, h, keyedList, pulse, replace, Scope, setVar, text, toggle } from '../core/dom';
 import type { Ctx } from '../core/ctx';
+import { keymap, perform } from '../../core/keymap';
 import { rankLetter } from '../core/widgets';
 import { RANK_COLORS } from '../core/format';
 
@@ -52,9 +53,8 @@ export function createBonds(ctx: Ctx): { el: HTMLElement; update(s: ClientState,
   scope.add(ctx.store.on('snapshot', (m) => { offset = m.time - Date.now(); }));
   const now = () => Date.now() + offset;
 
-  const press = () => {
-    for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyB', key: 'b' }));
-  };
+  const press = () => perform('bond');
+  const bondKey = () => keymap.label('bond');
   const modeOf = (b: BondView): Mode => {
     const t = now();
     if (b.callUntil > t) return b.callBy === b.partnerId ? 'called' : 'calling';
@@ -75,7 +75,7 @@ export function createBonds(ctx: Ctx): { el: HTMLElement; update(s: ClientState,
       h('div', { class: 'f-tip-rule' }),
       h('div', { class: 'f-bond-tip-strike' }, b.strikeName),
       h('div', { class: 'f-tip-desc' }, b.strikeText),
-      h('div', { class: 'f-dim' }, 'Stand close. One of you presses B, the other answers with B.'));
+      h('div', { class: 'f-dim' }, bondKey() ? `Stand close. One of you presses ${bondKey()}, the other answers with their own bond key.` : 'Stand close and click here; the other answers the call.'));
   };
   const chip = (b: BondView): HTMLElement => h('button', {
     class: 'f-bond-chip', type: 'button', tabIndex: -1, style: { '--rc': RANK_COLORS[b.partnerRank] }, tip: () => tip(b.partnerId),
@@ -96,7 +96,7 @@ export function createBonds(ctx: Ctx): { el: HTMLElement; update(s: ClientState,
     const mode = modeOf(b), state = $('state');
     if (e.dataset.mode !== mode) {
       e.dataset.mode = mode;
-      replace(state, mode === 'ready' || mode === 'called' ? h('span', { class: 'f-key' }, 'B') : null);
+      replace(state, (mode === 'ready' || mode === 'called') && bondKey() ? h('span', { class: 'f-key' }, bondKey()) : null);
       if (mode === 'ready') pulse(e, 'lit');
       if (mode === 'calling') shrink($('time'), b.callUntil);
     }
@@ -125,7 +125,7 @@ export function createBonds(ctx: Ctx): { el: HTMLElement; update(s: ClientState,
     const time = h('i', { class: 'f-bond-call-time' });
     replace(prompt,
       h('span', { class: 'f-bond-call-text' }, h('span', { class: 'f-bond-call-who' }, h('b', null, b.partnerName), ' calls!'), h('span', { class: 'f-bond-call-strike' }, b.strikeName)),
-      h('span', { class: 'f-bond-call-key' }, h('small', null, 'Press'), h('kbd', null, 'B')),
+      h('span', { class: 'f-bond-call-key' }, h('small', null, bondKey() ? 'Press' : 'Click'), bondKey() ? h('kbd', { class: cx(bondKey().length > 1 && 'long') }, bondKey()) : null),
       h('span', { class: 'f-bond-call-bar' }, time));
     shrink(time, b.callUntil);
     pulse(prompt, 'in');
@@ -138,6 +138,7 @@ export function createBonds(ctx: Ctx): { el: HTMLElement; update(s: ClientState,
     keyedList(list, rows, (b) => b.partnerId, (b) => { const e = chip(b); paint(e, b); return e; }, paint);
     renderCall(s);
   };
+  scope.add(keymap.subscribe(() => { calling = ''; list.replaceChildren(); render(ctx.s()); }));
   scope.interval(() => { if (ctx.s().bonds.length || calling) render(ctx.s()); }, 200);
 
   // ---------------- the strike, for everybody on the map ----------------

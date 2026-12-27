@@ -1,6 +1,6 @@
 // ============================================================================
 // "A new job is ready": a golden call that stays above the HP bar from the moment
-// a hero qualifies until the job is claimed. One key or click claims it anywhere;
+// a hero qualifies until the job is claimed. One key (F at first) or click claims it anywhere;
 // Archivist Oren in town still grants it too.
 // ============================================================================
 import type { ClientState } from '../../contracts';
@@ -8,8 +8,9 @@ import { h, Scope, toggle, text } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { jobReady, nextJobLevel } from '../core/jobs';
 import { glyphImg } from '../core/icons';
+import { keyHint } from '../core/keys';
+import { keymap } from '../../core/keymap';
 
-export const JOB_KEY = 'f';
 /** The forge answers within a few seconds; after this the call can be pressed again. */
 const ANSWER_MS = 12_000;
 
@@ -20,7 +21,7 @@ export function createJobCall(ctx: Ctx): { el: HTMLElement; update(s: ClientStat
   const btn = h('button', { class: 'f-jobcall', type: 'button', onclick: () => claim() },
     h('i', { class: 'f-jobcall-rays' }), glyphImg('crown', '#ffe08a', 'f-jobcall-glyph'),
     h('span', { class: 'f-jobcall-text' }, title, sub),
-    h('span', { class: 'f-jobcall-go' }, 'Claim it', h('span', { class: 'f-key' }, JOB_KEY.toUpperCase())));
+    h('span', { class: 'f-jobcall-go' }, 'Claim it', keyHint(scope, 'job')));
   const el = h('div', { class: 'f-jobcall-wrap' }, btn);
   let waiting = 0; let shown = false;
 
@@ -50,7 +51,7 @@ export function createJobCall(ctx: Ctx): { el: HTMLElement; update(s: ClientStat
   scope.add(ctx.store.on('advancement', settle));
   scope.add(ctx.store.on('error', (m) => { if (waiting && m.code.startsWith('advance')) settle(); }));
   scope.listen(window, 'keydown', (e) => {
-    if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.key.toLowerCase() !== JOB_KEY) return;
+    if (e.defaultPrevented || e.repeat || keymap.hit(e) !== 'job') return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     if (ctx.s().screen !== 'game' || !jobReady(ctx.s().me)) return;

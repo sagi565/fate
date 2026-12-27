@@ -19,6 +19,7 @@ import { cardOfSummary, remember } from '../card/data';
 import { shareButton } from '../card/window';
 import type { ScreenComp } from './title';
 import '../../styles/home.css';
+import { keymap } from '../../core/keymap';
 
 type Roster = NonNullable<ClientState['roster']>;
 
@@ -79,7 +80,7 @@ export function homeScreen(ctx: Ctx): ScreenComp {
     h('span', { class: 'f-key' }, '←'), h('span', { class: 'f-key' }, '→'), ' choose', h('i'),
     h('span', { class: 'f-key' }, 'Enter'), ' play', h('i'),
     h('span', { class: 'f-key' }, 'N'), ' new name', h('i'),
-    'In the world, press ', h('span', { class: 'f-key' }, 'H'), ' to come back here');
+    ...(keymap.label('home') ? ['In the world, press ', h('span', { class: 'f-key' }, keymap.label('home')), ' to come back here'] : []));
   const loading = h('div', { class: 'f-hm-loading' }, h('span', { class: 'f-spinner' }), 'Gathering your names…');
 
   const el = h('div', { class: 'f-screen f-home' }, bd.el, h('div', { class: 'f-vignette' }), top, stage, panel, hint, loading);

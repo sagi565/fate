@@ -29,7 +29,7 @@ export function gridNav(grid: HTMLElement, cols: number, onEnter?: (i: number) =
 }
 
 export const inventoryWindow: WinDef = {
-  id: 'inventory', title: 'Inventory', glyph: 'bag', key: 'I', width: 172,
+  id: 'inventory', title: 'Inventory', glyph: 'bag', width: 172,
   pos: (vw, vh) => ({ x: Math.round(vw - 172 - 16), y: Math.round(Math.max(60, vh / 2 - 130)) }),
   build(ctx: Ctx, body) {
     let tab: Tab = 'all';
@@ -78,7 +78,7 @@ export const inventoryWindow: WinDef = {
     const renderDetail = (s: ClientState) => {
       const e = s.me?.inventory.find((x) => x.uid === selected);
       const d = e && ctx.item(e.itemId);
-      if (!e || !d) { replace(detail, h('div', { class: 'f-inv-hint' }, 'Double-click to use or equip · drag to hotbar')); return; }
+      if (!e || !d) { replace(detail, h('div', { class: 'f-inv-hint' }, 'Double-click to use or equip · drag to the hotbar or a key')); return; }
       const shopOpen = !!s.dialog?.shop;
       replace(detail,
         h('div', { class: 'f-inv-sel', style: { '--rar': RARITY_COLORS[d.rarity] } }, h('b', null, d.name), e.qty > 1 ? h('span', { class: 'f-dim' }, ` ×${e.qty}`) : null),

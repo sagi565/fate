@@ -18,7 +18,7 @@ const wide = (extra: Partial<RivalryState> = {}) => base({ title: 'The Unending 
 
 export function rivalScenes(game: GameState): Record<string, Scene> {
   const g = 'Rivals';
-  const windows = { ...Object.fromEntries(['inventory', 'skills', 'stats', 'quests', 'party', 'clan', 'map', 'settings', 'chatFull', 'court', 'card'].map((k) => [k, false])), rivals: true } as ClientState['windows'];
+  const windows = { ...Object.fromEntries(['inventory', 'skills', 'stats', 'quests', 'party', 'clan', 'map', 'settings', 'chatFull', 'court', 'card', 'keys'].map((k) => [k, false])), rivals: true } as ClientState['windows'];
   const ring = { ...MAP, id: 'fated_ring', name: 'The Fated Ring', stage: true, portals: [], npcs: [] };
   const seen = (r: RivalryState) => localStorage.setItem('fate.rivals.seen', `${r.week}:${r.a.id}:${r.b.id}`);
   const win = (title: string, rivalry: RivalryState | null, extra: Partial<ClientState> = {}): Scene =>

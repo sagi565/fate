@@ -4,6 +4,7 @@ import { h, Scope, keyedList, cx } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { button, nameSpan } from '../core/widgets';
 import { glyphImg } from '../core/icons';
+import { keymap } from '../../core/keymap';
 
 const TOAST_META: Record<Toast['kind'], { glyph: string; color: string; ms: number }> = {
   info: { glyph: 'eye', color: '#b4add2', ms: 4200 }, success: { glyph: 'star', color: '#6fd466', ms: 4200 },
@@ -69,7 +70,7 @@ export function createInvites(ctx: Ctx): { el: HTMLElement; update(s: ClientStat
         h('div', { class: 'f-invite-body' },
           h('div', { class: 'f-invite-kind' }, inv.kind === 'duel' ? 'Duel' : inv.kind[0].toUpperCase() + inv.kind.slice(1)),
           h('div', { class: 'f-invite-text' }, nameSpan(inv.from), ` ${m.verb}`, inv.kind === 'clan' ? h('b', null, ` ${inv.name}`) : null),
-          h('div', { class: 'f-invite-actions' }, button(ctx, 'Accept', () => accept(inv), { kind: 'gold', small: true, key: 'Y', sfx: null }), button(ctx, 'Decline', () => decline(inv), { small: true, key: 'N', sfx: null }))),
+          h('div', { class: 'f-invite-actions' }, button(ctx, 'Accept', () => accept(inv), { kind: 'gold', small: true, key: keymap.label('accept'), sfx: null }), button(ctx, 'Decline', () => decline(inv), { small: true, key: keymap.label('decline'), sfx: null }))),
         h('i', { class: 'f-invite-timer' }));
     });
   };
@@ -78,7 +79,8 @@ export function createInvites(ctx: Ctx): { el: HTMLElement; update(s: ClientStat
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     const inv = ctx.s().invites[ctx.s().invites.length - 1];
     if (!inv || ctx.s().screen !== 'game') return;
-    if (e.key === 'y' || e.key === 'Y') accept(inv); else if (e.key === 'n' || e.key === 'N') decline(inv);
+    const b = e.repeat ? null : keymap.hit(e);
+    if (b === 'accept') accept(inv); else if (b === 'decline') decline(inv);
   });
   render(ctx.s());
   return { el, update(s, prev) { if (s.invites !== prev.invites) render(s); }, destroy: () => scope.dispose() };

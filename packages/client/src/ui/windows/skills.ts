@@ -34,7 +34,7 @@ export function skillCard(ctx: Ctx | null, s: SkillDef, o: { draggable?: boolean
 }
 
 export const skillsWindow: WinDef = {
-  id: 'skills', title: 'Skills', glyph: 'book', key: 'K', width: 312,
+  id: 'skills', title: 'Skills', glyph: 'book', width: 312,
   pos: (vw, vh) => ({ x: Math.round(vw / 2 - 156), y: Math.round(Math.max(40, vh / 2 - 150)) }),
   build(ctx: Ctx, body) {
     let job = -1;

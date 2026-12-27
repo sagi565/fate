@@ -7,6 +7,8 @@ import { h, clamp, Scope } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { closeX } from '../core/widgets';
 import { glyphImg } from '../core/icons';
+import { keyHint } from '../core/keys';
+import type { Bind } from '../../core/keymap';
 
 export type WinId = keyof ClientState['windows'];
 
@@ -16,7 +18,7 @@ export interface WinContent {
   destroy?(): void;
 }
 export interface WinDef {
-  id: WinId; title: string; glyph: string; key?: string; width: number;
+  id: WinId; title: string; glyph: string; width: number;
   /** default top-left in UI px given the viewport size in UI px */
   pos(vw: number, vh: number): { x: number; y: number };
   build(ctx: Ctx, body: HTMLElement, win: WinHandle): WinContent;
@@ -47,7 +49,7 @@ export function createWindowManager(ctx: Ctx, defs: WinDef[]): { update(s: Clien
     const titleEl = h('span', { class: 'f-win-title' }, def.title);
     const head = h('div', { class: 'f-win-head' },
       glyphImg(def.glyph, '#f1d79a', 'f-win-glyph'), titleEl,
-      def.key ? h('span', { class: 'f-key f-key-dim' }, def.key) : null,
+      keyHint(scope, `win:${def.id}` as Bind, 'f-key-dim'),
       closeX(ctx, () => setOpen(def.id, false)));
     const body = h('div', { class: 'f-win-body' });
     const el = h('section', { class: 'f-win f-frame-panel', style: { width: `${def.width}rem` }, dataset: { win: def.id } }, head, body);

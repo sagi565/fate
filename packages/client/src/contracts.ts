@@ -108,7 +108,7 @@ export interface ClientState {
   /** the Sovereign's court you lead or serve */
   court: CourtState | null;
   ping: number;
-  windows: Record<'inventory' | 'skills' | 'stats' | 'quests' | 'party' | 'clan' | 'map' | 'settings' | 'chatFull' | 'court' | 'rivals' | 'card', boolean>;
+  windows: Record<'inventory' | 'skills' | 'stats' | 'quests' | 'party' | 'clan' | 'map' | 'settings' | 'chatFull' | 'court' | 'rivals' | 'card' | 'keys', boolean>;
 }
 
 export interface Store {
