@@ -44,6 +44,8 @@ import { courtWindow } from './windows/court';
 import { cardWindow } from './card/window';
 import { createJobCall } from './overlays/jobcall';
 import { keysWindow } from './windows/keys';
+import { stallWindow, visitWindow } from './windows/stall';
+import { marketWindow } from './windows/market';
 import { keymap } from '../core/keymap';
 import { createClosed } from './overlays/closed';
 
@@ -170,9 +172,9 @@ export function createUi(): UiApi & { unmount(): void } {
       const rivalry = createRivalry(ctx);
       layers.overlay.appendChild(rivalry.el);
       game = [hud, chat, banners, invites, dialog, trade, card, jobCall, adv, herald, bonds, rivalry];
-      wm = createWindowManager(ctx, [inventoryWindow, characterWindow, skillsWindow, questsWindow, partyWindow, clanWindow, settingsWindow, mapWindow, courtWindow, rivalsWindow, cardWindow, keysWindow]);
+      wm = createWindowManager(ctx, [inventoryWindow, characterWindow, skillsWindow, questsWindow, partyWindow, clanWindow, settingsWindow, mapWindow, courtWindow, rivalsWindow, cardWindow, keysWindow, stallWindow, visitWindow, marketWindow]);
       const s = store.get();
-      const blank = { ...s, windows: { ...s.windows, ...Object.fromEntries(Object.keys(s.windows).map((k) => [k, false])) }, dialog: null, trade: null, targetInfo: null, advancement: null, invites: [], chat: [], toasts: [], bonds: [], rivalry: null, court: null } as ClientState;
+      const blank = { ...s, windows: { ...s.windows, ...Object.fromEntries(Object.keys(s.windows).map((k) => [k, false])) }, dialog: null, trade: null, targetInfo: null, advancement: null, invites: [], chat: [], toasts: [], bonds: [], rivalry: null, court: null, stallView: null, market: null } as ClientState;
       for (const p of game) p.update(s, blank);
       wm.update(s, blank);
     };

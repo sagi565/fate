@@ -115,6 +115,11 @@ export const mapWindow: WinDef = {
         g.fillStyle = 'rgba(7,6,12,0.8)'; dot(nx, ny, 2.6);
         g.fillStyle = '#ffd84a'; dot(nx, ny, 2);
       }
+      for (const p of map.plots ?? []) {
+        const taken = s.stalls?.signs.some((q) => q.plotId === p.id);
+        g.fillStyle = 'rgba(7,6,12,0.8)'; g.fillRect(X(p.x) - 2.6, Y(p.y) - 5, 5.2, 4.6);
+        g.fillStyle = taken ? '#ff9f6a' : '#6d6680'; g.fillRect(X(p.x) - 2, Y(p.y) - 4.4, 4, 3.4);
+      }
     };
     const render = (s: ClientState) => {
       const map = s.map; if (!map) return;
@@ -126,9 +131,9 @@ export const mapWindow: WinDef = {
       replace(links, ...map.portals.map((p) => h('div', { class: cx('f-wm-link', p.rankReq && 'locked') },
         glyphImg(p.rankReq ? 'lock' : 'swirl', p.rankReq ? RANK_COLORS[p.rankReq] : '#7fd4ff', 'f-glyph-sm'),
         h('span', null, p.label), p.rankReq ? h('b', { style: { color: RANK_COLORS[p.rankReq] } }, `${p.rankReq}+`) : null)),
-        h('div', { class: 'f-wm-legend' }, h('i', { class: 'npc' }), 'NPC', h('i', { class: 'portal' }), 'Portal', h('i', { class: 'rope' }), 'Rope'));
+        h('div', { class: 'f-wm-legend' }, h('i', { class: 'npc' }), 'NPC', h('i', { class: 'portal' }), 'Portal', h('i', { class: 'rope' }), 'Rope', map.plots ? [h('i', { style: { background: '#ff9f6a' } }), 'Shop'] : null));
     };
     void button;
-    return { update(s, prev, force) { if (force || s.map !== prev.map) render(s); } };
+    return { update(s, prev, force) { if (force || s.map !== prev.map || s.stalls !== prev.stalls) render(s); } };
   },
 };

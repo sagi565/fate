@@ -4,7 +4,7 @@
 // High-frequency / visual-only messages (snapshot, damage, skillFx, death,
 // transform) leave the state untouched: scenes subscribe to them raw.
 // ============================================================================
-import type { CharacterState, S2C } from '@fate/shared';
+import type { CharacterState, S2C, StallGood } from '@fate/shared';
 import { RANK_CLASS_NAME, RANK_INDEX } from '@fate/shared';
 import type { ChatLine, ClientState, Toast } from '../contracts';
 
@@ -69,7 +69,7 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
       const itemDefs = { ...s.itemDefs };
       for (const def of msg.itemDefs) itemDefs[def.id] = def;
       const me = s.me ? { ...s.me, mapId: msg.map.id } : s.me;
-      return out({ ...s, map: msg.map, itemDefs, myId: msg.youId, me, dialog: null, targetInfo: null, bonds: [] });
+      return out({ ...s, map: msg.map, itemDefs, myId: msg.youId, me, dialog: null, targetInfo: null, bonds: [], plot: null, stallView: null, stalls: s.stalls?.mapId === msg.map.id ? s.stalls : null, windows: { ...s.windows, visit: false } });
     }
 
     case 'herald':      // ui/overlays/herald.ts
@@ -190,6 +190,30 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
 
     case 'courtInvite':
       return out(withInvite(s, { kind: 'court', id: msg.courtId, from: msg.from }));
+
+    case 'stalls':
+      return out({ ...s, stalls: { mapId: msg.mapId, signs: msg.signs } });
+
+    case 'stallMine':
+      return out({ ...s, myStall: msg.stall });
+
+    case 'stall':
+      return out({ ...s, stallView: msg.stall, windows: { ...s.windows, visit: !!msg.stall } });
+
+    case 'stallGood': {
+      const swap = (g: StallGood) => (g.id === msg.goodId ? msg.good : g);
+      const v = s.stallView, m = s.market;
+      const known = v?.goods.some((g) => g.id === msg.goodId);
+      const stallView = !v || v.ownerId !== msg.ownerId ? v : { ...v, goods: known || !msg.good ? v.goods.map(swap).filter((g) => g !== null) : [...v.goods, msg.good] };
+      const market = !m?.rows.some((r) => r.good.id === msg.goodId) ? m : { ...m, total: m.total - (msg.good ? 0 : 1), rows: m.rows.flatMap((r) => { const good = swap(r.good); return good ? [{ ...r, good }] : []; }) };
+      return out({ ...s, stallView, market });
+    }
+
+    case 'stallHint':
+      return out({ ...s, stallHint: msg });
+
+    case 'market':
+      return out({ ...s, market: msg });
 
     case 'quests':
       return out({ ...s, quests: msg.quests });

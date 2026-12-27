@@ -14,7 +14,7 @@
 import type { ClientState } from '../contracts';
 
 export const SLOTS = 10;
-export type WindowId = Exclude<keyof ClientState['windows'], 'chatFull'>;
+export type WindowId = Exclude<keyof ClientState['windows'], 'chatFull' | 'visit'>;
 export type Action =
   | 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'pickup' | 'bond' | 'job' | 'home' | 'accept' | 'decline'
   | `slot:${number}` | `win:${WindowId}`;
@@ -27,7 +27,7 @@ export const DEFAULTS: Readonly<Layout> = {
   Digit1: 'slot:0', Digit2: 'slot:1', Digit3: 'slot:2', Digit4: 'slot:3', Digit5: 'slot:4',
   Digit6: 'slot:5', Digit7: 'slot:6', Digit8: 'slot:7', Digit9: 'slot:8', Digit0: 'slot:9',
   KeyI: 'win:inventory', KeyK: 'win:skills', KeyJ: 'win:stats', KeyL: 'win:quests', KeyP: 'win:party', KeyG: 'win:clan',
-  KeyM: 'win:map', KeyO: 'win:settings', KeyU: 'win:court', KeyV: 'win:rivals', KeyC: 'win:card', Backslash: 'win:keys',
+  KeyM: 'win:map', KeyO: 'win:settings', KeyU: 'win:court', KeyV: 'win:rivals', KeyC: 'win:card', KeyE: 'win:market', KeyT: 'win:stall', Backslash: 'win:keys',
 };
 export const ACTIONS: readonly Action[] = Object.values(DEFAULTS) as Action[];
 const ACTION_SET = new Set<string>(ACTIONS);

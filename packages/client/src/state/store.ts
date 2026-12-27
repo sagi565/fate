@@ -39,11 +39,12 @@ export function initialState(): ClientState {
     bonds: [],
     rivalry: null,
     court: null,
+    stalls: null, myStall: null, plot: null, stallView: null, stallHint: null, market: null,
     ping: 0,
     windows: {
       inventory: false, skills: false, stats: false, quests: false, party: false,
       clan: false, map: false, settings: false, chatFull: false,
-      court: false, rivals: false, card: false, keys: false,
+      court: false, rivals: false, card: false, keys: false, stall: false, visit: false, market: false,
     },
   };
 }

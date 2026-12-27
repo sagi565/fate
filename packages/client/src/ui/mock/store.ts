@@ -9,8 +9,8 @@ type Listener = (s: ClientState, prev: ClientState) => void;
 export function baseState(): ClientState {
   return {
     connected: true, closed: null, screen: 'title', roster: null, me: null, myId: 'me', map: null, itemDefs: ITEM_DEFS, party: null, clan: null, quests: [], chat: [], toasts: [],
-    dialog: null, trade: null, invites: [], reveal: null, advancement: null, worldEvent: null, nameCheck: null, targetInfo: null, bonds: [], rivalry: null, court: null, ping: 42,
-    windows: { inventory: false, skills: false, stats: false, quests: false, party: false, clan: false, map: false, settings: false, chatFull: false, court: false, rivals: false, card: false, keys: false },
+    dialog: null, trade: null, invites: [], reveal: null, advancement: null, worldEvent: null, nameCheck: null, targetInfo: null, bonds: [], rivalry: null, court: null, stalls: null, myStall: null, plot: null, stallView: null, stallHint: null, market: null, ping: 42,
+    windows: { inventory: false, skills: false, stats: false, quests: false, party: false, clan: false, map: false, settings: false, chatFull: false, court: false, rivals: false, card: false, keys: false, stall: false, visit: false, market: false },
   };
 }
 

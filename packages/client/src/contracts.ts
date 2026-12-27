@@ -11,7 +11,7 @@ import type {
   Appearance, Palette, NameGenome, MobDef, NpcDef, MapDef, ItemDef, C2S, S2C,
   CharacterState, PartyState, ClanState, QuestState, ProjectileSnap, SummonSnap, ZoneSnap,
   DamageEvent, WorldEventSnap, Rank, AdvancementReview, JobInstance, SkillDef, VisualBase, Facing, AnimState,
-  BondView, CourtState, RivalryState,
+  BondView, CourtState, RivalryState, MyStall, StallSign, StallView,
 } from '@fate/shared';
 
 // ---------------- ART (src/art/index.ts) -------------------------------------
@@ -109,8 +109,17 @@ export interface ClientState {
   rivalry: RivalryState | null;
   /** the Sovereign's court you lead or serve */
   court: CourtState | null;
+  /** players' shops standing on this map */
+  stalls: { mapId: string; signs: StallSign[] } | null;
+  myStall: MyStall | null;
+  /** the free plot the player is asking about */
+  plot: string | null;
+  /** somebody else's counter */
+  stallView: StallView | null;
+  stallHint: Extract<S2C, { t: 'stallHint' }> | null;
+  market: Extract<S2C, { t: 'market' }> | null;
   ping: number;
-  windows: Record<'inventory' | 'skills' | 'stats' | 'quests' | 'party' | 'clan' | 'map' | 'settings' | 'chatFull' | 'court' | 'rivals' | 'card' | 'keys', boolean>;
+  windows: Record<'inventory' | 'skills' | 'stats' | 'quests' | 'party' | 'clan' | 'map' | 'settings' | 'chatFull' | 'court' | 'rivals' | 'card' | 'keys' | 'stall' | 'visit' | 'market', boolean>;
 }
 
 export interface Store {
