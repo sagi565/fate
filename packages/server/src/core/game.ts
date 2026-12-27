@@ -1061,7 +1061,7 @@ export class Game {
     if (!inst || !npc) return;
     if (Math.abs(npc.x - p.x) > 220 || Math.abs(npc.y - p.y) > 160) { p.send({ t: 'error', code: 'npc_far', message: 'Walk closer to talk.' }); return; }
     const c = p.char;
-    if (npc.role === 'shop' && this.routes.has('shopBuy')) {
+    if ((npc.role === 'shop' && this.routes.has('shopBuy')) || (npc.role === 'market' && this.routes.has('market'))) {
       // the economy system opens its own shop window from onNpcInteract
       this.hook('onNpcInteract', (s) => s.onNpcInteract?.(p, npc.id));
       return;

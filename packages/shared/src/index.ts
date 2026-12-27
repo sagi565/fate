@@ -11,3 +11,4 @@ export * from './look';
 export * from './brand';
 export * from './swing';
 export * from './fit';
+export * from './stalls';

@@ -444,7 +444,7 @@ export type Biome =
 export interface Platform { x: number; y: number; w: number; oneWay: boolean }
 export interface Rope { x: number; y1: number; y2: number }
 export interface Portal { id: string; x: number; y: number; toMap: string; toPortal: string; label: string; rankReq?: Rank }
-export interface NpcDef { id: string; name: string; x: number; y: number; role: 'shop' | 'job' | 'quest' | 'storage' | 'clan' | 'bounty' | 'flavor'; shopItems?: string[]; lines: string[]; look: Partial<Appearance> & { palette?: Partial<Palette> } }
+export interface NpcDef { id: string; name: string; x: number; y: number; role: 'shop' | 'job' | 'quest' | 'storage' | 'clan' | 'bounty' | 'market' | 'flavor'; shopItems?: string[]; lines: string[]; look: Partial<Appearance> & { palette?: Partial<Palette> } }
 export interface SpawnDef { mobId: string; x: number; y: number; w: number; count: number; respawnMs: number }
 
 export interface MapDef {
@@ -459,6 +459,7 @@ export interface MapDef {
   portals: Portal[];
   npcs: NpcDef[];
   spawns: SpawnDef[];
+  plots?: import('./stalls').PlotDef[];  // where players may put up a shop (towns)
   rankReq?: Rank;      // min rank to enter (Upper Spire = A, Sovereign Court = S)
   pvp: 'none' | 'contested' | 'arena';
   /** a stage: no gates, no world events, no parties. The server brings players in and takes them home. */

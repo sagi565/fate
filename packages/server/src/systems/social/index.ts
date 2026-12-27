@@ -21,6 +21,7 @@ import { PvpService } from './pvp';
 import type { PvpReason } from './pvp';
 import { PatronageService } from './patronage';
 import { ChatService } from './chat';
+import { StallService } from './stall';
 
 export interface SocialSystem extends GameSystem {
   /** Why attacker may hit target right now ('duel', 'bounty', 'vendetta', …), or null. */
@@ -39,6 +40,7 @@ const HANDLES: C2S['t'][] = [
   'clanCreate', 'clanInvite', 'clanAccept', 'clanLeave',
   'tradeRequest', 'tradeAccept', 'tradeOffer', 'tradeLock', 'tradeConfirm', 'tradeCancel',
   'duelRequest', 'duelAccept', 'placeBounty',
+  'stallOpen', 'stallTitle', 'stallClose', 'stallMine', 'stallPut', 'stallPrice', 'stallTake', 'stallHint', 'stallVisit', 'stallBuy', 'market',
 ];
 
 export function buildHub(ctx: SystemContext): Hub {
@@ -52,6 +54,7 @@ export function buildHub(ctx: SystemContext): Hub {
   hub.pvp = new PvpService(hub);
   hub.patronage = new PatronageService(hub);
   hub.chat = new ChatService(hub);
+  hub.stalls = new StallService(hub);
   return hub;
 }
 
@@ -87,6 +90,17 @@ export function createSocial(ctx: SystemContext): SocialSystem {
       case 'duelRequest': return hub.duel.request(p, msg.targetName);
       case 'duelAccept': return hub.duel.accept(p, msg.duelId);
       case 'placeBounty': return hub.pvp.placeBounty(p, msg.targetName, msg.glyph);
+      case 'stallOpen': return hub.stalls.open(p, String(msg.plotId), msg.title);
+      case 'stallTitle': return hub.stalls.rename(p, msg.title);
+      case 'stallClose': return hub.stalls.close(p);
+      case 'stallMine': return hub.stalls.mine(p);
+      case 'stallPut': return hub.stalls.put(p, String(msg.uid), msg.qty, msg.price);
+      case 'stallPrice': return hub.stalls.price(p, String(msg.goodId), msg.price);
+      case 'stallTake': return hub.stalls.take(p, String(msg.goodId));
+      case 'stallHint': return hub.stalls.hint(p, String(msg.itemId));
+      case 'stallVisit': return hub.stalls.visit(p, String(msg.ownerId));
+      case 'stallBuy': return hub.stalls.buy(p, String(msg.ownerId), String(msg.goodId), msg.qty, msg.price);
+      case 'market': return hub.stalls.market(p, msg.query);
       default: return;
     }
   };
@@ -108,12 +122,14 @@ export function createSocial(ctx: SystemContext): SocialSystem {
       hub.duel.tick();
       hub.pvp.tick();
       hub.patronage.tick();
+      hub.stalls.tick();
     },
 
     onPlayerJoin(p) {
       hub.party.onJoin(p);
       hub.clan.onJoin(p);
       hub.pvp.onJoin(p);
+      hub.stalls.onJoin(p);
     },
 
     onPlayerLeave(p) {
@@ -129,6 +145,7 @@ export function createSocial(ctx: SystemContext): SocialSystem {
     onMapChange(p) {
       hub.trade.abort(p.id, 'Trade cancelled: a trader left the map.');
       hub.duel.forfeit(p.id, 'fled the field');
+      hub.stalls.onMap(p);
     },
 
     onKill(killerId, victim) {
@@ -155,6 +172,7 @@ export function createSocial(ctx: SystemContext): SocialSystem {
       const npc = map?.npcs.find((n) => n.id === npcId);
       if (!map || !npc) return;
       if (npc.role === 'shop') { hub.shop.open(p, npc, map); return; }
+      if (npc.role === 'market') { hub.stalls.market(p, {}); return; }
       if (npc.role === 'bounty') return { lines: [...npc.lines, ...hub.pvp.boardLines(), 'Post a bounty: /bounty <name> <glyph>'] };
       if (npc.role === 'clan') {
         const clan = hub.clan.clanOf(p.id);

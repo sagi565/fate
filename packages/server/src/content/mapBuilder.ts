@@ -1,5 +1,5 @@
 // Map authoring kit shared by every maps*.ts file: a 64px tier grid with a fluent builder.
-import type { Biome, MapDef, NpcDef, Platform, Portal, Rank, Rope, SpawnDef } from '@fate/shared';
+import type { Biome, MapDef, NpcDef, Platform, PlotDef, Portal, Rank, Rope, SpawnDef } from '@fate/shared';
 
 export const TIER = 64;
 /** Visible ground depth under groundY (map.height − groundY). */
@@ -11,6 +11,7 @@ export class MapBuilder {
   readonly portals: Portal[] = [];
   readonly npcs: NpcDef[] = [];
   readonly spawns: SpawnDef[] = [];
+  readonly plots: PlotDef[] = [];
   constructor(readonly groundY: number) {}
   // NOTE: every map keeps FLOOR_DEPTH (100px) of ground below groundY so the bottom HUD never covers
   // the player's nameplate when the camera is clamped to the map's bottom edge.
@@ -44,11 +45,17 @@ export class MapBuilder {
     this.npcs.push({ ...rest, y: this.y(tier) });
     return this;
   }
+  /** Places for players' shops on a tier. Ids come from the spot, so adding plots never moves a standing shop. */
+  plot(tier: number, ...xs: number[]): this {
+    for (const x of xs) this.plots.push({ id: `${tier}:${x}`, x, y: this.y(tier) });
+    return this;
+  }
   build(meta: { id: string; name: string; biome: Biome; width: number; height: number; levelRange: [number, number]; music: string; pvp?: MapDef['pvp']; town?: boolean; stage?: boolean; rankReq?: Rank }): MapDef {
     return {
       id: meta.id, name: meta.name, biome: meta.biome, width: meta.width, height: meta.height, groundY: this.groundY,
       platforms: this.platforms, ropes: this.ropes, portals: this.portals, npcs: this.npcs, spawns: this.spawns,
       pvp: meta.pvp ?? 'none', town: meta.town ?? false, music: meta.music, levelRange: meta.levelRange,
+      ...(this.plots.length ? { plots: this.plots } : {}),
       ...(meta.stage ? { stage: true } : {}),
       ...(meta.rankReq ? { rankReq: meta.rankReq } : {}),
     };
