@@ -83,6 +83,8 @@ export interface ClientState {
   connected: boolean;
   /** set while the world is closed because the AI is away; `until` (server ms) when its return is known */
   closed: { until?: number } | null;
+  /** new names left today in the whole world; null where there is no limit */
+  namesToday: { limit: number; left: number; until: number } | null;
   screen: 'title' | 'home' | 'create' | 'reveal' | 'game';
   /** The account's characters (home screen). null until the server sent it. */
   roster: Extract<S2C, { t: 'roster' }> | null;

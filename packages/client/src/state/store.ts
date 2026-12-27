@@ -17,6 +17,7 @@ export function initialState(): ClientState {
   return {
     connected: false,
     closed: null,
+    namesToday: null,
     screen: 'title',
     roster: null,
     me: null,

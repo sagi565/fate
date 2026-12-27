@@ -7,6 +7,7 @@ kill_timeout = '15s'          # time to save everyone on a deploy
 
 [env]
   FATE_CLIENT_IP_HEADER = 'fly-client-ip'
+  FATE_NAMES_PER_DAY = '60'   # new characters in the whole world per day; the free AI quota covers about 80
   FATE_SLEEP_AFTER_MIN = '5'  # nobody connected: save, exit, and cost nothing until the next visitor
 
 # Going to sleep is exit code 0 and stays down; a crash is not, and starts again.

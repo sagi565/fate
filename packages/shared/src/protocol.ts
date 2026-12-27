@@ -98,6 +98,8 @@ export type S2C =
   | { t: 'welcome'; serverTime: number; version: string; /** changes when the server ships a new web client */ build?: string }
   /** The world is open only while the AI is there. `until`: when it is expected back, if known. */
   | { t: 'gate'; open: boolean; until?: number }
+  /** New names the whole world may still write today; sent only where there is such a limit. `until`: when the next day starts. */
+  | { t: 'namesToday'; limit: number; left: number; until: number }
   | { t: 'loginCode'; code: string }
   | { t: 'account'; token: string }                              // the login code was right: this device now plays that account
   | { t: 'nameCheck'; name: string; available: boolean; reason?: string; omen?: string }

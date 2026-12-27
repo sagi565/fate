@@ -5,6 +5,7 @@
 // ============================================================================
 import { placeOnHotbar } from './hotbar';
 import { ArtWriter } from './arts';
+import { NameDay, quotaDay } from './nameDay';
 import { leavingOut } from '../ai/without';
 import { isEurope } from '../net/europe';
 import { performance } from 'node:perf_hooks';
@@ -62,6 +63,8 @@ export interface GameOptions {
   build?: string;
   /** Ofir (2026-12-27): there is no game without the AI. Only tests switch this off (FATE_NEEDS_AI=off). */
   needsAi?: boolean;
+  /** new names in the whole world per day of the AI quota; 0/undefined = unlimited */
+  namesPerDay?: number;
 }
 
 /** Messages the core always handles itself (never routed to systems). */
@@ -130,6 +133,8 @@ export class Game {
   private lastTick = 0;
   private secondAcc = 0;
   private readonly needsAi: boolean;
+  private readonly nameDay: NameDay;
+  private toldDay = '';
   /** Closed while the AI is gone: nobody plays and nobody is born. */
   private open = true;
   readonly tickStats: TickStats = { ticks: 0, avgMs: 0, maxMs: 0, lastMs: 0, players: 0 };
@@ -140,6 +145,7 @@ export class Game {
     this.logFn = opts.log;
     this.dev = opts.dev ?? false;
     this.build = opts.build;
+    this.nameDay = new NameDay(this.store, opts.namesPerDay ?? 0, () => this.now());
     this.needsAi = opts.needsAi ?? process.env.FATE_NEEDS_AI !== 'off';
     this.clock = opts.now ?? Date.now;
     this.accounts = new Accounts(this.store, opts.staffTokens ?? [], opts.creationsPerDay ?? 0);
@@ -309,9 +315,23 @@ export class Game {
     if (!there) this.store.flush?.();
   }
 
+  private namesMsg(): Extract<S2C, { t: 'namesToday' }> { return { t: 'namesToday', ...this.nameDay.today() }; }
+
+  /** Whoever is choosing a name sees how many are left; players in the world have no use for it. */
+  private tellNames(): void {
+    if (!this.nameDay.limit) return;
+    const msg = this.namesMsg();
+    for (const s of this.sessions.values()) if (!s.player) s.send(msg);
+  }
+
   private everySecond(): void {
     this.watchAi();
     const now = this.now();
+    if (this.nameDay.limit && now % 60_000 < 1000) {
+      const day = quotaDay(now);
+      if (this.toldDay && day !== this.toldDay) this.tellNames();
+      this.toldDay = day;
+    }
     const hour = new Date(now).getHours();
     for (const p of this.online.values()) {
       const c = p.char;
@@ -679,6 +699,7 @@ export class Game {
     s.packed = msg.packed === true;
     s.send({ t: 'welcome', serverTime: this.now(), version: SERVER_VERSION, ...(this.build ? { build: this.build } : {}) });
     if (!this.open) s.send(this.gateMsg());
+    if (this.nameDay.limit) s.send(this.namesMsg());
   }
 
   private onMakeLoginCode(s: Session): void {
@@ -732,6 +753,7 @@ export class Game {
     if (s.creating) return;
     if (!this.open) { s.send(this.gateMsg()); return; }
     s.creating = true;
+    let place = false, born = false;
     try {
       const now = this.now();
       const names = this.adapters.names;
@@ -746,6 +768,13 @@ export class Game {
         return;
       }
       if (!this.accounts.nameAvailability(v.canonical, now).available) { this.err(s, 'name_taken', 'That name is already written in the Book of Fate.'); return; }
+
+      if (!this.dev && !account.staff) {
+        const got = this.nameDay.take();
+        if (got === 'full') { s.send(this.namesMsg()); this.err(s, 'names_out', 'All new names of today are written. Come back tomorrow.'); return; }
+        if (got === 'busy') { this.err(s, 'ai_busy', 'The last names of today are being written right now. Try again in a minute.'); return; }
+        place = true;
+      }
 
       if (!this.dev && !this.newNames.take(s.ip, now)) { this.err(s, 'create_limit', 'Too many new names from your network. Try again in an hour.'); return; }
 
@@ -790,6 +819,7 @@ export class Game {
       this.store.set('names', v.canonical, { canonical: v.canonical, charId, status: 'active', since: this.now() });
       this.saveChar(char);
       this.accounts.noteCreation(account, charId, this.now());
+      born = true;
       this.log('core', `created ${genome.display} (${genome.birthRank}${rank !== genome.birthRank ? `→${rank}` : ''}, power ${genome.rankPower}, ${genome.archetype})`);
 
       s.send({
@@ -801,6 +831,8 @@ export class Game {
       this.enterWorld(s, char, account);
       if (s.player) { const born = s.player; this.hook('onCharacterCreated', (sys) => sys.onCharacterCreated?.(born, genome.birthRank)); }
     } finally {
+      if (place) this.nameDay.done(born);
+      if (place && born) this.tellNames();
       s.creating = false;
     }
   }

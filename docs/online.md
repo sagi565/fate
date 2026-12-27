@@ -44,6 +44,7 @@ everyone, reconnects by itself and loads the new client.
 |---|---|---|
 | `FATE_STORE` | `sqlite` | `json` is the home-server default |
 | `FATE_CLIENT_IP_HEADER` | `fly-client-ip` | header in which the proxy reports the visitor's address; unset = use the socket |
+| `FATE_NAMES_PER_DAY` | 60 | new characters in the whole world per day, counted from midnight Pacific, when the free Gemini quota renews; `0` or unset = no limit. Raise it with a paid key |
 | `FATE_MAX_CONN_PER_IP` | 100 | open connections per address |
 | `FATE_AI_EUROPE` | unset | `on` uses the AI for everybody. Set it only with a paid Gemini key: Google does not allow the free one for players in the EU/EEA, the UK and Switzerland, so they cannot create characters, and the ones they have play by the game's own rules (`packages/server/src/net/europe.ts`, list rebuilt by `scripts/make-europe-ranges.mjs`) |
 | `FATE_DEV` | `0` | never `1` online: it enables cheat commands for everyone |

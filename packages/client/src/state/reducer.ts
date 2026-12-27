@@ -31,7 +31,10 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
 
   switch (msg.t) {
     case 'welcome':
-      return out({ ...s, connected: true, closed: null }); // a closed world says so right after
+      return out({ ...s, connected: true, closed: null, namesToday: null }); // a closed world, or a daily limit, says so right after
+
+    case 'namesToday':
+      return out({ ...s, namesToday: { limit: msg.limit, left: msg.left, until: msg.until } });
 
     case 'gate':
       return out({ ...s, closed: msg.open ? null : { ...(msg.until ? { until: msg.until } : {}) } });

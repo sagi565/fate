@@ -28,6 +28,8 @@ export function createScreen(ctx: Ctx): ScreenComp {
   const statusIcon = h('span', { class: 'f-name-status-ico' });
   const statusText = h('span', { class: 'f-name-status-text' });
   const omen = h('div', { class: 'f-omen' });
+  const today = h('div', { class: 'f-names-today' });
+  const out = () => ctx.s().namesToday?.left === 0;
   const confirm = button(ctx, 'Claim this name', () => openConfirm(), { kind: 'gold', key: 'Enter', disabled: true, cls: 'f-claim' });
   const backTo = () => ctx.store.set({ screen: (ctx.s().roster?.characters.length ?? 0) > 0 ? 'home' : 'title' });
   const back = button(ctx, 'Back', backTo, { kind: 'ghost', small: true, key: 'Esc' });
@@ -44,7 +46,7 @@ export function createScreen(ctx: Ctx): ScreenComp {
     h('p', { class: 'f-create-sub' }, 'The world reads it once, and decides everything.'),
     h('div', { class: 'f-name-field' }, input, counter),
     h('div', { class: 'f-name-status' }, statusIcon, statusText),
-    omen,
+    omen, today,
     h('div', { class: 'f-create-actions' }, back, confirm),
     h('div', { class: 'f-sep' }),
     rules,
@@ -65,7 +67,11 @@ export function createScreen(ctx: Ctx): ScreenComp {
     };
     statusIcon.className = cx('f-name-status-ico', st[phase][0]);
     text(statusText, st[phase][1]);
-    confirm.disabled = phase !== 'ok';
+    const nt = ctx.s().namesToday;
+    const back = nt ? new Date(nt.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    text(today, !nt ? '' : nt.left > 0 ? `${nt.left} of ${nt.limit} new names left today` : `Today's ${nt.limit} new names are taken. Come back at ${back}.`);
+    today.classList.toggle('out', out());
+    confirm.disabled = phase !== 'ok' || out();
     input.disabled = phase === 'sealing';
   };
 
@@ -108,7 +114,7 @@ export function createScreen(ctx: Ctx): ScreenComp {
     ctx.store.send({ t: 'createCharacter', name });
   };
   const openConfirm = () => {
-    if (phase !== 'ok' || modal) return;
+    if (phase !== 'ok' || modal || out()) return;
     ctx.sfx('ui_open');
     const yes = button(ctx, 'Seal my fate', seal, { kind: 'gold', key: 'Enter', sfx: null });
     const no = button(ctx, 'Not yet', closeConfirm, { kind: 'ghost', key: 'Esc' });
@@ -132,7 +138,7 @@ export function createScreen(ctx: Ctx): ScreenComp {
   });
   scope.add(ctx.store.on('error', (m) => {
     if (phase !== 'sealing') return;
-    phase = m.code === 'name_taken' ? 'taken' : m.code === 'ai_busy' ? 'ok' : 'invalid'; // ai_busy: the name is still free, press again
+    phase = m.code === 'name_taken' ? 'taken' : m.code === 'ai_busy' || m.code === 'names_out' ? 'ok' : 'invalid'; // ai_busy: the name is still free, press again
     closeConfirm(); render();
     text(statusText, m.message);
     ctx.sfx('error');
@@ -160,6 +166,7 @@ export function createScreen(ctx: Ctx): ScreenComp {
     el,
     update(s, prev) {
       if (s.nameCheck !== prev.nameCheck) onCheck(s);
+      if (s.namesToday !== prev.namesToday) render();
       if (phase === 'sealing' && (s.closed || !s.connected)) { phase = 'ok'; closeConfirm(); render(); }
     },
     destroy() { scope.dispose(); bd.destroy(); },

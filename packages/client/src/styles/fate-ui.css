@@ -391,6 +391,9 @@
 .f-claim { height: 20rem; padding: 0 12rem; font-size: 8rem; }
 [data-phase='ok'] .f-claim { animation: f-glow-btn 1.6s ease-in-out infinite; }
 @keyframes f-glow-btn { 50% { transform: translateY(-1rem); } }
+.f-names-today { font-size: 7rem; color: var(--text-dim); margin-top: 4rem; }
+.f-names-today:empty { display: none; }
+.f-names-today.out { color: #ffd890; font-size: 8rem; }
 .f-name-rules { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4rem 8rem; text-align: left; font-size: 7rem; color: var(--text-faint); }
 .f-name-rules li { display: flex; gap: 4rem; align-items: flex-start; line-height: 1.25; }
 .f-name-rules img { margin-top: 1rem; }

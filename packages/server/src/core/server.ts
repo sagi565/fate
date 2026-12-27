@@ -26,6 +26,8 @@ export interface ServerOptions {
   staffTokens?: string[];
   /** new characters per account per UTC day; 0 = unlimited (default, or env FATE_CREATIONS_PER_DAY) */
   creationsPerDay?: number;
+  /** new names in the whole world per day of the AI quota (midnight Pacific); 0 = unlimited (default, or env FATE_NAMES_PER_DAY) */
+  namesPerDay?: number;
   /** 'json' (default): one file per collection, for a home server. 'sqlite': the online world. Env FATE_STORE. */
   store?: 'json' | 'sqlite';
   /**
@@ -76,7 +78,7 @@ export async function startFateServer(opts: ServerOptions = {}): Promise<Running
   const ipHeader = (opts.clientIpHeader ?? process.env.FATE_CLIENT_IP_HEADER ?? '').toLowerCase();
   const maxPerIp = opts.maxConnectionsPerIp ?? (Number(process.env.FATE_MAX_CONN_PER_IP) || 100);
   const adapters = await loadAdapters(log);
-  const game = new Game({ store, adapters, log, dev: opts.dev ?? false, staffTokens: opts.staffTokens, creationsPerDay: opts.creationsPerDay ?? (Number(process.env.FATE_CREATIONS_PER_DAY) || 0), build: files?.buildId() });
+  const game = new Game({ store, adapters, log, dev: opts.dev ?? false, staffTokens: opts.staffTokens, creationsPerDay: opts.creationsPerDay ?? (Number(process.env.FATE_CREATIONS_PER_DAY) || 0), namesPerDay: opts.namesPerDay ?? (Number(process.env.FATE_NAMES_PER_DAY) || 0), build: files?.buildId() });
   await game.init();
   game.start();
 
