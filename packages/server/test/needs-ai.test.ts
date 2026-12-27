@@ -1,15 +1,16 @@
 // Ofir (2026-12-27): no AI, no game. One bad answer is not "no AI", and nobody loses anything when the world closes.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AiDirector, ArtPath } from '@fate/shared';
-import { ART_KITS, pathExample, readArtPath } from '@fate/skill-forge';
+import { readBirth } from '@fate/skill-forge';
 import { analyzeName } from '@fate/name-engine';
 import { createAiDirector, memoryKv } from '../src/ai';
 import { AiHealth } from '../src/ai/health';
 import { BadJsonError, ProviderError } from '../src/ai/openai';
 import { startFateServer, type RunningServer } from '../src/core/server';
 import { TestClient } from './support/client';
+import { rawBirth } from './support/spells';
 
-const example = pathExample(ART_KITS.find((k) => k.names[0] === 'elsa')!);
+const example = rawBirth();
 
 describe('is the AI there?', () => {
   const make = (kv = memoryKv()) => { const t = { now: 1e12 }, asked: number[] = []; const h = new AiHealth(() => t.now, kv, async () => { asked.push(t.now); }, () => {}); h.attach(kv); return { t, h, asked, kv }; };
@@ -30,7 +31,7 @@ describe('is the AI there?', () => {
 });
 
 describe('writing a path', () => {
-  const ask = { genome: analyzeName('Digit'), nextJob: 0, held: [] };
+  const ask = { genome: analyzeName('Digit'), jobs: [] };
   it('asks again when the answer is cut off or cannot be played', async () => {
     let n = 0; const said: string[] = [];
     const transport = { online: true, models: { smart: 's', fast: 'f' }, async callJson(r: { user: string }) { said.push(r.user); n++; if (n === 1) throw new BadJsonError('cut'); return n === 2 ? { nonsense: 1 } : example; } } as never;
@@ -59,7 +60,7 @@ describe('the world', () => {
   };
 
   it('closes for everybody, keeps their progress, and lets them back in', async () => {
-    const w = await boot(() => readArtPath(example, 'Digit')), c = w.join();
+    const w = await boot(() => readBirth(example, 'Digit').path), c = w.join();
     const made = await c.create('Digit');
     expect(made.character.skills.length).toBe(2);
     expect(made.character.hotbar.filter((x) => x && !x.startsWith('potion')).length).toBe(2);
@@ -80,8 +81,8 @@ describe('the world', () => {
     const w = await boot(() => answer), c = w.join(); await c.opened;
     c.send({ t: 'hello', client: 'x' }); const err = c.waitFor('error'); c.send({ t: 'createCharacter', name: 'Digit' });
     expect((await err).code).toBe('ai_busy'); expect(w.game.online.size).toBe(0);
-    answer = readArtPath(example, 'Digit');
+    answer = readBirth(example, 'Digit').path;
     const made = c.waitFor('characterCreated'); c.send({ t: 'createCharacter', name: 'Digit' });
-    expect((await made).character.genome.arts).toBeTruthy();
+    expect((await made).character.skills[0]!.name).toBe('Round Toss');
   });
 });

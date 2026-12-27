@@ -1,17 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { analyzeName } from '@fate/name-engine';
-import { ART_KITS, pathExample, readArtPath } from '@fate/skill-forge';
+import { readBirth, readJobs, withJobs } from '@fate/skill-forge';
 import type { AiDirector, ArtAsk, ArtPath, CharacterState, S2C } from '@fate/shared';
 import { createAiDirector, memoryKv } from '../src/ai';
 import { Game } from '../src/core/game';
 import { loadAdapters } from '../src/core/adapters/index';
 import { createCharacterState, emptyLedger } from '../src/core/character';
+import { rawBirth, rawJobs } from './support/spells';
 import { startFateServer, type RunningServer } from '../src/core/server';
 import { JsonStore } from '../src/persist/store';
 
-const example = (owner: string) => pathExample(ART_KITS.find((k) => k.names[0] === owner)!);
-const path = (owner: string, name: string): ArtPath => readArtPath(example(owner), name)!;
+const birth = (name: string): ArtPath => readBirth(rawBirth(), name).path!;
+/** As the director answers: a birth, or the path with the jobs that were asked for written into it. */
+const answerOf = (a: ArtAsk): ArtPath => (a.held ? withJobs(a.held, readJobs(rawJobs(a.jobs.map((x) => x + 1)), a.genome.display, a.jobs, a.held).moves) : birth(a.genome.display));
 
 async function world(answer: (ask: ArtAsk) => ArtPath | null, store = new JsonStore({ dir: '/nonexistent', persist: false })) {
   const asks: ArtAsk[] = []; let now = 1_000_000;
@@ -29,77 +31,65 @@ async function world(answer: (ask: ArtAsk) => ArtPath | null, store = new JsonSt
   return { store, game, asks, born, load, pass: (ms: number) => { now += ms; } };
 }
 
-describe('the path is written by the AI', () => {
-  it('one call, on the fast model, kept for the next start of the server', async () => {
-    let calls = 0; const kv = memoryKv(), tiers: string[] = [];
-    const transport = { online: true, models: { smart: 's', fast: 'f' }, async callJson(r: { tier: string }) { calls++; tiers.push(r.tier); return example('elsa'); } } as never;
-    const ask = { genome: analyzeName('IceQueen'), nextJob: 0, held: [] };
-    const a = await createAiDirector({ transport, kv }).designArts!(ask), b = await createAiDirector({ transport, kv }).designArts!(ask);
-    expect(a!.jobs.length).toBe(6); expect(b).toEqual(a); expect(calls).toBe(1); expect(tiers).toEqual(['fast']);
+describe('attacks are invented by the AI', () => {
+  it('a birth is one call, kept for the next start of the server; later jobs are asked for with everything held', async () => {
+    const kv = memoryKv(), said: { tier: string; user: string }[] = [];
+    const transport = { online: true, models: { smart: 's', fast: 'f' }, async callJson(r: { tier: string; user: string }) { said.push(r); return r.user.includes('"plan"') ? rawJobs([2, 3]) : rawBirth(); } } as never;
+    const ask: ArtAsk = { genome: analyzeName('IceQueen'), jobs: [] }, make = () => createAiDirector({ transport, kv, log: () => {} });
+    const a = await make().designArts!(ask), b = await make().designArts!(ask);
+    expect(a!.titles.length).toBe(6); expect(a!.jobs.map((x) => x.length)).toEqual([1, 0, 0, 0, 0, 0]); expect(b).toEqual(a);
+    expect(said.length).toBe(1); expect(said[0]!.tier).toBe('fast');
+    const c = await make().designArts!({ ...ask, held: a!, jobs: [1, 2] });
+    expect(c!.jobs.map((x) => x.length)).toEqual([1, 2, 2, 0, 0, 0]); expect(c!.basic).toEqual(a!.basic);
+    expect(JSON.parse(said[1]!.user)).toMatchObject({ jobs: [2, 3], has: [expect.stringContaining('Toss'), expect.stringContaining('Burst')] });
   });
 
-  it('a character born while the quota was out receives it later, once, in their first job', async () => {
-    let quota = false;
-    const w = await world((a) => (quota ? path('elsa', a.genome.display) : null)), c = w.born('Kevin');
-    c.pathPending = true;
-    expect(await w.game.arts.ask(c)).toBe(false);
-    quota = true;
-    expect(await w.game.arts.ask(c)).toBe(false); // resting: an empty quota is not asked again at once
-    expect(w.asks.length).toBe(1);
+  it('an answer that misses goes back once with what is wrong, and is still better than nothing', async () => {
+    const miss = rawBirth() as { first: { pieces: { x: string; life: string }[] }; basic: { pieces: { x: string; life: string }[] } };
+    for (const m of [miss.first, miss.basic]) { m.pieces[0]!.x = 'mix(20,tx,u*u)'; m.pieces[0]!.life = '1.6'; }
+    const said: string[] = [];
+    const transport = { online: true, models: { smart: 's', fast: 'f' }, async callJson(r: { user: string }) { said.push(r.user); return miss; } } as never;
+    const p = await createAiDirector({ transport, kv: memoryKv(), log: () => {} }).designArts!({ genome: analyzeName('Kevin'), jobs: [] });
+    expect(p).not.toBeNull(); expect(said.length).toBe(2); expect(said[1]).toContain('too late');
+  });
+
+  it('a character from before keeps the old attacks until every job they hold is written, then all change at once', async () => {
+    let quota = 1;
+    const w = await world((a) => (quota-- > 0 ? answerOf(a) : null)), c = w.born('Zoro');
+    c.job = { ...c.job, index: 3 }; c.level = 40; w.store.set('characters', c.id, c);
+    const before = JSON.stringify(c.skills);
+    await w.game.arts.ask(c);
+    expect(JSON.stringify(w.load(c).skills)).toBe(before); expect(w.game.arts.wants(w.load(c))).toEqual([1, 2]);
+    quota = 9;
+    await w.game.arts.ask(w.load(c));
+    expect(w.asks.length).toBe(2); // resting: an empty quota is not asked again at once
     w.pass(6 * 60_000);
-    expect(await w.game.arts.ask(c)).toBe(true);
-    const now = w.load(c), names = now.skills.map((s) => s.name), first = [now.genome.arts!.jobs[0]![0]!.name];
-    expect(names).toEqual([now.genome.arts!.basic.name, ...first]);
-    for (const s of now.skills.filter((s) => !s.id.endsWith(':basic'))) expect(now.hotbar).toContain(s.id);
-    expect(now.pathPending).toBeUndefined();
-    w.pass(3 * 3600_000);
-    expect(w.game.arts.wants(now)).toBeUndefined();
+    expect(await w.game.arts.ask(w.load(c))).toBe(true);
+    const now = w.load(c), path = now.genome.arts!, names = now.skills.map((s) => s.name);
+    expect(path.v).toBe(2);
+    for (const m of [path.basic, ...path.jobs.slice(0, 4).flat()]) expect(names).toContain(m.name);
+    expect(now.skills.filter((s) => s.kind !== 'passive').every((s) => s.components.some((x) => x.type === 'spell'))).toBe(true);
+    expect(now.hotbar).toContain(now.skills.find((s) => s.name === path.jobs[0]![0]!.name)!.id);
+    w.pass(3 * 3600_000); expect(w.game.arts.wants(now)).toBeUndefined();
   });
 
-  it('before the next job the rest is written again with their deeds; what they hold stays', async () => {
-    const w = await world((a) => path(a.nextJob ? 'zoro' : 'elsa', a.genome.display)), c = w.born('Kevin');
-    c.pathPending = true; await w.game.arts.ask(c);
+  it('the next job is written a few levels ahead, with their deeds; what they hold stays', async () => {
+    const w = await world(answerOf), c = w.born('Kevin');
+    await w.game.arts.ask(c);
     const born = w.load(c), before = JSON.stringify(born.skills);
-    born.level = 7; expect(w.game.arts.wants(born)).toBeUndefined();
-    born.level = 8; expect(w.game.arts.wants(born)).toBe(1);
-    await w.game.arts.ask(born);
-    expect(w.asks[1]).toMatchObject({ nextJob: 1 }); expect(w.asks[1]!.deeds).toBeDefined(); expect(w.asks[1]!.held.length).toBe(2);
+    expect(w.game.arts.ready(born)).toBe(false); expect(w.game.arts.wants(born)).toBeUndefined();
+    born.level = 8; w.store.set('characters', born.id, born); await w.game.arts.ask(born);
+    expect(w.asks.at(-1)).toMatchObject({ jobs: [1] }); expect(w.asks.at(-1)!.deeds).toBeDefined();
     const next = w.load(born);
-    expect(JSON.stringify(next.skills)).toBe(before);
-    expect(next.genome.arts!.jobs[0]).toEqual(born.genome.arts!.jobs[0]);
-    expect(next.genome.arts!.jobs[1]!.map((m) => m.name)).toEqual(['Hundredweight Cannon', 'Dragon Whirl']);
-    expect(w.game.arts.wants(next)).toBeUndefined();
+    expect(JSON.stringify(next.skills)).toBe(before); expect(w.game.arts.ready(next)).toBe(true); expect(w.game.arts.wants(next)).toBeUndefined();
   });
 
-  it('characters from before the AI wrote paths keep their moves and are asked for only near the next job', async () => {
-    const w = await world((a) => path('elsa', a.genome.display)), c = w.born('Zoro'), before = JSON.stringify(c.skills);
-    expect(w.game.arts.wants(c)).toBeUndefined();
-    c.level = 9; await w.game.arts.ask(c);
-    const now = w.load(c);
-    expect(JSON.stringify(now.skills)).toBe(before);
-    expect(now.genome.arts!.from).toBe(1);
-    (w.game as unknown as { restyleSkills(c: CharacterState): void }).restyleSkills(now);
-    expect(JSON.stringify(now.skills)).toBe(before);
-  });
-});
-
-describe('characters from before the AI wrote paths', () => {
-  it('get new moves and keep the title they earned', async () => {
-    const w = await world((a) => path('elsa', a.genome.display)), c = w.born('Kevin');
-    c.job = { ...c.job, title: 'Crowned Sunbearer' }; c.level = 5;
-    expect(await w.game.arts.ask(c)).toBe(true);
-    const now = w.load(c);
-    expect(now.job.title).toBe('Crowned Sunbearer');
-    expect(now.skills.map((s) => s.name)).toContain(now.genome.arts!.jobs[0]![0]!.name);
-  });
-  it('are not asked for again right after a restart when the AI had no answer', async () => {
+  it('nobody is asked for again right after a restart when the AI had no answer', async () => {
     const a = await world(() => null), c = a.born('Kevin');
     await a.game.arts.ask(c);
     const b = await world(() => null, a.store);
-    await b.game.arts.ask(c);
-    expect(b.asks.length).toBe(0);
-    b.pass(6 * 60_000); await b.game.arts.ask(c);
-    expect(b.asks.length).toBe(1);
+    await b.game.arts.ask(c); expect(b.asks.length).toBe(0);
+    b.pass(6 * 60_000); await b.game.arts.ask(c); expect(b.asks.length).toBe(1);
   });
 });
 
@@ -107,24 +97,26 @@ describe('on a running server', () => {
   let s: RunningServer | undefined;
   afterEach(async () => { await s?.close(); s = undefined; vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
+  let spells = 0;
   it('a new name is born with the moves the AI wrote, and one born without them is marked to receive them', async () => {
     let answers = true;
     for (const k of Object.keys(process.env)) if (/_API_KEY$|^FATE_AI|^OLLAMA/.test(k)) vi.stubEnv(k, '');
     vi.stubEnv('GEMINI_API_KEY', 'test');
     vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
       if (!answers) return new Response('{}', { status: 429 });
-      const content = String(init.body).includes('next') && String(init.body).includes('temperament') ? example('elsa') : {};
+      const content = String(init.body).includes('TASK: a new hero is born') ? rawBirth() : {};
       return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) }, finish_reason: 'stop' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
     });
     s = await startFateServer({ port: 0, persist: false, staticDir: null, log: () => {} });
     const create = (name: string) => new Promise<CharacterState>((done, fail) => {
       const ws = new WebSocket(`ws://127.0.0.1:${s!.port}/ws`);
       ws.on('open', () => { ws.send(JSON.stringify({ t: 'hello' })); ws.send(JSON.stringify({ t: 'createCharacter', name })); });
-      ws.on('message', (d) => { const m = JSON.parse(String(d)) as S2C; if (m.t === 'characterCreated') { ws.close(); done(m.character); } if (m.t === 'error') fail(new Error(m.message)); });
+      ws.on('message', (d) => { const m = JSON.parse(String(d)) as S2C; if (m.t === 'spells') spells += m.list.length; if (m.t === 'characterCreated') { ws.close(); done(m.character); } if (m.t === 'error') fail(new Error(m.message)); });
     });
     const a = await create('Quilmarest');
-    expect(a.genome.arts!.jobs.length).toBe(6);
-    expect(a.skills.map((x) => x.name)).toEqual([a.genome.arts!.basic.name, a.genome.arts!.jobs[0]![0]!.name]);
+    expect(a.genome.arts).toBeUndefined(); // the drawings travel once, apart from the character
+    expect(a.skills.map((x) => x.name)).toEqual(['Round Toss', 'Round Burst']);
+    expect(spells).toBe(2);
     answers = false;
     const b = await create('Vorndakel');
     expect(b.genome.arts).toBeUndefined(); expect(b.pathPending).toBe(true); expect(b.skills.length).toBeGreaterThan(1);

@@ -190,7 +190,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
   function craftIt<T>(models: ChainTransport[], ms: number, every: number, req: JsonRequest, read: (raw: unknown, model: string) => T | null): Promise<T | null> {
     const cut = new AbortController(), until = now() + ms, tried = new Map<ChainTransport, number>(), open = new Set<ChainTransport>();
     return new Promise((done) => {
-      let over = false, timer: ReturnType<typeof setTimeout> | undefined;
+      let over = false, answers = 0, timer: ReturnType<typeof setTimeout> | undefined;
       const end = (v: T | null): void => { if (over) return; over = true; clearTimeout(timer); clearTimeout(last); cut.abort(); done(v); };
       const last = setTimeout(() => end(null), ms);
       const more = (): void => {
@@ -205,8 +205,8 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
         }
         open.add(model); tried.set(model, (tried.get(model) ?? 0) + 1); stats.calls++;
         timer = setTimeout(more, every);
-        model.callJson({ ...req }, cut.signal, until - now()).then((raw) => (raw === null || over ? null : read(raw, model.models[req.tier])), () => null)
-          .then((v) => { open.delete(model); if (v !== null) end(v); else more(); });
+        model.callJson({ ...req }, cut.signal, until - now()).then((raw) => { if (raw === null || over) return null; answers++; return read(raw, model.models[req.tier]); }, () => null)
+          .then((v) => { open.delete(model); if (v !== null || answers >= 3) end(v); else more(); });
       };
       more();
     });
@@ -270,7 +270,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
         for (let attempt = 0; ; attempt++) {
           // an overloaded provider is left alone for some seconds: somebody is waiting for this answer, so wait too
           const rest = spec.attemptMs && chain ? chain.restMs(spec.tier) : 0;
-          if (rest > 0 && rest < deadline - now() - 8000) await new Promise((r) => setTimeout(r, rest + 20));
+          if (rest > 0 && rest < Math.min(20_000, deadline - now() - 8000)) await new Promise((r) => setTimeout(r, rest + 20));
           const left = deadline - now();
           if (left < 250) throw new Error('timeout');
           stats.calls++;

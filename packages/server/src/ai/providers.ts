@@ -63,8 +63,8 @@ export const PROVIDER_PRESETS: Record<ProviderName, Preset> = {
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
     smart: 'gemini-4-hydrogen',
     fast: 'gemini-3.5-flash-lite',
-    craft: ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-3.7-flash'],
-    craftSlow: ['gemini-4-helium', 'gemini-4-hydrogen'],
+    craft: ['gemini-4-helium', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-3.7-flash'],
+    craftSlow: ['gemini-4-hydrogen'],
     jsonMode: 'schema',
     reasoningEffort: { smart: 'low' },
     rpm: 12,
@@ -326,7 +326,7 @@ export function transportFromEnv(env: Env, opts: { fetch?: typeof fetch; now?: (
   const lane = (c: ProviderConfig, m: string, slow: boolean): { slow: boolean; model: ChainTransport } => ({ slow, model: createChainTransport([{
     name: m, transport: createProviderTransport({ ...c, models: { smart: m, fast: m }, reasoningEffort: { smart: 'low', fast: 'low' } }, opts.fetch), rpm: 5,
   }], { now: opts.now, log: opts.log, transientMs: 5000 }) }); // too busy now is often not too busy in a moment
-  const craft = configs.flatMap((c) => [...(c.craftSlow ?? []).map((m) => lane(c, m, true)), ...(c.craft ?? []).map((m) => lane(c, m, false))]);
+  const craft = configs.flatMap((c) => [...(c.craft ?? []).map((m) => lane(c, m, false)), ...(c.craftSlow ?? []).map((m) => lane(c, m, true))]);
   if (craft.length) chain.craft = craft;
   return chain;
 }
