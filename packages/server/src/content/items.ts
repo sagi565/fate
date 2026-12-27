@@ -7,6 +7,7 @@
 //   armor     arm_<slot>_t1..t5                (helmet, armor, gloves, boots, accessory)
 //   regalia   arm_<slot>_<title>               (rank-gated crown jewels)
 //   themed    arm_<slot>_<name>, wpn_<weapon>_<name>   (side-grades, see wearables.ts + budget.ts)
+//   found     wpn_<weapon>_<element>N, arm_<slot>_<archetype>N, arm_accessory_<element>N|<family>_N   (dropped by monsters, see found-gear.ts)
 //   food      food_*, tonics tonic_*
 //   materials mat_*      cosmetics cos_* (worn in the wardrobe, see ItemDef.look)
 //
@@ -20,6 +21,7 @@
 // ============================================================================
 import type { Appearance, BuffComp, CosmeticLook, ItemDef, ItemRarity, ItemSlot, Rank } from '@fate/shared';
 import { spread, statBudget } from './budget';
+import { buildFoundGear } from './found-gear';
 import { ACCESSORY_SPECS, REGALIA_ACCESSORIES, THEMED_ARMOR, THEMED_WEAPONS } from './wearables';
 
 export type WeaponKind = Exclude<Appearance['weapon'], 'none'>;
@@ -357,7 +359,7 @@ const ACCESSORIES: ItemDef[] = [
 const THEMED_GEAR: ItemDef[] = [
   ...THEMED_ARMOR.map((a): ItemDef => ({
     id: a.id, name: a.name, kind: 'equip', slot: a.slot, ...tiered(a.tier, a.slot === 'armor' ? 1.1 : 0.75),
-    stats: spread(tierBudget(`arm_${a.slot}_t${a.tier}`), a.shares), icon: `armor:${a.slot}:${a.id.replace(`arm_${a.slot}_`, '')}`, description: a.description,
+    stats: spread(tierBudget(`arm_${a.slot}_t${a.tier}`), a.shares), icon: `armor:${a.slot}:${a.id.replace(`arm_${a.slot}_`, '')}`, description: a.description, fit: a.fit,
   })),
   ...THEMED_WEAPONS.map((w): ItemDef => {
     const std = STANDARD.find((i) => i.id === weaponId(w.kind, w.tier))!.stats!;
@@ -369,6 +371,11 @@ const THEMED_GEAR: ItemDef[] = [
     };
   }),
 ];
+
+export const FOUND_GEAR: ItemDef[] = buildFoundGear({
+  crafted: [...STANDARD, ...ACCESSORIES, ...THEMED_GEAR], weaponPower: WEAPON_POWER, kinds: WEAPON_KINDS,
+  gates: (tier) => { const t = TIER_TABLE[tier]; return { rarity: t.rarity, levelReq: t.level, ...(t.rankReq ? { rankReq: t.rankReq } : {}) }; },
+});
 
 const buff = (stat: BuffComp['stat'], pct: number, minutes: number): BuffComp =>
   ({ type: 'buff', target: 'self', stat, pct, durationMs: minutes * 60_000 });
@@ -540,6 +547,7 @@ export const ITEMS: ItemDef[] = [
   ...REGALIA,
   ...ACCESSORIES,
   ...THEMED_GEAR,
+  ...FOUND_GEAR,
   ...MATERIALS,
   ...COSMETICS,
 ];

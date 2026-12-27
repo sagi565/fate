@@ -10,6 +10,7 @@ import type { DuelService } from './duel';
 import type { PvpService } from './pvp';
 import type { PatronageService } from './patronage';
 import type { ChatService } from './chat';
+import type { StallService } from './stall';
 
 export interface Hub {
   ctx: SystemContext;
@@ -22,4 +23,5 @@ export interface Hub {
   pvp: PvpService;
   patronage: PatronageService;
   chat: ChatService;
+  stalls: StallService;
 }

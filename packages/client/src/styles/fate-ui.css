@@ -907,6 +907,8 @@ canvas.f-hb-art.on { display: block; }
 .f-dlg-opt.gold { color: var(--gold); box-shadow: inset 1rem 0 0 var(--gold); }
 .f-dlg-opt .f-key { min-width: 8rem; height: 8rem; font-size: 5rem; }
 .v-shop .f-dlg-portrait, .v-quests .f-dlg-portrait { width: 48rem; height: 54rem; } .v-shop .f-dlg-portrait img, .v-quests .f-dlg-portrait img { width: 48rem; height: 48rem; }
+.f-tip-fit { margin-top: 2rem; font-size: 6.5rem; color: #a5f09a; }
+.f-tip-fit.no { color: var(--text-dim); }
 .f-shop-top { display: flex; justify-content: space-between; align-items: flex-start; }
 .f-shop-top .f-tabs { margin-bottom: 3rem; }
 .f-shop-perk { font-size: 7rem; color: var(--text-dim); }

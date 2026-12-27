@@ -1,7 +1,7 @@
 // ============================================================================
 // Shared building blocks: buttons, bars, chips, slots and rich tooltips.
 // ============================================================================
-import { GAME_NAME } from '@fate/shared';
+import { GAME_NAME, itemFits, weaponKindOf } from '@fate/shared';
 import type { ItemDef, InventoryEntry, Rank, SkillDef, Element, CharacterState } from '@fate/shared';
 import { h, cx, setVar, text, type Child } from './dom';
 import type { Ctx, UiSfx } from './ctx';
@@ -117,6 +117,7 @@ export function itemTip(ctx: Ctx, def: ItemDef, entry?: InventoryEntry, extra?: 
     def.effect?.hp ? h('div', { class: 'f-tip-stat' }, h('span', null, 'Restores HP'), h('b', null, `+${fmtNum(def.effect.hp)}`)) : null,
     def.effect?.mp ? h('div', { class: 'f-tip-stat' }, h('span', null, 'Restores MP'), h('b', null, `+${fmtNum(def.effect.mp)}`)) : null,
     def.effect?.buff ? h('div', { class: 'f-tip-stat' }, h('span', null, `+${def.effect.buff.pct}% ${def.effect.buff.stat}`), h('b', null, fmtSecs(def.effect.buff.durationMs))) : null,
+    me && def.kind === 'equip' && (def.fit || weaponKindOf(def)) ? h('div', { class: cx('f-tip-fit', !itemFits(def, me.genome) && 'no') }, itemFits(def, me.genome) ? 'Made for a name like yours' : 'Made for another kind of name') : null,
     h('div', { class: 'f-tip-desc' }, def.description),
     h('div', { class: 'f-tip-foot' }, h('span', null, def.bound ? 'Soulbound' : entry && entry.qty > 1 ? `x${entry.qty}` : ''), money(def.price)),
     extra ?? null,

@@ -23,7 +23,7 @@ export const THEMES: Record<string, Song> = SONGS;
  */
 export const MUSIC_KEYS: Readonly<Record<string, string>> = {
   title: 'title', menu: 'title',
-  town_hearthmere: 'town', town_port: 'port',
+  town_hearthmere: 'town', town_port: 'port', town_market: 'port',
   field_lowlands: 'meadow', field_meadow: 'meadow', field_forest: 'forest', field_desert: 'desert', field_snow: 'snow',
   field_volcano: 'volcano', field_ruins: 'ruins', field_abyss: 'abyss',
   field_autumn: 'autumn', field_coast: 'coast', field_coral: 'coral', field_storm: 'storm',

@@ -8,7 +8,7 @@
 // the animated title backdrop behind the DOM UI.
 // ============================================================================
 import Phaser from 'phaser';
-import type { AnimState, CharacterState, Facing, MapDef, MobDef, PlayerSnap, Portal, S2C, SkillDef } from '@fate/shared';
+import type { AnimState, CharacterState, Facing, MapDef, MobDef, NpcDef, PlayerSnap, Portal, S2C, SkillDef } from '@fate/shared';
 import { RANK_INDEX, VIEW_H, VIEW_W, isFree, physAnim, surfaceBelow, swingMs } from '@fate/shared';
 import { paramsFor } from '../physics';
 import type { ClientState } from '../../contracts';
@@ -27,6 +27,7 @@ import { SnapshotClock } from '../world/interp';
 import { Predictor } from '../world/prediction';
 import { Soundscape } from '../world/soundscape';
 import { FONT_LABEL, FONT_UI } from '../world/nameplate';
+import { StallEntity } from '../world/stall';
 import { FONT_TITLE } from '../fonts';
 
 type Snapshot = Extract<S2C, { t: 'snapshot' }>;
@@ -37,6 +38,10 @@ const HIT_ANIM_MS = 220;
 const PORTAL_REACH_X = 20;
 const PORTAL_REACH_Y = 40;
 const PICKUP_REACH = 44;
+/** Standing this close to a plot, Up deals with the shop on it. */
+const PLOT_REACH = 42;
+/** Walking this far from a shop closes its counter (the server stops selling a little later). */
+const PLOT_LEAVE = 120;
 const AIM_MOUSE_MS = 2500;
 const MOB_NAME_MS = 3500;
 const TRANSITION_OUT_MS = 220;
@@ -58,6 +63,7 @@ export class WorldScene extends Phaser.Scene {
   private players = new Map<string, PlayerEntity>();
   private mobs = new Map<string, MobEntity>();
   private npcs = new Map<string, NpcEntity>();
+  private stalls = new Map<string, StallEntity>();
   private drops = new Map<string, DropEntity>();
   private mobLastHit = new Map<string, number>();
   private self: PlayerEntity | null = null;
@@ -181,6 +187,7 @@ export class WorldScene extends Phaser.Scene {
       this.backdrop.show(!inGame || !this.map);
       if (inGame && this.map && this.bannerPending) { this.bannerPending = false; this.showBanner(this.map); }
     }
+    if (s.stalls !== prev.stalls || s.itemDefs !== prev.itemDefs) this.syncStalls(s);
     if (s.me && s.me !== prev.me) this.applyMe(s.me);
     if (!s.connected && prev.connected && this.map) {
       // Lost the server: keep the world on screen, freeze input until it comes back.
@@ -245,8 +252,10 @@ export class WorldScene extends Phaser.Scene {
     try { this.mapView = mods.art.buildMap(this, m.map); } catch (err) { console.error('[world] buildMap failed', err); }
 
     for (const npc of m.map.npcs) {
-      this.npcs.set(npc.id, new NpcEntity(this, mods.art, npc, (def) => this.talkTo(def.id)));
+      this.npcs.set(npc.id, new NpcEntity(this, mods.art, npc, (def) => this.talkTo(def)));
     }
+    for (const plot of m.map.plots ?? []) this.stalls.set(plot.id, new StallEntity(this, mods.art, plot, () => this.openPlot(plot.id)));
+    this.syncStalls(store.get());
 
     const mapDef = m.map;
     this.dust.color = DUST_COLOR[mapDef.biome] ?? 0xe8e0d0;
@@ -283,6 +292,8 @@ export class WorldScene extends Phaser.Scene {
     for (const e of this.players.values()) e.destroy();
     for (const e of this.mobs.values()) e.destroy();
     for (const e of this.npcs.values()) e.destroy();
+    for (const e of this.stalls.values()) e.destroy();
+    this.stalls.clear();
     for (const e of this.drops.values()) e.destroy();
     this.players.clear(); this.mobs.clear(); this.npcs.clear(); this.drops.clear();
     this.mobLastHit.clear();
@@ -510,7 +521,7 @@ export class WorldScene extends Phaser.Scene {
       switch (a.kind) {
         case 'attack': this.basicAttack(now); break;
         case 'pickup': this.pickup(now); break;
-        case 'up': this.tryPortal(); break;
+        case 'up': if (!this.tryPortal()) this.tryPlot(); break;
         case 'bond': this.bondStrike(s); break;
         case 'use': this.useBind(a.bind, now); break;
       }
@@ -556,17 +567,71 @@ export class WorldScene extends Phaser.Scene {
     return best;
   }
 
-  private tryPortal(): void {
+  /** True when a portal took the key press. */
+  private tryPortal(): boolean {
     const portal = this.nearPortal();
-    if (!portal || !this.predictor?.body.grounded) return;
+    if (!portal || !this.predictor?.body.grounded) return false;
     const me = this.ctx.store.get().me;
     if (portal.rankReq && me && RANK_INDEX[me.rank] < RANK_INDEX[portal.rankReq]) {
       this.ctx.store.toast('warning', `Only rank ${portal.rankReq} and above may pass to ${portal.label}.`);
       safe(() => this.ctx.mods.audio.sfx('error'), undefined);
-      return;
+      return true;
     }
     this.ctx.store.send({ t: 'usePortal', portalId: portal.id });
     this.fadeOut();
+    return true;
+  }
+
+  // ---- players' shops --------------------------------------------------------
+  private syncStalls(s: ClientState): void {
+    const signs = s.stalls && s.stalls.mapId === this.map?.id ? s.stalls.signs : [];
+    const by = new Map(signs.map((q) => [q.plotId, q]));
+    for (const [id, e] of this.stalls) e.set(by.get(id) ?? null, (item) => s.itemDefs[item]);
+  }
+
+  private nearPlot(reach = PLOT_REACH): StallEntity | null {
+    const b = this.predictor?.body;
+    if (!b) return null;
+    let best: StallEntity | null = null, bestD = reach;
+    for (const e of this.stalls.values()) {
+      const d = Math.abs(e.x - b.x);
+      if (d <= bestD && Math.abs(e.y - b.y) < 30) { best = e; bestD = d; }
+    }
+    return best;
+  }
+
+  private tryPlot(): void {
+    const e = this.nearPlot();
+    if (e && this.predictor?.body.grounded) this.openPlot(e.plot.id);
+  }
+
+  /** A free plot offers itself, my shop opens my books, any other shop shows its counter. */
+  private openPlot(plotId: string): void {
+    const { store, mods } = this.ctx;
+    const s = store.get(), e = this.stalls.get(plotId), b = this.predictor?.body;
+    if (!e || !b || !this.canAct(s)) return;
+    if (Math.abs(e.x - b.x) > PLOT_LEAVE || Math.abs(e.y - b.y) > 60) { store.toast('info', 'Walk closer.'); return; }
+    safe(() => mods.audio.sfx('ui_open'), undefined);
+    if (e.sign && e.sign.ownerId !== s.myId) { store.send({ t: 'stallVisit', ownerId: e.sign.ownerId }); return; }
+    store.set({ plot: e.sign ? null : plotId, windows: { ...s.windows, stall: true } });
+  }
+
+  private renderStalls(now: number): void {
+    if (!this.stalls.size) return;
+    const s = this.ctx.store.get();
+    const near = this.dead ? null : this.nearPlot();
+    const key = keymap.label('up');
+    let painted = false;
+    for (const e of this.stalls.values()) {
+      const what = !e.sign ? 'Open a shop' : e.sign.ownerId === s.myId ? 'My shop' : 'Look';
+      e.render(now, e === near ? (key ? `${key}  ${what}` : what) : null, this.self?.x ?? null);
+      if (!painted && e.wantsKeeper && this.transition === 'none') { painted = true; safe(() => e.addKeeper(), undefined); }
+    }
+    if (s.windows.visit && s.stallView) {
+      const at = [...this.stalls.values()].find((e) => e.sign?.ownerId === s.stallView!.ownerId);
+      const b = this.predictor?.body;
+      if (!at || !b || Math.abs(at.x - b.x) > PLOT_LEAVE || Math.abs(at.y - b.y) > 60) this.ctx.store.set({ stallView: null, windows: { ...s.windows, visit: false } });
+    }
   }
 
   /** The skill or item behind a bind: whatever its hotbar slot holds, or what sits straight on the key. */
@@ -632,10 +697,12 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  private talkTo(npcId: string): void {
-    if (!this.canAct(this.ctx.store.get())) return;
+  private talkTo(npc: NpcDef): void {
+    const s = this.ctx.store.get();
+    if (!this.canAct(s)) return;
     safe(() => this.ctx.mods.audio.sfx('ui_open'), undefined);
-    this.ctx.store.send({ t: 'npcInteract', npcId });
+    if (npc.role === 'market') { this.ctx.store.set({ windows: { ...s.windows, market: true } }); return; }
+    this.ctx.store.send({ t: 'npcInteract', npcId: npc.id });
   }
 
   /** Target info from what we know locally (the protocol has no inspect request yet). */
@@ -820,6 +887,7 @@ export class WorldScene extends Phaser.Scene {
     }
     const px = this.self ? this.self.x : null;
     for (const n of this.npcs.values()) n.render(this.frameFor(now, dt, n), px);
+    this.renderStalls(now);
     for (const [id, d] of this.drops) if (!d.render(now, dt)) { d.destroy(); this.drops.delete(id); }
     this.layoutPlates(dt);
   }
@@ -974,6 +1042,7 @@ export class WorldScene extends Phaser.Scene {
     for (const p of this.players.values()) p.setResolution(zoom);
     for (const m of this.mobs.values()) m.setResolution(zoom);
     for (const n of this.npcs.values()) n.setResolution(zoom);
+    for (const e of this.stalls.values()) e.setResolution(zoom);
     this.respawnHint?.setResolution(textResolution(zoom));
   }
 }

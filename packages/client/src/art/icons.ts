@@ -12,6 +12,7 @@ const ICON_RES = 4;
 import { hexToRgb, mix, ramp, RGB, rgba } from './core/color';
 import { hashStr, rng } from './core/rng';
 import { Brush, MOTIFS, POTION_TINT, THEMES, themeRgb } from './icon-motifs';
+import { foundMotif, foundTheme } from './found-motifs';
 
 const RARITY: Record<string, string> = { common: '#8a93a6', uncommon: '#5ec46a', rare: '#4aa0ff', epic: '#b070ff', legendary: '#ffb030' };
 const TIER_METAL: RGB[] = [[150, 120, 90], [176, 186, 204], [150, 200, 230], [240, 196, 80], [210, 120, 255]];
@@ -26,6 +27,8 @@ const WEAPON_WORDS = ['staff', 'sword', 'fists', 'shuriken', 'bow', 'scythe', 'b
 type W = typeof WEAPON_WORDS[number];
 
 function weaponOf(item: ItemDef): W {
+  const told = item.icon.split(':')[1] as W;
+  if (WEAPON_WORDS.includes(told)) return told;
   const s = `${item.id} ${item.name} ${item.icon}`.toLowerCase();
   for (const w of WEAPON_WORDS) if (s.includes(w)) return w;
   if (/blade|katana|saber|dagger/.test(s)) return 'sword';
@@ -43,7 +46,7 @@ export function renderIcon(item: ItemDef): HTMLCanvasElement {
   const seed = hashStr(item.id + item.name);
   const R = rng(seed);
   const M = (c: RGB | string, o: { spec?: boolean; emissive?: boolean; contrast?: number; alpha?: number } = {}) => r.addMat({ ramp: ramp(c, o.contrast ?? 1), ...o });
-  const theme = THEMES[item.id] ?? {};
+  const theme = THEMES[item.id] ?? foundTheme(item) ?? {};
   const metal = M(themeRgb(theme.metal, TIER_METAL[tier - 1]), { spec: true, contrast: 1.25, emissive: theme.glow });
   const m = {
     metal, gold: M(theme.gold ?? '#eab84a', { spec: true }), wood: M(theme.wood ?? '#9a6a3e'), leather: M(theme.leather ?? '#7a4e34'), cloth: M(theme.cloth ?? mix(rar, [120, 100, 120], 0.35)),
@@ -54,7 +57,7 @@ export function renderIcon(item: ItemDef): HTMLCanvasElement {
   const s = `${item.id} ${item.name} ${item.icon}`.toLowerCase();
   const raw = { raw: true } as const;
 
-  const motif = MOTIFS[item.id];
+  const motif = MOTIFS[item.id] ?? foundMotif(item);
   if (motif) motif(new Brush(r));
   else if (item.kind === 'consumable') {
     if (/scroll/.test(s)) {

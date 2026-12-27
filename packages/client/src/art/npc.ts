@@ -10,6 +10,7 @@ const ROLE: Record<NpcDef['role'], Partial<Appearance>> = {
   storage: { outfit: 'vest', weapon: 'none', accessory: 'belt' },
   clan: { outfit: 'armor', weapon: 'sword', accessory: 'cape' },
   bounty: { outfit: 'cloak', weapon: 'claws', headwear: 'hood', accessory: 'mask' },
+  market: { outfit: 'robe', weapon: 'book', headwear: 'hat', accessory: 'necklace' },
   flavor: { outfit: 'jacket', weapon: 'none' },
 };
 

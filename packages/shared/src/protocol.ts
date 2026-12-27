@@ -8,6 +8,7 @@ import type {
   JobInstance, NameGenome, ItemDef, InventoryEntry, StatusId, VisualBase, Stats,
 } from './types';
 import type { BondView, CourtState, NameLook, RivalryState } from './legend';
+import type { MarketQuery, MarketRow, MyStall, StallGood, StallSign, StallView } from './stalls';
 
 export interface InputState {
   seq: number;
@@ -52,6 +53,15 @@ export type C2S =
   | { t: 'rivalReady'; ready: boolean }                               // one of the two rivals: fight as soon as the other one is ready too
   | { t: 'courtInvite'; targetName: string } | { t: 'courtAccept'; courtId: string } | { t: 'courtDecline'; courtId: string }
   | { t: 'courtLeave' } | { t: 'courtDismiss'; memberId: string } | { t: 'courtMuster' }
+  | { t: 'stallOpen'; plotId: string; title: string }                 // rent this plot (an open shop moves here with its goods)
+  | { t: 'stallTitle'; title: string } | { t: 'stallClose' }          // closing brings the goods back to the bag
+  | { t: 'stallMine' }                                               // my books
+  | { t: 'stallPut'; uid: string; qty: number; price: number }       // price of one, in Glyph
+  | { t: 'stallPrice'; goodId: string; price: number } | { t: 'stallTake'; goodId: string }
+  | { t: 'stallHint'; itemId: string }                               // what does this usually sell for?
+  | { t: 'stallVisit'; ownerId: string }
+  | { t: 'stallBuy'; ownerId: string; goodId: string; qty: number; price: number }  // price as shown to the buyer: refused if it changed
+  | { t: 'market'; query: MarketQuery }
   | { t: 'respawn' }
   | { t: 'ping'; ts: number };
 
@@ -122,6 +132,12 @@ export type S2C =
   | { t: 'playerInfo'; id: string; name: string; genome: Pick<NameGenome, 'palette' | 'appearance' | 'elements' | 'archetype' | 'flags' | 'display'>; rank: Rank; rankPower: number; jobTitle: string; level: number; clan?: string }
   /** current looks of players on your map (dressed by their wardrobe); sent on map entry and whenever one changes */
   | { t: 'playerLooks'; looks: { name: string; appearance: NameGenome['appearance']; palette: NameGenome['palette'] }[] }
+  | { t: 'stalls'; mapId: string; signs: StallSign[] }               // every shop standing on your map
+  | { t: 'stallMine'; stall: MyStall | null }
+  | { t: 'stall'; stall: StallView | null }                          // the counter you are looking at
+  | { t: 'stallGood'; ownerId: string; goodId: string; good: StallGood | null; bought?: boolean }  // one good changed: a new amount or price, or gone
+  | { t: 'stallHint'; itemId: string; price: number; lowest?: number; sold: number }
+  | { t: 'market'; query: MarketQuery; rows: MarketRow[]; total: number; shops: number; /** you may buy from the board here */ here: boolean }
   | { t: 'pong'; ts: number; serverTime: number }
   | { t: 'transform'; entityId: string; visual: VisualBase | null }
   /** an S name was claimed: everyone online sees it. `ordinal` = how many S names the world has seen, this one included */

@@ -4,7 +4,7 @@ import type { ClientState } from '../../contracts';
 import type { GameState, Scene } from '../gallery';
 import { PERSONAS } from '../mock/data';
 
-const windows = { inventory: false, skills: false, stats: false, quests: false, party: false, clan: false, map: false, settings: false, chatFull: false, court: true, rivals: false, card: false, keys: false };
+const windows = { inventory: false, skills: false, stats: false, quests: false, party: false, clan: false, map: false, settings: false, chatFull: false, court: true, rivals: false, card: false, keys: false, stall: false, visit: false, market: false };
 
 const seat = (id: string, name: string, rank: Rank, level: number, role: string, lord: string, place?: string, mapId = 'elsewhere'): CourtMember =>
   ({ id, name, rank, level, title: `${role} of ${lord}`, online: !!place, ...(place ? { place, mapId } : {}) });

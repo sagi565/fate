@@ -8,6 +8,7 @@ import { bondScenes } from './gallery/bonds';
 import { rivalScenes } from './gallery/rivals';
 import { courtScenes } from './gallery/court';
 import { cardScenes } from './gallery/card';
+import { stallScenes } from './gallery/stall';
 import { createUi } from './index';
 import { createMockStore, type MockStore } from './mock/store';
 import { mockArt } from './mock/art';
@@ -24,7 +25,7 @@ export type GameState = (name?: string, extra?: Partial<ClientState>) => Partial
 const game = (name = 'Messi', extra: Partial<ClientState> = {}): Partial<ClientState> => ({
   screen: 'game', me: characterFor(name), map: MAP, party: PARTY, clan: CLAN, quests: QUESTS, chat: CHAT, ping: 38, ...extra,
 });
-const win = (w: Partial<ClientState['windows']>): ClientState['windows'] => ({ inventory: false, skills: false, stats: false, quests: false, party: false, clan: false, map: false, settings: false, chatFull: false, court: false, rivals: false, card: false, keys: false, ...w });
+const win = (w: Partial<ClientState['windows']>): ClientState['windows'] => ({ inventory: false, skills: false, stats: false, quests: false, party: false, clan: false, map: false, settings: false, chatFull: false, court: false, rivals: false, card: false, keys: false, stall: false, visit: false, market: false, ...w });
 
 function snapshot(st: MockStore, statuses: PlayerSnap['statuses'] = []) {
   const mk = (id: string, name: string, x: number, y: number, rank: Rank, extra: Partial<PlayerSnap> = {}): PlayerSnap => ({ id, name, x, y, vx: 0, vy: 0, facing: 1, anim: 'idle', hp: 100, maxHp: 100, mp: 1, maxMp: 1, level: 30, rank, rankPower: 50, jobTitle: '', statuses: [], lastInputSeq: 0, ...extra });
@@ -91,7 +92,7 @@ const SCENES: Record<string, Scene> = {
   'adv-skills': { title: 'Advancement: skills page', group: 'Advancement', initial: game('Messi'), run(st) { adv(st, 'Messi', 'up', 'A', 'S'); setTimeout(() => { press(' '); press(' '); press('Enter'); }, 300); } },
 };
 
-Object.assign(SCENES, ...[heraldScenes, bondScenes, rivalScenes, courtScenes, cardScenes].map((f) => f(game)));
+Object.assign(SCENES, ...[heraldScenes, bondScenes, rivalScenes, courtScenes, cardScenes, stallScenes].map((f) => f(game)));
 
 function adv(st: MockStore, name: string, change: 'up' | 'down' | 'none', a: Rank, b: Rank) {
   const ch = characterFor(name);

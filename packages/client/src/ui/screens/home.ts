@@ -34,6 +34,7 @@ export function goHome(ctx: Ctx): void {
   ctx.store.set({
     screen: 'home', me: null, myId: null, map: null, party: null, clan: null, quests: [], chat: [], dialog: null, trade: null,
     invites: [], advancement: null, targetInfo: null, worldEvent: null, reveal: null, windows,
+    stalls: null, myStall: null, plot: null, stallView: null, stallHint: null, market: null,
   });
 }
 

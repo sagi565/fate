@@ -31,6 +31,8 @@ const brineholm = new MapBuilder(672)
   .rope(1390, 2, 4)
   .portal('p_town', 80, 0, 'town_hearthmere', 'p_port', 'Hearthmere')
   .portal('p_coast', 2720, 0, 'saltwind_coast', 'p_port', 'Saltwind Coast')
+  .portal('p_market', 480, 0, 'town_market', 'p_port', 'Gildmarket')
+  .plot(0, 1040, 1170, 1940, 2320, 2450, 2580)
   .npc({ id: 'npc_port_apothecary', name: 'Brinewife Odda', x: 330, role: 'shop',
     lines: ['Salt cures most things. For the rest, there is this.'],
     look: { outfit: 'apron', headwear: 'headband', hairStyle: 11, accessory: 'necklace', palette: { primary: '#2f7f86', secondary: '#f2ead6', hair: '#c9ccd0' } } })

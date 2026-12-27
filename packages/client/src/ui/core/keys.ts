@@ -29,6 +29,7 @@ export const ACTION_INFO: Record<Action, ActionInfo> = {
   'win:stats': info('Character', 'Hero', 'shield', WIN), 'win:inventory': info('Inventory', 'Bag', 'bag', WIN), 'win:skills': info('Skills', 'Skills', 'book', WIN),
   'win:quests': info('Quests', 'Quests', 'scroll', WIN), 'win:party': info('Party', 'Party', 'heart', WIN), 'win:clan': info('Clan', 'Clan', 'crown', WIN),
   'win:court': info('Court', 'Court', 'helmet', WIN), 'win:rivals': info('Fated Rivals', 'Rivals', 'sword', WIN), 'win:card': info('Fate Card', 'Card', 'card', WIN),
+  'win:market': info('Market', 'Market', 'coin', WIN), 'win:stall': info('My Shop', 'Shop', 'shop', WIN),
   'win:map': info('World Map', 'Map', 'eye', WIN), 'win:keys': info('Key settings', 'Keys', 'keyboard', WIN), 'win:settings': info('Settings', 'Settings', 'gear', WIN),
   ...Object.fromEntries(Array.from({ length: SLOTS }, (_, i) => [`slot:${i}`, info(`Hotbar slot ${i + 1}`, `Slot ${i + 1}`, '+', '#8d86a3')])),
 };

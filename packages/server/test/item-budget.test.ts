@@ -1,7 +1,7 @@
 // "A better name means better everything": no item may let a lower rank catch up.
 import { describe, expect, it } from 'vitest';
 import { RANKS, RANK_DAMAGE_BASE, RANK_INDEX, type Archetype, type ItemDef, type ItemSlot, type NameGenome, type Rank, type Stats } from '@fate/shared';
-import { ITEMS, WEAPON_KINDS, getItem } from '../src/content/items';
+import { FOUND_GEAR, ITEMS, WEAPON_KINDS, getItem } from '../src/content/items';
 import { statBudget, statCost, type StatName } from '../src/content/budget';
 import { ACCESSORY_SPECS, REGALIA_ACCESSORIES, THEMED_ARMOR, THEMED_WEAPONS } from '../src/content/wearables';
 import { autoAllocate, computeDerived, initialStats, isMagicUser } from '../src/core/character';
@@ -33,7 +33,7 @@ describe('item budget', () => {
 
   it('every alternative spends its tier’s budget: never more, and not noticeably less', () => {
     const alternatives = equip.filter((i) => !isStandard(i) && standardOf(i));
-    expect(alternatives.length).toBe(ACCESSORY_SPECS.length + THEMED_ARMOR.length + THEMED_WEAPONS.length);
+    expect(alternatives.length).toBe(ACCESSORY_SPECS.length + THEMED_ARMOR.length + THEMED_WEAPONS.length + FOUND_GEAR.length);
     for (const i of alternatives) {
       const budget = statBudget(standardOf(i)!.stats);
       expect(statCost(i.stats), i.id).toBeLessThanOrEqual(budget + 1e-6);

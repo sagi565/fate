@@ -53,7 +53,8 @@ async function start(): Promise<void> {
     fps: { target: 60, smoothStep: false },
     scale: { mode: Phaser.Scale.NONE, autoRound: true },
     render: { powerPreference: 'high-performance', clearBeforeRender: true, mipmapFilter: '' },
-    input: { activePointers: 2 },
+    // windowEvents off: a click on a DOM window must not also hit the person or shop behind it
+    input: { activePointers: 2, windowEvents: false },
     audio: { noAudio: true }, // all sound is WebAudio in src/audio (T9)
     scene: [BootScene, WorldScene],
   });

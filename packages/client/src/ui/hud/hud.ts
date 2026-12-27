@@ -142,7 +142,7 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
   };
 
   // ---------------- menu dock ----------------
-  const DOCK = ['stats', 'inventory', 'skills', 'quests', 'party', 'clan', 'court', 'rivals', 'card', 'map', 'keys', 'settings'] as const;
+  const DOCK = ['stats', 'inventory', 'skills', 'quests', 'party', 'clan', 'court', 'rivals', 'card', 'stall', 'market', 'map', 'keys', 'settings'] as const;
   const dockTip = (label: string, a: Action) => h('div', { class: 'f-tipc f-tip-mini' }, label, keymap.label(a) ? h('span', { class: 'f-key' }, keymap.label(a)) : null);
   const dockBtns = new Map<WinId, HTMLElement>();
   const dock = h('div', { class: 'f-dock' }, DOCK.map((id) => {
@@ -356,6 +356,8 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
     }
     g.fillStyle = '#ffd84a';
     for (const n of map.npcs) dot(X(n.x), Y(n.y) - 2, 1.15);
+    g.fillStyle = '#ff9f6a';
+    for (const p of map.plots ?? []) if (s.stalls?.signs.some((q) => q.plotId === p.id)) g.fillRect(X(p.x) - 1.4, Y(p.y) - 3, 2.8, 2.4);
     const partyIds = new Set(s.party?.members.map((m) => m.id) ?? []);
     for (const p of players) {
       if (p.id === s.myId) continue;

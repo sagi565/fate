@@ -394,6 +394,7 @@ const ROLE_MARK: Partial<Record<NpcDef['role'], { glyph: string; color: string }
   quest: { glyph: '!', color: '#ffd84a' },
   job: { glyph: '✦', color: '#9fd6ff' },
   shop: { glyph: '◆', color: '#7cf08a' },
+  market: { glyph: '⚖', color: '#ffd84a' },
   bounty: { glyph: '☠', color: '#ff8a6a' },
   clan: { glyph: '⚑', color: '#c8a0ff' },
 };

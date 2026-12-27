@@ -87,25 +87,27 @@ export const REGALIA_ACCESSORIES: RegaliaSpec[] = [
     description: 'One golden thread, knotted once. Everyone you will ever meet is somewhere along it.' },
 ];
 
-export interface GearSpec { id: string; name: string; tier: Tier; slot: ArmorSlot; shares: StatLine; description: string }
+export interface GearSpec { id: string; name: string; tier: Tier; slot: ArmorSlot; shares: StatLine; description: string;
+  /** who it can drop for (any match) */
+  fit: NonNullable<ItemDef['fit']> }
 export const THEMED_ARMOR: GearSpec[] = [
-  { id: 'arm_helmet_harvest_cowl', name: 'Harvest Cowl', slot: 'helmet', tier: 2, shares: { def: 5, fte: 2, hp: 4 }, description: 'Dyed with walnut and the last warm day of the year.' },
-  { id: 'arm_helmet_diver', name: "Pearl Diver's Helm", slot: 'helmet', tier: 3, shares: { def: 5, vit: 2, hp: 3, mp: 2 }, description: 'Copper, one window, and a very long breath.' },
-  { id: 'arm_helmet_gravewarden', name: "Gravewarden's Hood", slot: 'helmet', tier: 3, shares: { def: 6, matk: 2, mp: 2 }, description: 'Grave silk lets you hear footsteps that stopped long ago.' },
-  { id: 'arm_helmet_pressure', name: 'Pressure Helm', slot: 'helmet', tier: 4, shares: { def: 6, pow: 3, hp: 3 }, description: 'The gauge on the brow rises with your temper.' },
-  { id: 'arm_helmet_stargazer', name: 'Stargazer Diadem', slot: 'helmet', tier: 5, shares: { def: 5, mnd: 4, fte: 1, mp: 4 }, description: 'A thin silver arc with a gap left open for the right star.' },
+  { id: 'arm_helmet_harvest_cowl', name: 'Harvest Cowl', slot: 'helmet', tier: 2, shares: { def: 5, fte: 2, hp: 4 }, description: 'Dyed with walnut and the last warm day of the year.', fit: { elements: ['nature', 'earth'], archetypes: ['ordinary', 'ranger'] } },
+  { id: 'arm_helmet_diver', name: "Pearl Diver's Helm", slot: 'helmet', tier: 3, shares: { def: 5, vit: 2, hp: 3, mp: 2 }, description: 'Copper, one window, and a very long breath.', fit: { elements: ['water'], archetypes: ['pirate'] } },
+  { id: 'arm_helmet_gravewarden', name: "Gravewarden's Hood", slot: 'helmet', tier: 3, shares: { def: 6, matk: 2, mp: 2 }, description: 'Grave silk lets you hear footsteps that stopped long ago.', fit: { elements: ['dark', 'spirit'], archetypes: ['reaper', 'summoner'] } },
+  { id: 'arm_helmet_pressure', name: 'Pressure Helm', slot: 'helmet', tier: 4, shares: { def: 6, pow: 3, hp: 3 }, description: 'The gauge on the brow rises with your temper.', fit: { elements: ['metal', 'fire'], archetypes: ['artisan', 'warlord'] } },
+  { id: 'arm_helmet_stargazer', name: 'Stargazer Diadem', slot: 'helmet', tier: 5, shares: { def: 5, mnd: 4, fte: 1, mp: 4 }, description: 'A thin silver arc with a gap left open for the right star.', fit: { elements: ['light', 'void'], archetypes: ['celestial', 'sage', 'mage'] } },
 
-  { id: 'arm_armor_fieldhand', name: "Fieldhand's Longcoat", slot: 'armor', tier: 2, shares: { def: 6, agi: 1, hp: 4 }, description: 'Russet wool, deep pockets, and a smell of apples.' },
-  { id: 'arm_armor_coralmail', name: 'Coralmail', slot: 'armor', tier: 3, shares: { def: 5, mnd: 1, hp: 5 }, description: 'Temple divers grew it, link by patient link.' },
-  { id: 'arm_armor_boilerplate', name: 'Boilerplate', slot: 'armor', tier: 4, shares: { def: 7, pow: 1, hp: 4 }, description: 'Rated for forty atmospheres and one bad day.' },
-  { id: 'arm_armor_astral', name: 'Mantle of the Ninth House', slot: 'armor', tier: 5, shares: { def: 5, mnd: 1, hp: 4, mp: 3 }, description: 'The constellations on the lining are correct. For tomorrow.' },
+  { id: 'arm_armor_fieldhand', name: "Fieldhand's Longcoat", slot: 'armor', tier: 2, shares: { def: 6, agi: 1, hp: 4 }, description: 'Russet wool, deep pockets, and a smell of apples.', fit: { elements: ['nature', 'earth'], archetypes: ['ordinary', 'chef', 'ranger'] } },
+  { id: 'arm_armor_coralmail', name: 'Coralmail', slot: 'armor', tier: 3, shares: { def: 5, mnd: 1, hp: 5 }, description: 'Temple divers grew it, link by patient link.', fit: { elements: ['water'], archetypes: ['pirate', 'beast'] } },
+  { id: 'arm_armor_boilerplate', name: 'Boilerplate', slot: 'armor', tier: 4, shares: { def: 7, pow: 1, hp: 4 }, description: 'Rated for forty atmospheres and one bad day.', fit: { elements: ['metal', 'fire'], archetypes: ['artisan', 'knight', 'warlord'] } },
+  { id: 'arm_armor_astral', name: 'Mantle of the Ninth House', slot: 'armor', tier: 5, shares: { def: 5, mnd: 1, hp: 4, mp: 3 }, description: 'The constellations on the lining are correct. For tomorrow.', fit: { elements: ['light', 'void'], archetypes: ['celestial', 'mage', 'summoner'] } },
 
-  { id: 'arm_gloves_kelp', name: 'Kelpwoven Grips', slot: 'gloves', tier: 3, shares: { def: 4, agi: 4, atk: 4 }, description: 'Wet rope, wet hilt, wet stone: nothing slips.' },
-  { id: 'arm_gloves_piston', name: 'Piston Gauntlets', slot: 'gloves', tier: 4, shares: { atk: 7, def: 3, vit: 2 }, description: 'Your punch arrives, and then the second half of it arrives.' },
+  { id: 'arm_gloves_kelp', name: 'Kelpwoven Grips', slot: 'gloves', tier: 3, shares: { def: 4, agi: 4, atk: 4 }, description: 'Wet rope, wet hilt, wet stone: nothing slips.', fit: { elements: ['water'], archetypes: ['pirate', 'striker'] } },
+  { id: 'arm_gloves_piston', name: 'Piston Gauntlets', slot: 'gloves', tier: 4, shares: { atk: 7, def: 3, vit: 2 }, description: 'Your punch arrives, and then the second half of it arrives.', fit: { elements: ['metal', 'lightning'], archetypes: ['brawler', 'glitch', 'artisan'] } },
 
-  { id: 'arm_boots_tidewalker', name: 'Tidewalkers', slot: 'boots', tier: 3, shares: { vit: 2, def: 5, agi: 3, hp: 1 }, description: 'They leave wet footprints, even in the desert.' },
-  { id: 'arm_boots_stormstride', name: 'Stormstride Boots', slot: 'boots', tier: 4, shares: { agi: 5, def: 4, atk: 2 }, description: 'Copper heels. Do not run in long grass.' },
-  { id: 'arm_boots_comet', name: 'Comet Treads', slot: 'boots', tier: 5, shares: { agi: 5, fte: 2, def: 5 }, description: 'Each step cools behind you with a quiet tick.' },
+  { id: 'arm_boots_tidewalker', name: 'Tidewalkers', slot: 'boots', tier: 3, shares: { vit: 2, def: 5, agi: 3, hp: 1 }, description: 'They leave wet footprints, even in the desert.', fit: { elements: ['water'], archetypes: ['pirate', 'monk'] } },
+  { id: 'arm_boots_stormstride', name: 'Stormstride Boots', slot: 'boots', tier: 4, shares: { agi: 5, def: 4, atk: 2 }, description: 'Copper heels. Do not run in long grass.', fit: { elements: ['lightning', 'wind'], archetypes: ['ninja', 'striker'] } },
+  { id: 'arm_boots_comet', name: 'Comet Treads', slot: 'boots', tier: 5, shares: { agi: 5, fte: 2, def: 5 }, description: 'Each step cools behind you with a quiet tick.', fit: { elements: ['void', 'fire', 'light'], archetypes: ['trickster', 'bard'] } },
 ];
 
 /** `edge`: share of the standard weapon's attack it keeps (never above 1). The rest of the budget goes to `shares`. */

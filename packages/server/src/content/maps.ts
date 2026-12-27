@@ -7,6 +7,7 @@
 // ============================================================================
 import type { MapDef, Rank } from '@fate/shared';
 import { MapBuilder } from './mapBuilder';
+import { MARKET_MAPS } from './maps-market';
 import { WILD_MAPS } from './maps-wild';
 import { ARCANE_MAPS } from './maps-arcane';
 
@@ -36,6 +37,8 @@ const hearthmere = new MapBuilder(672)
   .portal('p_contested', 2000, 0, 'shattered_march', 'p_town', 'The Shattered March')
   .portal('p_port', 380, 2, 'port_brineholm', 'p_town', 'Port Brineholm')
   .portal('p_spire', 1300, 4, 'upper_spire', 'p_town', 'Upper Spire', 'A')
+  .portal('p_market', 920, 0, 'town_market', 'p_town', 'Gildmarket')
+  .plot(1, 300, 420, 1550, 1670).plot(3, 1225, 1370)
   .npc({ id: 'npc_apothecary', name: 'Mira the Apothecary', x: 340, role: 'shop', shopItems: POTIONS,
     lines: ['Red for the body, blue for the mind. Gold for when you are about to do something foolish.'],
     look: { outfit: 'apron', headwear: 'hat', hairStyle: 4, palette: { primary: '#7a4a8a', secondary: '#e8d8c0', hair: '#c46a3a' } } })
@@ -299,6 +302,7 @@ export const MAPS: MapDef[] = [
   fatedRing.build({ id: FATED_ARENA_ID, name: 'The Fated Ring', biome: 'palace', width: 1600, height: 772, levelRange: [1, 200], music: 'pvp_arena', pvp: 'arena', stage: true }),
   ...WILD_MAPS,
   ...ARCANE_MAPS,
+  ...MARKET_MAPS,
 ];
 
 export const MAP_INDEX: ReadonlyMap<string, MapDef> = new Map(MAPS.map((m) => [m.id, m]));
