@@ -8,6 +8,7 @@ import { h, Scope, replace, cx, text } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { nameSpan } from '../core/widgets';
 import { settings } from '../core/settings';
+import { keymap } from '../../core/keymap';
 
 type Chan = 'all' | 'map' | 'world' | 'party' | 'clan' | 'whisper';
 type SendChan = Exclude<Chan, 'all'>;
@@ -145,7 +146,7 @@ export function createChat(ctx: Ctx): { el: HTMLElement; update(s: ClientState, 
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     if (e.key === 'Enter' && !ctx.s().dialog) { e.preventDefault(); input.focus(); bump(); }
-    else if (e.key === '/') { e.preventDefault(); input.focus(); input.value = '/'; input.dispatchEvent(new Event('input')); }
+    else if (e.key === '/' && !keymap.hit(e)) { e.preventDefault(); input.focus(); input.value = '/'; input.dispatchEvent(new Event('input')); }
   });
   const onPrefill = (e: Event) => {
     const d = (e as CustomEvent<{ whisper?: string; text?: string }>).detail;

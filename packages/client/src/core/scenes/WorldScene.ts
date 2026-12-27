@@ -22,6 +22,7 @@ import { BondFx } from '../world/bondFx';
 import { DropEntity, MobEntity, NpcEntity, PlayerEntity, type BodyAnim, type FrameInfo } from '../world/entities';
 import { poseAnimFor } from '../../fx/style';
 import { Keyboard, type Action } from '../world/input';
+import { keymap, refOf, slotOf, type Bind } from '../keymap';
 import { SnapshotClock } from '../world/interp';
 import { Predictor } from '../world/prediction';
 import { Soundscape } from '../world/soundscape';
@@ -79,7 +80,7 @@ export class WorldScene extends Phaser.Scene {
   private nextAttackAt = 0;
   /** When the body is back on guard after a free attack, and the attack pressed while it was not. */
   private swingAt = 0;
-  private queuedSlot = -1;
+  private queued: Bind | null = null;
   private override: { anim: BodyAnim; until: number } | null = null;
   private dead = false;
   /** Last mouse position in canvas (screen) px. */
@@ -115,7 +116,7 @@ export class WorldScene extends Phaser.Scene {
     cam.setBackgroundColor('#07060c');
 
     this.keyboard = new Keyboard(() => safe(() => mods.ui.isTyping(), false));
-    // The real UI (T8) binds I/K/J/L/P/G/M itself; core only does it for the placeholder UI.
+    // The real UI (T8) handles the window keys itself; core only does it for the placeholder UI.
     this.keyboard.handleWindows = !mods.real.ui;
     this.director = new CameraDirector(cam);
     this.dust = new Dust(this);
@@ -511,7 +512,7 @@ export class WorldScene extends Phaser.Scene {
         case 'pickup': this.pickup(now); break;
         case 'up': this.tryPortal(); break;
         case 'bond': this.bondStrike(s); break;
-        case 'hotbar': this.useHotbar(a.slot, now); break;
+        case 'use': this.useBind(a.bind, now); break;
       }
     }
   }
@@ -568,18 +569,24 @@ export class WorldScene extends Phaser.Scene {
     this.fadeOut();
   }
 
-  private useHotbar(slot: number, now: number): void {
+  /** The skill or item behind a bind: whatever its hotbar slot holds, or what sits straight on the key. */
+  private useRef(s: ClientState, bind: Bind): string | null {
+    const slot = slotOf(bind);
+    return slot >= 0 ? s.me?.hotbar[slot] ?? null : refOf(bind);
+  }
+
+  private useBind(bind: Bind, now: number): void {
     const { store } = this.ctx;
     const me = store.get().me;
     if (!me) return;
-    const ref = me.hotbar[slot];
+    const ref = this.useRef(store.get(), bind);
     if (!ref) return;
     const skill = me.skills.find((k) => k.id === ref);
     if (skill) {
       if (skill.kind === 'passive') return;
       if (isFree(skill)) {
         // pressed a moment early: it comes out as soon as the last swing ends
-        if (now < this.swingAt) { this.queuedSlot = slot; return; }
+        if (now < this.swingAt) { this.queued = bind; return; }
         this.swingAt = now + swingMs(skill);
         this.nextAttackAt = Math.max(this.nextAttackAt, this.swingAt);
       }
@@ -699,13 +706,14 @@ export class WorldScene extends Phaser.Scene {
 
     // Free attacks chain: the one pressed early comes out next, and a held key repeats it.
     if (controlsLive && now >= this.swingAt && this.canAct(s)) {
-      const slot = this.queuedSlot >= 0 ? this.queuedSlot : kb.heldSlot;
-      this.queuedSlot = -1;
-      const held = slot >= 0 ? s.me?.skills.find((k) => k.id === s.me!.hotbar[slot]) : undefined;
-      if (held && isFree(held)) this.useHotbar(slot, now);
+      const bind = this.queued ?? kb.heldUse;
+      this.queued = null;
+      const ref = bind && this.useRef(s, bind);
+      const held = ref ? s.me?.skills.find((k) => k.id === ref) : undefined;
+      if (bind && held && isFree(held)) this.useBind(bind, now);
     }
-    // Held Z keeps swinging.
-    if (controlsLive && kb.isDown('KeyZ') && now >= this.nextAttackAt && this.canAct(s)) this.basicAttack(now);
+    // Holding the attack key keeps swinging.
+    if (controlsLive && kb.isDown('attack') && now >= this.nextAttackAt && this.canAct(s)) this.basicAttack(now);
 
     if (controls.left !== controls.right && pred.body.rope < 0) this.facing = controls.left ? -1 : 1;
 
@@ -912,7 +920,7 @@ export class WorldScene extends Phaser.Scene {
       }).setOrigin(0.5).setResolution(textResolution());
       this.pinned.push(this.add.container(0, 0, [this.respawnHint]).setScrollFactor(0).setDepth(2000));
     }
-    this.respawnHint.setText('Fate is not done with you.\n[SPACE] Rise again');
+    this.respawnHint.setText('Fate is not done with you.\n[' + (keymap.label('jump') || 'JUMP').toUpperCase() + '] Rise again');
     // The real UI (T8) has its own death overlay with a respawn button.
     this.respawnHint.setVisible(dead && !this.ctx.mods.real.ui).setAlpha(0);
     this.respawnHint.setData('since', this.time.now);

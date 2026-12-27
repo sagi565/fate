@@ -25,7 +25,9 @@ import { sanitizeDesign } from '@fate/name-engine';
 import { artKitFor, knownKitFor, pathExample, planJob, readArtPath } from '@fate/skill-forge';
 import { RANK_CLASS_NAME, RANK_ULTIMATES, hash64 } from '@fate/shared';
 import type { KeyValueStore } from '../core/system';
-import { AiGate, LruCache, memoryKv, withDeadline, type AiKv, type AiPriority } from './limits';
+import { AiHealth, QUOTA_REST_MS } from './health';
+import { BadJsonError, ProviderError } from './openai';
+import { AiGate, LruCache, RateBudget, memoryKv, withDeadline, type AiKv, type AiPriority } from './limits';
 import {
   ART_PATH_SCHEMA, CONCEPT_SCHEMA, DESIGN_ARTS_BRIEF, DESIGN_LOOK_BRIEF, LOOK_DESIGN_SCHEMA, DIRECT_EVENT_BRIEF, EVENT_DECISION_SCHEMA, IDEATE_SKILLS_BRIEF, JUDGE_NAME_BRIEF, NPC_LINE_BRIEF,
   NPC_LINE_SCHEMA, QUEST_DRAFT_SCHEMA, SKILL_IDEAS_SCHEMA, WRITE_QUEST_BRIEF, withDoes,
@@ -50,16 +52,21 @@ export type AiMethod = 'designArts' | 'judgeName' | 'ideateSkills' | 'directEven
 interface MethodSpec {
   tier: ModelTier;
   timeoutMs: number;
-  retries: 0 | 1;
+  retries: 0 | 1 | 2;
   priority: AiPriority;
   maxTokens: number;
+  /** Longest single attempt; an answer that is cut off or cannot be played is asked for again as long as there are retries. */
+  attemptMs?: number;
   /** LRU lifetime; persistent methods also write through to the KV */
   ttlMs: number;
   persist: boolean;
 }
 
+/** npcLine and directEvent together; without an answer the game's own lines and events serve. */
+const SMALL_TALK_PER_DAY = 60;
+
 const SPECS: Record<AiMethod, MethodSpec> = {
-  judgeName: { tier: 'fast', timeoutMs: 4000, retries: 0, priority: 'high', maxTokens: 600, ttlMs: 24 * 3600_000, persist: true },
+  judgeName: { tier: 'fast', timeoutMs: 9000, attemptMs: 4500, retries: 1, priority: 'high', maxTokens: 600, ttlMs: 24 * 3600_000, persist: true },
   ideateSkills: { tier: 'smart', timeoutMs: 6000, retries: 0, priority: 'high', maxTokens: 2500, ttlMs: 24 * 3600_000, persist: true },
   directEvent: { tier: 'fast', timeoutMs: 5000, retries: 1, priority: 'normal', maxTokens: 900, ttlMs: 90_000, persist: false },
   writeQuest: { tier: 'smart', timeoutMs: 6000, retries: 1, priority: 'normal', maxTokens: 1200, ttlMs: 6 * 3600_000, persist: true },
@@ -67,8 +74,8 @@ const SPECS: Record<AiMethod, MethodSpec> = {
   // background work nobody waits for; the legend system stores the answers itself
   relateNames: { tier: 'smart', timeoutMs: 20_000, retries: 1, priority: 'low', maxTokens: 3200, ttlMs: 3600_000, persist: false },
   pickRivals: { tier: 'smart', timeoutMs: 20_000, retries: 1, priority: 'low', maxTokens: 900, ttlMs: 3600_000, persist: false },
-  // the whole path of a character in one answer, on the model with the larger free quota; waits in the background
-  designArts: { tier: 'fast', timeoutMs: 25_000, retries: 1, priority: 'normal', maxTokens: 5000, ttlMs: 24 * 3600_000, persist: true },
+  // the whole path of a character in one answer, on the model with the larger free quota; a birth waits for it
+  designArts: { tier: 'fast', timeoutMs: 48_000, attemptMs: 22_000, retries: 2, priority: 'high', maxTokens: 8000, ttlMs: 24 * 3600_000, persist: true },
   designLook: { tier: 'fast', timeoutMs: 3900, retries: 0, priority: 'high', maxTokens: 900, ttlMs: 24 * 3600_000, persist: true },
 };
 
@@ -153,6 +160,22 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
   let kv: AiKv = opts.kv ?? memoryKv();
   const stats = { calls: 0, cacheHits: 0, failures: 0, timeouts: 0, refused: 0, budgetDenied: 0 };
 
+  /** A failed call on the model every new character needs. Being asked to slow down for a minute is no failure. */
+  function doubt(err: unknown): void {
+    const rest = chain?.restMs('fast') ?? 0;
+    const slowDown = err instanceof ProviderError && err.status === 429;
+    const notAsked = !!chain && err instanceof Error && err.message.startsWith('all AI providers');
+    if (rest > QUOTA_REST_MS || (!slowDown && !notAsked)) health.failed(rest);
+  }
+  /** Small talk shares the daily quota the whole game stands on, so it only gets a slice of it. */
+  const smallTalk = new RateBudget(0, SMALL_TALK_PER_DAY, now);
+  const health = new AiHealth(now, kv, async () => {
+    try {
+      await withDeadline(10_000, (signal) => transport!.callJson({ tier: 'fast', brief: 'Answer with ok set to true.', user: '{}', schema: { type: 'object', additionalProperties: false, required: ['ok'], properties: { ok: { type: 'boolean' } } }, maxTokens: 60 }, signal, 10_000));
+      health.answered();
+    } catch (err) { if (err instanceof BadJsonError) health.answered(); else doubt(err); }
+  }, log);
+
   async function run<T>(method: AiMethod, key: string, user: unknown, sanitize: (raw: unknown) => T | null): Promise<T | null> {
     if (!transport || !online) return null;
     const spec = SPECS[method];
@@ -173,6 +196,8 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
     const pending = inflight.get(cacheKey);
     if (pending) return (await pending) as T | null;
 
+    if ((method === 'npcLine' || method === 'directEvent') && chain && !smallTalk.take()) { stats.budgetDenied++; return null; }
+
     const job = (async (): Promise<T | null> => {
       const timeoutMs = opts.timeouts?.[method] ?? spec.timeoutMs;
       const deadline = now() + timeoutMs;
@@ -181,26 +206,34 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
       try {
         const req = { tier: spec.tier, brief: BRIEF[method], user: JSON.stringify(user), schema: SCHEMA[method], maxTokens: spec.maxTokens };
         for (let attempt = 0; ; attempt++) {
+          // an overloaded provider is left alone for some seconds: somebody is waiting for this answer, so wait too
+          const rest = spec.attemptMs && chain ? chain.restMs(spec.tier) : 0;
+          if (rest > 0 && rest < deadline - now() - 8000) await new Promise((r) => setTimeout(r, rest + 20));
           const left = deadline - now();
           if (left < 250) throw new Error('timeout');
           stats.calls++;
           try {
-            const raw = await withDeadline(left, (signal) => transport.callJson(req, signal, left));
+            const ms = Math.min(left, spec.attemptMs ?? left);
+            const raw = await withDeadline(ms, (signal) => transport.callJson(req, signal, ms));
+            if (spec.tier === 'fast') health.answered();
             if (raw === null) { stats.refused++; coolDown.set(cacheKey, now() + 10 * 60_000); return null; }
             const value = sanitize(raw);
+            if (value === null && spec.attemptMs && attempt < spec.retries && deadline - now() > 4000) { log(method, `${key}: answer cannot be played, asking again`); continue; }
             if (value === null) { stats.failures++; coolDown.set(cacheKey, now() + 30_000); return null; }
             lru.set(cacheKey, value, spec.ttlMs);
             if (spec.persist) kv.set(cacheKey, JSON.stringify(value));
             return value;
           } catch (err) {
-            const retry = err instanceof RetryableAiError && attempt < spec.retries && deadline - now() > 1500;
+            const cut = err instanceof BadJsonError, late = err instanceof Error && err.message === 'timeout';
+            if (spec.tier === 'fast') { if (cut) health.answered(); else doubt(err); }
+            const retry = (err instanceof RetryableAiError || (!!spec.attemptMs && (cut || late))) && attempt < spec.retries && deadline - now() > 1500;
             if (!retry) throw err;
           }
         }
       } catch (err) {
         const timedOut = err instanceof Error && err.message === 'timeout';
         if (timedOut) stats.timeouts++; else stats.failures++;
-        coolDown.set(cacheKey, now() + (timedOut ? 20_000 : 60_000));
+        coolDown.set(cacheKey, now() + (spec.attemptMs ? 5000 : timedOut ? 20_000 : 60_000));
         if (!timedOut) log(method, 'failed:', err instanceof Error ? err.message : err);
         return null;
       } finally {
@@ -214,7 +247,9 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
   return {
     online,
 
-    attachStorage(store) { kv = store; },
+    attachStorage(store) { kv = store; health.attach(store); },
+    state: () => (online ? health.state() : { up: false }),
+    pulse() { if (online) health.pulse(); },
 
     stats: () => ({
       online, models: transport?.models ?? { smart: 'offline', fast: 'offline' },
@@ -256,15 +291,17 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
     designArts(ask: ArtAsk): Promise<ArtPath | null> {
       const g = ask.genome, known = knownKitFor(g);
       const payload = {
-        name: g.display, meaning: g.concept, tags: g.tags.slice(0, 8), temperament: g.temperament,
-        drawnWith: { inHand: g.appearance.weapon, colours: [g.palette.primary, g.palette.accent] },
+        name: g.display, rank: ask.rank ?? g.birthRank,
+        ...(g.tags.includes('unwritten') ? { meaning: 'not in our dictionary: decide yourself what this word means or sounds like' } : { meaning: g.concept, tags: g.tags.slice(0, 8) }),
+        temperament: g.temperament,
+        drawnWith: { ...(g.tags.some((t) => t === 'unwritten' || t === 'given_name') ? {} : { inHand: g.appearance.weapon }), colours: [g.palette.primary, g.palette.accent] },
         next: ask.nextJob + 1,
         ...(ask.held.length ? { holds: ask.held.slice(-14) } : {}),
         ...(ask.deeds ? { deeds: topDeeds(ask.deeds) } : {}),
         ...(known ? { reference: withDoes(pathExample(known)) } : {}),
       };
       // the newborn's path belongs to the name; a later one also to how this character has played
-      const key = ask.nextJob ? `${g.canonical}:${ask.nextJob}:${topDeeds(ask.deeds ?? ({} as DeedVector)).join('+')}` : g.canonical;
+      const key = ask.nextJob ? `v2:${g.canonical}:${ask.rank ?? g.birthRank}:${ask.nextJob}:${topDeeds(ask.deeds ?? ({} as DeedVector)).join('+')}` : `v2:${g.canonical}`;
       return run('designArts', key, payload, (raw) => (anyPorn(raw) ? null : readStoredPath(raw) ?? readArtPath(raw, g.display)));
     },
 

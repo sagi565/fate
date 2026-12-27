@@ -7,7 +7,7 @@ import { button, emptyState, sectionTitle } from '../core/widgets';
 import { half, isLive, localHour, roleOf, serverNow, untilText } from '../overlays/rivalry-kit';
 
 export const rivalsWindow: WinDef = {
-  id: 'rivals', title: 'Fated Rivals', glyph: 'sword', key: 'V', width: 260,
+  id: 'rivals', title: 'Fated Rivals', glyph: 'sword', width: 260,
   pos: (vw, vh) => ({ x: Math.round(vw / 2 - 130), y: Math.round(Math.max(20, vh / 2 - 140)) }),
   build(ctx, body) {
     const scope = new Scope();

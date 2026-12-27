@@ -1,10 +1,13 @@
-// Pointer-based drag & drop (skills/items -> hotbar, hotbar -> outside to clear).
+// Pointer-based drag & drop (skills/items -> hotbar or keyboard, hotbar/keys -> outside to clear).
+import type { Bind } from '../../core/keymap';
 import { h } from './dom';
 
 export type DragPayload =
   | { kind: 'skill'; ref: string }
   | { kind: 'item'; ref: string; uid: string }
-  | { kind: 'hotbar'; ref: string; slot: number };
+  | { kind: 'hotbar'; ref: string; slot: number }
+  /** anything that can sit on a key; `code` is the key it was picked up from */
+  | { kind: 'bind'; bind: Bind; code: string | null };
 
 export interface DropEventDetail { payload: DragPayload; target: HTMLElement }
 

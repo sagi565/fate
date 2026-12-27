@@ -72,7 +72,7 @@ describe('a character with a path of their own', () => {
       const arts = pathOf(owner, name, 'My '), g = { ...analyzeName(name), arts };
       const { skills, fresh, titles } = play(g, rank);
       fresh.forEach((f, j) => {
-        expect(f.filter((s) => s.kind !== 'passive').map((s) => s.name)).toEqual(arts.jobs[j]!.map((m) => m.name));
+        expect(f.filter((s) => s.kind !== 'passive').map((s) => s.name)).toEqual([...(j === 1 ? [arts.jobs[0]![1]!] : []), ...(j ? arts.jobs[j]! : [arts.jobs[0]![0]!])].map((m) => m.name));
         expect(f.length).toBeLessThanOrEqual(3); expect(f.some(isFree)).toBe(true); expect(titles[j]).toContain(arts.titles[j]!);
       });
       for (const s of skills) expect(skillCost(s), s.name).toBeLessThanOrEqual(s.budget + 1e-6);

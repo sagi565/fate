@@ -78,7 +78,7 @@ Contracts: packages/shared/src/*.ts, packages/server/src/core/system.ts, package
 - **Skill forge with AI**: T2 exports `forgeJob(input, ideas?: SkillIdea[])`; T3 asks `ctx.ai.ideateSkills(input)`
   first (with timeout) and passes the ideas; null → procedural.
 - **Server port** 2567, websocket path `/ws`. Vite dev server 5173 proxies `/ws`.
-- **Client keys**: arrows move/climb, Space jump, Z basic attack, X pickup, Up on portal = enter,
+- **Client keys** (defaults; players can move them, so read `core/keymap.ts` and never compare `e.key` for a game action): arrows move/climb, Space jump, Z basic attack, X pickup, Up on portal = enter,
   1..0 hotbar, I inventory, K skills, J stats, L quests, P party, G clan, M map, Enter chat, Esc close.
 - UI language: English (names are English). Fonts: Pixelify Sans (UI), Silkscreen (numbers/labels), VT323 (chat).
 - Galleries for visual QA (screenshot with Playwright + /usr/bin/google-chrome, view PNGs with the Read tool):

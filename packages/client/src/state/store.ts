@@ -16,6 +16,7 @@ export const TOAST_MAX = 6;
 export function initialState(): ClientState {
   return {
     connected: false,
+    closed: null,
     screen: 'title',
     roster: null,
     me: null,
@@ -42,7 +43,7 @@ export function initialState(): ClientState {
     windows: {
       inventory: false, skills: false, stats: false, quests: false, party: false,
       clan: false, map: false, settings: false, chatFull: false,
-      court: false, rivals: false, card: false,
+      court: false, rivals: false, card: false, keys: false,
     },
   };
 }

@@ -31,7 +31,10 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
 
   switch (msg.t) {
     case 'welcome':
-      return out({ ...s, connected: true });
+      return out({ ...s, connected: true, closed: null }); // a closed world says so right after
+
+    case 'gate':
+      return out({ ...s, closed: msg.open ? null : { ...(msg.until ? { until: msg.until } : {}) } });
 
     case 'nameCheck':
       return out({ ...s, nameCheck: msg });

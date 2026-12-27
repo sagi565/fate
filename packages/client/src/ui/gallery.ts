@@ -13,6 +13,7 @@ import { createMockStore, type MockStore } from './mock/store';
 import { mockArt } from './mock/art';
 import { createMockAudio } from './mock/audio';
 import { characterFor, MAP, PARTY, CLAN, QUESTS, CHAT, EVENT, reviewFor, skillsFor, PERSONAS, ITEM_DEFS } from './mock/data';
+import { keymap } from '../core/keymap';
 import type { ClientState } from '../contracts';
 import type { Rank, PlayerSnap } from '@fate/shared';
 import { RANK_COLORS } from '@fate/shared';
@@ -23,7 +24,7 @@ export type GameState = (name?: string, extra?: Partial<ClientState>) => Partial
 const game = (name = 'Messi', extra: Partial<ClientState> = {}): Partial<ClientState> => ({
   screen: 'game', me: characterFor(name), map: MAP, party: PARTY, clan: CLAN, quests: QUESTS, chat: CHAT, ping: 38, ...extra,
 });
-const win = (w: Partial<ClientState['windows']>): ClientState['windows'] => ({ inventory: false, skills: false, stats: false, quests: false, party: false, clan: false, map: false, settings: false, chatFull: false, court: false, rivals: false, card: false, ...w });
+const win = (w: Partial<ClientState['windows']>): ClientState['windows'] => ({ inventory: false, skills: false, stats: false, quests: false, party: false, clan: false, map: false, settings: false, chatFull: false, court: false, rivals: false, card: false, keys: false, ...w });
 
 function snapshot(st: MockStore, statuses: PlayerSnap['statuses'] = []) {
   const mk = (id: string, name: string, x: number, y: number, rank: Rank, extra: Partial<PlayerSnap> = {}): PlayerSnap => ({ id, name, x, y, vx: 0, vy: 0, facing: 1, anim: 'idle', hp: 100, maxHp: 100, mp: 1, maxMp: 1, level: 30, rank, rankPower: 50, jobTitle: '', statuses: [], lastInputSeq: 0, ...extra });
@@ -56,6 +57,11 @@ const SCENES: Record<string, Scene> = {
   social: { title: 'Party + Clan', group: 'Windows', initial: game('Messi', { windows: win({ party: true, clan: true }) }), run(st) { snapshot(st); } },
   'clan-none': { title: 'Clan (none) + Party (none)', group: 'Windows', initial: game('Kevin', { party: null, clan: null, windows: win({ clan: true, party: true }) }), run() {} },
   settings: { title: 'Settings', group: 'Windows', initial: game('Messi', { windows: win({ settings: true }) }), run(st) { snapshot(st); } },
+  keys: { title: 'Key settings', group: 'Windows', initial: game('Messi', { windows: win({ keys: true }) }), run(st) { snapshot(st); } },
+  'keys-moved': { title: 'Key settings: own layout', group: 'Windows', initial: game('Messi', { windows: win({ keys: true }) }), run(st) {
+    snapshot(st); const sk = skillsFor('Messi').filter((k) => k.kind !== 'passive');
+    keymap.reset(); keymap.put('KeyQ', `skill:${sk[0].id}`); keymap.put('KeyW', `skill:${sk[1].id}`); keymap.put('KeyE', 'item:potion_hp_m'); keymap.put('Control', 'attack'); keymap.put('KeyV', 'slot:0'); keymap.put('KeyF', 'item:potion_mp_s');
+  } },
   worldmap: { title: 'World Map', group: 'Windows', initial: game('Messi', { windows: win({ map: true }) }), run(st) { snapshot(st); } },
   dialog: { title: 'NPC dialog', group: 'Social', initial: game(), run(st) { st.set({ dialog: { t: 'npcDialog', npcId: 'npc_oracle', name: 'The Oracle', lines: ['Ah. The one whose left foot bends the wind.', 'Your thirtieth summer has come. The threads pull taut around you. Will you step forward?'], quests: QUESTS.slice(0, 2), canAdvance: true, shop: undefined } }); } },
   shop: { title: 'NPC shop (S discount)', group: 'Social', initial: game('Messi', { windows: win({ inventory: true }) }), run(st) { openShop(st); } },

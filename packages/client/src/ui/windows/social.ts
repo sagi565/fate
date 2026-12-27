@@ -21,7 +21,7 @@ export function nameForm(ctx: Ctx, placeholder: string, label: string, submit: (
 const ROLE_ORDER: ClanState['members'][number]['role'][] = ['founder', 'elder', 'vanguard', 'member', 'initiate'];
 
 export const partyWindow: WinDef = {
-  id: 'party', title: 'Party', glyph: 'heart', key: 'P', width: 208,
+  id: 'party', title: 'Party', glyph: 'heart', width: 208,
   pos: (_vw, vh) => ({ x: 16, y: Math.round(Math.max(90, vh / 2 - 80)) }),
   build(ctx: Ctx, body) {
     const render = (s: ClientState) => {
@@ -49,7 +49,7 @@ export const partyWindow: WinDef = {
 };
 
 export const clanWindow: WinDef = {
-  id: 'clan', title: 'Clan', glyph: 'crown', key: 'G', width: 272,
+  id: 'clan', title: 'Clan', glyph: 'crown', width: 272,
   pos: (vw, vh) => ({ x: Math.round(vw / 2 - 136 - 60), y: Math.round(Math.max(40, vh / 2 - 140)) }),
   build(ctx: Ctx, body) {
     const render = (s: ClientState) => {

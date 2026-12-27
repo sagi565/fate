@@ -12,6 +12,7 @@ import type { PlayerSnap, RivalryState } from '@fate/shared';
 import { cx, h, replace, Scope, setVar, text, toggle } from '../core/dom';
 import type { Ctx } from '../core/ctx';
 import { button } from '../core/widgets';
+import { pressOr } from '../core/keys';
 import { followServerClock, FIGHT_MS, half, isLive, roleOf, serverNow, sideColors, untilText } from './rivalry-kit';
 
 const POSTER_MS = 4200;
@@ -69,7 +70,7 @@ export function createRivalry(ctx: Ctx): { el: HTMLElement; update(s: ClientStat
       if (!now || now.phase !== 'announced' || ctx.s().advancement) return;
       try { localStorage.setItem(SEEN_KEY, id); } catch { /* fine */ }
       const me = roleOf(now, ctx.s().myId);
-      poster(now, 'Fated duel of the week', me ? 'Fate calls you. Press V.' : 'Press V for the hour.');
+      poster(now, 'Fated duel of the week', `${me ? 'Fate calls you. ' : ''}${pressOr('win:rivals', 'Open Fated Rivals')} for the hour.`);
     }, NEWS_WAIT_MS);
   };
 

@@ -1,6 +1,6 @@
 // ============================================================================
 // In-game HUD: player frame (rank, job, Fate Points), buffs, minimap + ping,
-// HP/MP/XP bars with ghost drain, 10-slot hotbar with cooldown sweeps, menu dock.
+// HP/MP/XP bars with ghost drain, 10-slot hotbar (plus the keys that hold a skill or item) with cooldown sweeps, menu dock.
 // ============================================================================
 import type { ClientState } from '../../contracts';
 import type { PlayerSnap, SkillDef, ItemDef, StatusId, Rank } from '@fate/shared';
@@ -15,9 +15,12 @@ import { glyphImg, glyphUrl } from '../core/icons';
 import { liveSkillIcon, skillIcon } from '../core/skillArt';
 import { jobReady, nextJobLevel } from '../core/jobs';
 import { beginDrag, type DropEventDetail } from '../core/drag';
+import { ACTION_INFO, payloadBind, tint } from '../core/keys';
+import { keymap, perform, refOf as keyRef, slotOf, SLOTS, type Action, type Bind } from '../../core/keymap';
 import type { WinId } from '../windows/manager';
 
-export const HOTBAR_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+/** Skills and items that sit straight on a key get a slot of their own above the hotbar, up to this many. */
+const EXTRA_SLOTS = 10;
 
 interface Buff { id: string; label: string; color: string; glyph: string; until: number; total: number; debuff: boolean }
 
@@ -79,73 +82,90 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
   const xpWrap = h('div', { class: 'f-xp' }, xp.el);
 
   // ---------------- hotbar ----------------
-  const slots = HOTBAR_KEYS.map((k, i) => {
+  let extras = keymap.extras();
+  const bindAt = (i: number): Bind | null => (i < SLOTS ? `slot:${i}` : extras[i - SLOTS] ? keymap.at(extras[i - SLOTS].code) : null);
+  const refAt = (s: ClientState, i: number): string | null => (i < SLOTS ? s.me?.hotbar[i] : extras[i - SLOTS]?.ref) ?? null;
+  const slots = Array.from({ length: SLOTS + EXTRA_SLOTS }, (_, i) => {
+    const keyEl = h('span', { class: 'f-hb-key' });
     const icon = h('img', { class: 'f-hb-icon', alt: '', draggable: false });
     const art = liveSkillIcon('f-hb-icon f-hb-art');
     const cd = h('div', { class: 'f-hb-cd' });
     const cdText = h('div', { class: 'f-hb-cdtext' });
     const qty = h('div', { class: 'f-hb-qty' });
-    const el = h('div', { class: 'f-hb-slot', dataset: { drop: 'hotbar', slot: String(i) }, tabIndex: -1 },
-      icon, art.el, cd, cdText, qty, h('span', { class: 'f-hb-key' }, k), h('span', { class: 'f-hb-new' }, 'New'));
+    const el = h('div', { class: 'f-hb-slot', dataset: { drop: i < SLOTS ? 'hotbar' : 'key', slot: String(i) }, tabIndex: -1 },
+      icon, art.el, cd, cdText, qty, keyEl, h('span', { class: 'f-hb-new' }, 'New'));
     el.addEventListener('f-drop', (ev) => onDrop(i, (ev as CustomEvent<DropEventDetail>).detail));
     el.addEventListener('pointerdown', (e) => {
-      const ref = ctx.s().me?.hotbar[i];
-      const { skill, item } = refOf(ctx.s(), ref ?? null);
+      const ref = refAt(ctx.s(), i);
+      const { skill, item } = refOf(ctx.s(), ref);
       const src = skill ? skillIcon(skill) : item ? ctx.itemIcon(item.id) : '';
       if (!ref || !src) return;
+      if (i >= SLOTS) { const { code } = extras[i - SLOTS]; beginDrag(e, { kind: 'bind', bind: keymap.at(code)!, code }, src, () => { ctx.sfx('ui_close'); keymap.clear(code); }); return; }
       beginDrag(e, { kind: 'hotbar', ref, slot: i }, src, () => { ctx.sfx('ui_close'); ctx.store.send({ t: 'setHotbar', slot: i, ref: null }); });
     });
     el.addEventListener('click', () => activate(i));
-    return { el, icon, art, cd, cdText, qty, ref: null as string | null, artKey: '', cdKey: '' };
+    return { el, keyEl, icon, art, cd, cdText, qty, ref: null as string | null, artKey: '', cdKey: '' };
   });
-  const hotbar = h('div', { class: 'f-hotbar f-frame-steel' }, slots.map((s) => s.el));
+  const hotbar = h('div', { class: 'f-hotbar f-frame-steel' }, slots.slice(0, SLOTS).map((s) => s.el));
+  const extraBar = h('div', { class: 'f-hotbar f-hotbar-extra f-frame-steel' }, slots.slice(SLOTS).map((s) => s.el));
+  const renderKeys = () => {
+    extras = keymap.extras().filter((x) => { const f = refOf(ctx.s(), x.ref); return f.skill || f.item; }).slice(0, EXTRA_SLOTS);
+    slots.forEach((sl, i) => { const b = bindAt(i); text(sl.keyEl, b ? keymap.label(b) : ''); toggle(sl.el, 'off', !b); });
+    toggle(extraBar, 'on', extras.length > 0);
+  };
   const freshNote = h('div', { class: 'f-fresh' });
 
   const activate = (i: number) => {
     pulse(slots[i].el, 'press');
-    window.dispatchEvent(new CustomEvent('fate:hotbar', { detail: { slot: i, ref: ctx.s().me?.hotbar[i] ?? null } }));
+    const b = bindAt(i); if (b) perform(b);
   };
   const onDrop = (slot: number, d: DropEventDetail) => {
     const me = ctx.s().me; if (!me) return;
+    const bind = payloadBind(d.payload);
+    const ref = keyRef(bind); const from = slotOf(bind);
+    if (slot >= SLOTS) { // onto a skill or item that sits on its own key: take over that key
+      const code = extras[slot - SLOTS]?.code;
+      if (!code || (!ref && from < 0)) return;
+      ctx.sfx('ui_click'); keymap.put(code, bind, d.payload.kind === 'bind' || from >= 0); return;
+    }
+    if (from === slot || (from < 0 && !ref)) return;
     ctx.sfx('ui_click');
-    if (d.payload.kind === 'hotbar') {
-      if (d.payload.slot === slot) return;
+    if (from >= 0) {
       const other = me.hotbar[slot] ?? null;
-      ctx.store.send({ t: 'setHotbar', slot, ref: d.payload.ref });
-      ctx.store.send({ t: 'setHotbar', slot: d.payload.slot, ref: other });
-    } else ctx.store.send({ t: 'setHotbar', slot, ref: d.payload.kind === 'item' ? d.payload.ref : d.payload.ref });
+      ctx.store.send({ t: 'setHotbar', slot, ref: me.hotbar[from] ?? null });
+      ctx.store.send({ t: 'setHotbar', slot: from, ref: other });
+    } else {
+      ctx.store.send({ t: 'setHotbar', slot, ref });
+      if (d.payload.kind === 'bind' && d.payload.code) keymap.clear(d.payload.code); // it moved here from its own key
+    }
     pulse(slots[slot].el, 'dropped');
   };
 
   // ---------------- menu dock ----------------
-  const dockItems: { id: WinId; label: string; glyph: string; key: string }[] = [
-    { id: 'stats', label: 'Character', glyph: 'shield', key: 'J' }, { id: 'inventory', label: 'Inventory', glyph: 'bag', key: 'I' },
-    { id: 'skills', label: 'Skills', glyph: 'book', key: 'K' }, { id: 'quests', label: 'Quests', glyph: 'scroll', key: 'L' },
-    { id: 'party', label: 'Party', glyph: 'heart', key: 'P' }, { id: 'clan', label: 'Clan', glyph: 'crown', key: 'G' },
-    { id: 'court', label: 'Court', glyph: 'helmet', key: 'U' }, { id: 'rivals', label: 'Fated Rivals', glyph: 'sword', key: 'V' }, { id: 'card', label: 'Fate Card', glyph: 'card', key: 'C' },
-    { id: 'map', label: 'World Map', glyph: 'eye', key: 'M' }, { id: 'settings', label: 'Settings', glyph: 'gear', key: 'O' },
-  ];
+  const DOCK = ['stats', 'inventory', 'skills', 'quests', 'party', 'clan', 'court', 'rivals', 'card', 'map', 'keys', 'settings'] as const;
+  const dockTip = (label: string, a: Action) => h('div', { class: 'f-tipc f-tip-mini' }, label, keymap.label(a) ? h('span', { class: 'f-key' }, keymap.label(a)) : null);
   const dockBtns = new Map<WinId, HTMLElement>();
-  const dock = h('div', { class: 'f-dock' }, dockItems.map((d) => {
+  const dock = h('div', { class: 'f-dock' }, DOCK.map((id) => {
+    const d: Action = `win:${id}`;
     const b = h('button', {
-      class: 'f-dock-btn', type: 'button', tip: () => h('div', { class: 'f-tipc f-tip-mini' }, d.label, h('span', { class: 'f-key' }, d.key)),
-      onclick: () => { const w = ctx.s().windows; ctx.sfx(w[d.id] ? 'ui_close' : 'ui_open'); ctx.store.set({ windows: { ...w, [d.id]: !w[d.id] } }); },
-    }, glyphImg(d.glyph, '#d8d0ea', 'f-dock-glyph'), h('i', { class: 'f-dock-badge' }));
-    dockBtns.set(d.id, b);
+      class: 'f-dock-btn', type: 'button', tip: () => dockTip(ACTION_INFO[d].label, d),
+      onclick: () => { const w = ctx.s().windows; ctx.sfx(w[id] ? 'ui_close' : 'ui_open'); ctx.store.set({ windows: { ...w, [id]: !w[id] } }); },
+    }, glyphImg(ACTION_INFO[d].glyph!, '#d8d0ea', 'f-dock-glyph'), h('i', { class: 'f-dock-badge' }));
+    dockBtns.set(id, b);
     return b;
   }));
 
   const homeBtn = h('button', {
     class: 'f-dock-btn f-dock-home', type: 'button', 'aria-label': 'Home',
-    tip: () => h('div', { class: 'f-tipc f-tip-mini' }, 'Home · all your names', h('span', { class: 'f-key' }, 'H')),
+    tip: () => dockTip('Home · all your names', 'home'),
     onclick: () => goHome(ctx),
-  }, glyphImg('home', '#f1d79a', 'f-dock-glyph'));
+  }, glyphImg('home', tint('home'), 'f-dock-glyph'));
   dock.prepend(homeBtn);
 
   const el = h('div', { class: 'f-hud' },
     h('div', { class: 'f-hud-tl' }, pf, buffs),
     h('div', { class: 'f-hud-tr' }, mm),
-    h('div', { class: 'f-hud-bottom' }, status, h('div', { class: 'f-hud-br' }, freshNote, dock, hotbar)),
+    h('div', { class: 'f-hud-bottom' }, status, h('div', { class: 'f-hud-br' }, freshNote, dock, extraBar, hotbar)),
     xpWrap);
 
   // ---------------- server events ----------------
@@ -177,15 +197,16 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
   /** Point at the new attacks and the keys that play them, until each was used once. */
   const renderFresh = (s: ClientState) => {
     const me = s.me!;
-    slots.forEach((sl, i) => toggle(sl.el, 'fresh', !!me.hotbar[i] && fresh.has(me.hotbar[i]!)));
+    slots.forEach((sl, i) => toggle(sl.el, 'fresh', !!refAt(s, i) && fresh.has(refAt(s, i)!)));
     const mine = [...fresh].filter((id) => me.skills.some((k) => k.id === id));
     toggle(freshNote, 'on', mine.length > 0 && !s.advancement);
     if (!mine.length) return;
-    const keys = HOTBAR_KEYS.filter((_, i) => me.hotbar[i] && fresh.has(me.hotbar[i]!));
-    const loose = mine.length - keys.length;
+    const keyOf = (id: string) => slots.flatMap((_, i) => { const b = bindAt(i); return b && refAt(s, i) === id ? [keymap.label(b)] : []; }).find(Boolean);
+    const keys = mine.map(keyOf).filter((k): k is string => !!k);
+    const loose = mine.length - keys.length; const book = keymap.label('win:skills');
     replace(freshNote, h('b', null, mine.length === 1 ? 'New skill' : `${mine.length} new skills`),
       keys.length ? h('span', null, 'Press ', keys.map((k) => h('span', { class: 'f-key' }, k))) : null,
-      loose > 0 ? h('span', null, h('span', { class: 'f-key' }, 'K'), ` to place ${keys.length ? `${loose} more` : 'them'}`) : null);
+      loose > 0 ? h('span', null, book ? h('span', { class: 'f-key' }, book) : 'Open Skills', ` to place ${keys.length ? `${loose} more` : 'them'}`) : null);
   };
 
   const renderFrame = (s: ClientState) => {
@@ -232,7 +253,7 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
   const renderHotbar = (s: ClientState, force = false) => {
     const me = s.me!;
     slots.forEach((sl, i) => {
-      const ref = me.hotbar[i] ?? null;
+      const ref = refAt(s, i);
       const { skill, item } = refOf(s, ref);
       if (sl.ref !== ref || force) {
         sl.ref = ref;
@@ -358,10 +379,11 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
 
   // key-press flash on hotbar (casting itself is handled by the game core)
   scope.listen(window, 'keydown', (e) => {
-    if (e.repeat || ctx.s().screen !== 'game') return;
+    const hit = e.repeat || ctx.s().screen !== 'game' ? null : keymap.hit(e);
+    if (!hit) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
-    const i = HOTBAR_KEYS.indexOf(e.key);
+    const i = slots.findIndex((_, n) => bindAt(n) === hit);
     if (i >= 0) pulse(slots[i].el, 'press');
   });
 
@@ -378,6 +400,7 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
 
   const update = (s: ClientState, prev: ClientState, force = false) => {
     if (!s.me) return;
+    if (force || s.me.skills !== prev.me?.skills || s.itemDefs !== prev.itemDefs) renderKeys(); // a direct key shows only while its skill or item exists
     if (force || s.me !== prev.me) { renderFrame(s); renderBars(s); renderHotbar(s, force || s.me.skills !== prev.me?.skills); renderFresh(s); }
     else if (s.windows !== prev.windows) renderBars(s);
     if (s.advancement !== prev.advancement) renderFresh(s);
@@ -386,6 +409,7 @@ export function createHud(ctx: Ctx): { el: HTMLElement; update(s: ClientState, p
     if (force || s.party !== prev.party) mmDirty = true;
   };
   update(ctx.s(), ctx.s(), true);
+  scope.add(keymap.subscribe(() => { const s = ctx.s(); if (!s.me) return; renderKeys(); renderHotbar(s, true); renderFresh(s); }));
   renderBuffs();
   void pct;
   return { el, update: (s, prev) => update(s, prev), destroy: () => scope.dispose() };

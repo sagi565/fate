@@ -70,7 +70,8 @@ npm run build
 | `FATE_AI_PROVIDER` / `FATE_AI_PROVIDERS` | auto | Use one provider, or a comma list in fallback order (default `gemini,groq,openrouter,ollama,anthropic`, only those configured). |
 | `FATE_AI_MODEL` / `FATE_AI_FAST_MODEL` / `FATE_AI_BASE_URL` | preset | Override the heavy/fast model and base URL of the **first** provider in the chain. |
 | `FATE_AI_<PROVIDER>_RPM` / `_RPD` | preset | Per-model request budgets (e.g. `FATE_AI_GEMINI_RPD=500`), `0` = unlimited. |
-| `FATE_AI` | on | `off` forces procedural mode even when a key is set. |
+| `FATE_AI` | on | `off` makes no AI calls even when a key is set. The world then stays closed (next line). |
+| `FATE_NEEDS_AI` | on | There is no game without the AI: with none, or while its quota is out, the world is closed for everybody and opens again by itself (`packages/server/src/ai/health.ts`). `off` is for tests only. |
 | `FATE_AI_BUDGET_PER_MIN` / `FATE_AI_CONCURRENCY` | `40` / `4` | AI rate and concurrency limits. |
 | `FATE_SERVER` (client) | `http://localhost:2567` | Where the Vite dev server proxies `/ws`. |
 
@@ -110,6 +111,9 @@ answered each call.
 
 ## Controls
 
+These are the usual keys. The Key settings window (`\`, the keyboard button, or Settings) moves any action, attack or
+usable item to any key; each character's layout is kept on the computer (`packages/client/src/core/keymap.ts`).
+
 | Key | Action |
 |---|---|
 | ← → | Move |
@@ -123,6 +127,9 @@ answered each call.
 | L / P / G | Quests / Party / Clan |
 | M / O | World map / Settings |
 | U / V / C | Court of an S / Fated rivals of the week / Fate card to share |
+| Y / N | Accept / decline an invitation |
+| H | Home, all your names |
+| \ | Key settings |
 | B | Strike together with a bonded name (both A or S, close to each other) |
 | Enter | Chat (`/w Name msg` whisper, `/r` reply, `/p` party, `/c` clan, `/world`, `/help`) |
 | Esc | Close the top window or dialog |

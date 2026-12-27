@@ -7,5 +7,5 @@ export default defineConfig({
     '@fate/skill-forge': path.resolve(__dirname, 'packages/skill-forge/src/index.ts'),
   } },
   // Never spend the developer's real AI quota on tests.
-  test: { env: { FATE_AI: 'off' }, include: ['packages/*/test/**/*.test.ts'] },
+  test: { env: { FATE_AI: 'off', FATE_NEEDS_AI: 'off' }, include: ['packages/*/test/**/*.test.ts'] },
 });

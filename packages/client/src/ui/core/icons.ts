@@ -71,6 +71,7 @@ export const GLYPHS: Record<string, Glyph> = {
   lock: { a: all(rect(2.5, 7, 11, 8), (g) => { g.lineWidth = 2.2; g.beginPath(); g.arc(8, 6.5, 3.6, Math.PI, 0); g.lineTo(11.6, 7.5); g.moveTo(4.4, 7.5); g.lineTo(4.4, 6.5); g.stroke(); }), b: all(rect(7, 9.5, 2, 3.5)) },
   moon: { a: circle(8, 8, 6.5), cut: circle(4.5, 5.5, 5.2) },
   swirl: { a: (g) => { g.lineWidth = 2.2; g.beginPath(); for (let t = 0; t < 12; t += 0.2) { const r = 0.55 * t; g.lineTo(8 + Math.cos(t) * r, 8 + Math.sin(t) * r); } g.stroke(); } },
+  keyboard: { a: rect(0.8, 3.8, 14.4, 8.6), cut: all(rect(2.6, 5.5, 1.7, 1.5), rect(5.6, 5.5, 1.7, 1.5), rect(8.6, 5.5, 1.7, 1.5), rect(11.6, 5.5, 1.7, 1.5), rect(4.4, 8.9, 7.2, 1.6)) },
   gear: { a: all(star(8, 8, 7.2, 5.4, 8, 0), circle(8, 8, 5.4)), cut: circle(8, 8, 2.2) },
   potion: { a: all(circle(8, 10, 5), rect(6.5, 2.5, 3, 4)), b: all((g) => { g.beginPath(); g.arc(8, 10, 4, 0.1, Math.PI - 0.1); g.fill(); }), cut: rect(7, 1, 2, 1.2) },
   scroll: { a: rect(3, 3, 10, 10), b: all(rect(2, 2, 12, 2), rect(2, 12, 12, 2), rect(5, 6, 6, 0.9), rect(5, 8.5, 5, 0.9)) },

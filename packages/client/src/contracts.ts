@@ -81,6 +81,8 @@ export interface Toast { id: number; kind: 'info' | 'success' | 'warning' | 'loo
 
 export interface ClientState {
   connected: boolean;
+  /** set while the world is closed because the AI is away; `until` (server ms) when its return is known */
+  closed: { until?: number } | null;
   screen: 'title' | 'home' | 'create' | 'reveal' | 'game';
   /** The account's characters (home screen). null until the server sent it. */
   roster: Extract<S2C, { t: 'roster' }> | null;
@@ -108,7 +110,7 @@ export interface ClientState {
   /** the Sovereign's court you lead or serve */
   court: CourtState | null;
   ping: number;
-  windows: Record<'inventory' | 'skills' | 'stats' | 'quests' | 'party' | 'clan' | 'map' | 'settings' | 'chatFull' | 'court' | 'rivals' | 'card', boolean>;
+  windows: Record<'inventory' | 'skills' | 'stats' | 'quests' | 'party' | 'clan' | 'map' | 'settings' | 'chatFull' | 'court' | 'rivals' | 'card' | 'keys', boolean>;
 }
 
 export interface Store {
