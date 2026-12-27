@@ -76,6 +76,8 @@ export interface GameSystem {
   handles: C2S['t'][];
   onMessage?(player: OnlinePlayer, msg: C2S): void | Promise<void>;
   onTick?(dtMs: number): void;
+  /** something is going on that would be lost if the server went to sleep now */
+  keepsAwake?(): boolean;
   onPlayerJoin?(player: OnlinePlayer): void;
   /** A new name just entered the world (after onPlayerJoin). */
   onCharacterCreated?(player: OnlinePlayer, birthRank: Rank): void;

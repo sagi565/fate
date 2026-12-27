@@ -405,7 +405,9 @@ export class Rivals implements LegendPart {
     const s = this.s, pick = s.pick;
     if (!pick) { s.phase = 'done'; return; }
     const a = this.ctx.playerById(pick.aId), b = this.ctx.playerById(pick.bId);
-    const both = this.fit(a) && this.fit(b);
+    // The server may have slept through the hour: whoever turns up days later neither fights that duel nor kept that appointment.
+    const slept = now > s.at + GRACE_MS + MINUTE;
+    const both = !slept && this.fit(a) && this.fit(b);
     if (both && this.ready.has(pick.aId) && this.ready.has(pick.bId)) return this.gather(a, b, now + this.gatherMs);
     if (now < s.at - GATHER_MS) {
       if (now >= s.at - HEADS_UP_MS && s.remindedAt !== s.at) {
@@ -418,7 +420,7 @@ export class Rivals implements LegendPart {
     if (both) return this.gather(a, b, Math.max(s.at, now + GATHER_MS));
     if (now <= s.at + GRACE_MS) return;
     // one of them did not come
-    for (const p of [a, b]) if (p && !s.came.includes(p.id)) s.came.push(p.id);
+    if (!slept) for (const p of [a, b]) if (p && !s.came.includes(p.id)) s.came.push(p.id);
     this.reschedule(now);
     if (s.phase === 'announced') this.tell(`${pick.title} is put off: ${!a && !b ? 'neither rival' : `no sign of ${a ? pick.b : pick.a}, or not in a state to fight`}. The ring opens again later. Press V for the hour.`);
     this.sendAll();

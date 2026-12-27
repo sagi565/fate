@@ -160,10 +160,13 @@ describe('the week', () => {
     w.restart(); w.back(fan); await w.run(5000);
     expect(w.state(fan)).toMatchObject({ phase: 'announced', at: weekOf(WED).start + SLOTS[1]! });
     w.go(fan); w.advance(9 * DAY);
-    w.restart(); for (const p of [fire, ice, fan]) w.back(p);
+    w.restart(); w.back(fire); w.back(fan);
+    await w.run(5000);
+    expect(w.chat(fan)).toContain('never stood in the ring together'); // turning up a week later is no win
+    expect(w.chat(fan)).not.toContain('came and waited');
+    w.back(ice);
     await w.run(90_000);
-    expect(w.state(fan)!.phase).toBe('announced');
-    expect(w.state(fan)!.at).toBeGreaterThan(w.ctx.now());
+    expect(fire.mapId).not.toBe(FATED_ARENA_ID); // and no duel out of nowhere
   });
 
   it('moves on hour by hour when a rival is missing, and honours the one who came', async () => {

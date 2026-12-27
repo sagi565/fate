@@ -333,6 +333,8 @@ export class ClanService {
   }
 
   // ---- clan wars -------------------------------------------------------------
+  /** Wars live in memory only. */
+  atWar(): boolean { return this.wars.size > 0; }
 
   activeWarBetween(a: string, b: string): ClanWar | undefined {
     const ca = this.clanOf(a), cb = this.clanOf(b);

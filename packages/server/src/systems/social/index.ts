@@ -114,6 +114,8 @@ export function createSocial(ctx: SystemContext): SocialSystem {
       catch (err) { ctx.log('social', `error handling ${msg.t} from ${p.name}:`, err); }
     },
 
+    keepsAwake: () => hub.clan.atWar(),
+
     onTick() {
       hub.invites.tick();
       hub.party.tick();

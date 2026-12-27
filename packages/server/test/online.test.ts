@@ -7,6 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { SnapshotPacker, SnapshotUnpacker, type PackedSnapshot, type S2C, type Snapshot } from '@fate/shared';
 import { startFateServer, type RunningServer, type ServerOptions } from '../src/core/server';
+import { MAPS } from '../src/content/maps';
 import { SqliteStore } from '../src/persist/sqliteStore';
 import { TestClient } from './support/client';
 
@@ -184,5 +185,37 @@ describe('sleeping when nobody is there', () => {
     await s.close(); servers.splice(servers.indexOf(s), 1);
     const again = await boot({ persist: true, store: 'sqlite', dataDir: dir });
     expect(again.game.store.all<{ genome: { display: string } }>('characters').map((x) => x.genome.display)).toEqual(['Sleeper']);
+  });
+});
+
+describe('a shop whose town slept', () => {
+  it('stands there after the wake-up, sells to whoever comes, and pays its owner after another sleep', async () => {
+    const dir = tmp(), plot = MAPS.find((m) => m.id === 'town_hearthmere')!.plots![0]!;
+    const wake = () => boot({ persist: true, store: 'sqlite', dataDir: dir });
+    const sleep = async (s: RunningServer) => { servers.splice(servers.indexOf(s), 1); await s.close(); };
+    const at = (s: RunningServer, id: string, glyph: number) => { const p = s.game.online.get(id)!; p.char.level = 20; p.char.glyph = glyph; p.x = plot.x; p.y = plot.y; return p.char; };
+    let s = await wake();
+    const seller = new TestClient(urlOf(s)), made = await seller.create('Orion');
+    const mine = at(s, made.character.id, 0), potion = mine.inventory.find((e) => e.itemId.startsWith('potion'))!;
+    seller.send({ t: 'stallOpen', plotId: plot.id, title: 'Night shop' });
+    const put = seller.waitFor('stallMine', (m) => !!m.stall?.goods.length);
+    seller.send({ t: 'stallPut', uid: potion.uid, qty: 3, price: 100 });
+    await put;
+    await sleep(s); s = await wake();
+    const buyer = new TestClient(urlOf(s)), b = await buyer.create('Vega');
+    const purse = at(s, b.character.id, 1000);
+    const view = buyer.waitFor('stall');
+    buyer.send({ t: 'stallVisit', ownerId: made.character.id });
+    const good = (await view).stall!.goods[0]!;
+    expect(good.entry.qty).toBe(3);
+    buyer.send({ t: 'stallBuy', ownerId: made.character.id, goodId: good.id, qty: 2, price: 100 });
+    await vi.waitFor(() => expect(purse.glyph).toBe(800));
+    await sleep(s); s = await wake();
+    const back = new TestClient(urlOf(s)); await back.opened;
+    const books = back.waitFor('stallMine', (m) => !!m.stall);
+    back.send({ t: 'login', token: made.token });
+    expect((await books).stall!.goods[0]!.entry.qty).toBe(1);
+    expect(s.game.online.get(made.character.id)!.char.glyph).toBeGreaterThan(150);
+    expect(s.game.store.get<{ glyph: number }>('characters', b.character.id)!.glyph).toBe(800);
   });
 });

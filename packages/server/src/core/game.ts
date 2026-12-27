@@ -277,8 +277,8 @@ export class Game {
     p.send({ t: 'error', code: 'full', message: 'Your bag is full.' });
   }
 
-  /** An answer is being written: a character's moves, a quest. Going away now would lose it. */
-  aiBusy(): boolean { return this.ai.busy?.() ?? false; }
+  /** Going to sleep now would lose something: an AI answer on its way, a clan war. */
+  busy(): boolean { return (this.ai.busy?.() ?? false) || this.systems.some((s) => s.keepsAwake?.()); }
 
   private aiThere(): boolean {
     return !this.needsAi || (this.ai.online && (this.ai.state?.().up ?? true));
