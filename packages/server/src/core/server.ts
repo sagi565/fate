@@ -35,6 +35,8 @@ export interface ServerOptions {
   clientIpHeader?: string;
   /** open connections allowed per address (env FATE_MAX_CONN_PER_IP, default 100) */
   maxConnectionsPerIp?: number;
+  /** Called once when nobody has been connected, and no AI answer was on its way, for `afterMs`. */
+  idle?: { afterMs: number; then: () => void };
 }
 
 export interface RunningServer {
@@ -147,6 +149,15 @@ export async function startFateServer(opts: ServerOptions = {}): Promise<Running
     ws.on('error', () => game.disconnect(session));
   });
 
+  let quietSince = performance.now();
+  const idle = opts.idle;
+  const idleTimer = idle && setInterval(() => {
+    if (wss.clients.size > 0 || game.aiBusy()) { quietSince = performance.now(); return; }
+    if (performance.now() - quietSince < idle.afterMs) return;
+    clearInterval(idleTimer);
+    idle.then();
+  }, Math.min(1000, idle.afterMs / 4));
+
   const port = await new Promise<number>((res, rej) => {
     http.once('error', rej);
     http.listen(opts.port ?? DEFAULT_PORT, opts.host ?? '0.0.0.0', () => {
@@ -160,6 +171,7 @@ export async function startFateServer(opts: ServerOptions = {}): Promise<Running
     port, game, http,
     close: async () => {
       clearInterval(heartbeat);
+      clearInterval(idleTimer);
       game.stop();
       for (const c of wss.clients) c.terminate();
       await new Promise<void>((r) => wss.close(() => r()));

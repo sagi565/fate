@@ -7,6 +7,12 @@ kill_timeout = '15s'          # time to save everyone on a deploy
 
 [env]
   FATE_CLIENT_IP_HEADER = 'fly-client-ip'
+  FATE_SLEEP_AFTER_MIN = '5'  # nobody connected: save, exit, and cost nothing until the next visitor
+
+# Going to sleep is exit code 0 and stays down; a crash is not, and starts again.
+[[restart]]
+  policy = 'on-failure'
+  retries = 10
 
 [[mounts]]
   source = 'fate_data'
@@ -16,9 +22,9 @@ kill_timeout = '15s'          # time to save everyone on a deploy
 [http_service]
   internal_port = 2567
   force_https = true
-  auto_stop_machines = 'off'  # one world, always running
-  auto_start_machines = true
-  min_machines_running = 1
+  auto_stop_machines = 'off'  # the server decides itself when to sleep: only it knows if an AI answer is on its way
+  auto_start_machines = true  # the next visitor wakes it
+  min_machines_running = 0
 
   [http_service.concurrency]
     type = 'connections'

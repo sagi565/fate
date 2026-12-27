@@ -106,6 +106,8 @@ export interface AiDirector {
   state?(): { up: boolean; until?: number };
   /** Call every few seconds: lets the director find out for itself after a failure. */
   pulse?(): void;
+  /** an answer is being written */
+  busy?(): boolean;
   designArts?(ask: ArtAsk): Promise<ArtPath | null>;
   /** Decide whether / what world event happens given who is on a map right now. */
   directEvent(ctx: EventContext): Promise<EventDecision | null>;

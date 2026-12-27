@@ -163,3 +163,26 @@ describe('public server hardening', () => {
     expect(await from({ 'fly-client-ip': '1.1.1.1', 'x-forwarded-for': '9.9.9.9' })).toBe(false);
   });
 });
+
+describe('sleeping when nobody is there', () => {
+  it('waits for the last player and for an AI answer on its way, then sleeps once with everybody saved', async () => {
+    const dir = tmp();
+    let slept = 0, writing = true;
+    const s = await boot({ persist: true, store: 'sqlite', dataDir: dir, idle: { afterMs: 400, then: () => { slept++; } } });
+    (s.game as unknown as { ai: object }).ai = { ...s.game.ai, busy: () => writing };
+    const c = new TestClient(urlOf(s));
+    await c.create('Sleeper');
+    await new Promise((r) => setTimeout(r, 900));
+    expect(slept).toBe(0);
+    c.ws.close();
+    await new Promise((r) => setTimeout(r, 900));
+    expect(slept).toBe(0);
+    writing = false;
+    await vi.waitFor(() => expect(slept).toBe(1), { timeout: 3000 });
+    await new Promise((r) => setTimeout(r, 600));
+    expect(slept).toBe(1);
+    await s.close(); servers.splice(servers.indexOf(s), 1);
+    const again = await boot({ persist: true, store: 'sqlite', dataDir: dir });
+    expect(again.game.store.all<{ genome: { display: string } }>('characters').map((x) => x.genome.display)).toEqual(['Sleeper']);
+  });
+});

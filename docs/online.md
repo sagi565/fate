@@ -11,6 +11,11 @@ connects to it, so names are unique across all players and the world runs when n
 | Saves | SQLite, `/data/fate.db`; a dated copy every day in `/data/backups` (7 kept) + Fly's daily volume snapshots |
 | Tests, image check, deploy | `.github/workflows/online.yml` |
 
+**It sleeps.** After `FATE_SLEEP_AFTER_MIN` minutes with nobody connected and no AI answer on its way, the server
+saves and exits, and Fly starts it again for the next visitor (some seconds). Anything that depends on time must
+compare clock times (`ctx.now()`), never count ticks, and must cope with a gap. The client lets go of the server after
+ten untouched minutes outside the world; inside the world it stays.
+
 **One machine only.** The world lives in the server's memory; a second machine would be a second world.
 Grow by giving the machine more CPU/memory, not by adding machines.
 

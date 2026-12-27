@@ -153,6 +153,19 @@ describe('the week', () => {
     expect(w.state(fire)).toMatchObject({ title: before.title, at: before.at, phase: 'announced' });
   });
 
+  it('copes with a server that slept through the hour, and through the whole week', async () => {
+    const { w, fire, ice, fan } = await announced();
+    for (const p of [fire, ice, fan]) w.go(p);
+    w.advance(weekOf(WED).start + SLOTS[0]! + 30 * MIN - w.ctx.now());
+    w.restart(); w.back(fan); await w.run(5000);
+    expect(w.state(fan)).toMatchObject({ phase: 'announced', at: weekOf(WED).start + SLOTS[1]! });
+    w.go(fan); w.advance(9 * DAY);
+    w.restart(); for (const p of [fire, ice, fan]) w.back(p);
+    await w.run(90_000);
+    expect(w.state(fan)!.phase).toBe('announced');
+    expect(w.state(fan)!.at).toBeGreaterThan(w.ctx.now());
+  });
+
   it('moves on hour by hour when a rival is missing, and honours the one who came', async () => {
     const { w, fire, ice, fan } = await announced();
     w.go(ice);

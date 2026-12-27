@@ -84,6 +84,8 @@ function portFree(port: number, host: string): Promise<boolean> {
 }
 
 function start(port: number): Promise<RunningServer> {
+  // Online only: with nobody there, save and exit. The host starts it again for the next visitor.
+  const sleepMin = Number(process.env.FATE_SLEEP_AFTER_MIN) || 0;
   const staticDir = process.env.FATE_STATIC_DIR;
   return startFateServer({
     port,
@@ -91,6 +93,7 @@ function start(port: number): Promise<RunningServer> {
     dataDir: process.env.FATE_DATA_DIR,
     staticDir: staticDir ? staticDir : null,
     dev: process.env.FATE_DEV === '1',
+    ...(sleepMin > 0 ? { idle: { afterMs: sleepMin * 60_000, then: () => void shutdown('nobody is here, going to sleep') } } : {}),
     staffTokens: (process.env.FATE_STAFF_TOKENS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
   });
 }

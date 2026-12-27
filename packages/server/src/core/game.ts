@@ -274,6 +274,9 @@ export class Game {
     p.send({ t: 'error', code: 'full', message: 'Your bag is full.' });
   }
 
+  /** An answer is being written: a character's moves, a quest. Going away now would lose it. */
+  aiBusy(): boolean { return this.ai.busy?.() ?? false; }
+
   private aiThere(): boolean {
     return !this.needsAi || (this.ai.online && (this.ai.state?.().up ?? true));
   }

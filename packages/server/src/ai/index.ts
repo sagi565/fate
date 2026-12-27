@@ -250,6 +250,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
     attachStorage(store) { kv = store; health.attach(store); },
     state: () => (online ? health.state() : { up: false }),
     pulse() { if (online) health.pulse(); },
+    busy: () => inflight.size > 0,
 
     stats: () => ({
       online, models: transport?.models ?? { smart: 'offline', fast: 'offline' },

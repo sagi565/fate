@@ -12,6 +12,8 @@ const CLIENT_ID = 'fate-web/0.1';
 const PING_EVERY_MS = 2000;
 const BACKOFF_MIN_MS = 500;
 const BACKOFF_MAX_MS = 8000;
+/** Outside the world, a page nobody touches for this long lets go of the server, so the server can sleep. */
+const REST_AFTER_MS = 10 * 60_000;
 
 export interface NetClient {
   connect(): void;
@@ -60,6 +62,8 @@ export function createNet(store: ClientStore): NetClient {
   let open = false;
   let closedByUs = false;
   let replaced = false;
+  let resting = false;
+  let lastTouch = Date.now();
   let backoff = BACKOFF_MIN_MS;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let pingTimer: ReturnType<typeof setInterval> | undefined;
@@ -154,6 +158,7 @@ export function createNet(store: ClientStore): NetClient {
 
   function connect(): void {
     closedByUs = false;
+    resting = false;
     clearTimeout(retryTimer);
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
     let socket: WebSocket;
@@ -201,7 +206,7 @@ export function createNet(store: ClientStore): NetClient {
         store.toast('warning', 'This character is now playing elsewhere. Reload to take it back.');
         return;
       }
-      if (!closedByUs) scheduleRetry();
+      if (!closedByUs && !resting) scheduleRetry();
     };
   }
 
@@ -214,10 +219,21 @@ export function createNet(store: ClientStore): NetClient {
     retryTimer = setTimeout(connect, delay);
   }
 
+  function letGo(): void {
+    const { screen } = store.get();
+    if (resting || closedByUs || replaced || screen === 'game' || screen === 'reveal' || Date.now() - lastTouch < REST_AFTER_MS) return;
+    resting = true;
+    clearTimeout(retryTimer);
+    ws?.close();
+  }
+  setInterval(letGo, 30_000);
+  const touched = () => { lastTouch = Date.now(); if (resting) { backoff = BACKOFF_MIN_MS; connect(); } };
+  for (const type of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(type, touched, { passive: true, capture: true });
+
   // Reconnect immediately when the tab comes back / network returns.
-  const kick = () => { if (!open && !closedByUs && !replaced) { backoff = BACKOFF_MIN_MS; connect(); } };
+  const kick = () => { if (!open && !resting && !closedByUs && !replaced) { backoff = BACKOFF_MIN_MS; connect(); } };
   window.addEventListener('online', kick);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kick(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { touched(); kick(); } });
 
   return {
     connect,
