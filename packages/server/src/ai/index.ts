@@ -30,8 +30,8 @@ import { AiHealth, QUOTA_REST_MS } from './health';
 import { BadJsonError, ProviderError } from './openai';
 import { AiGate, LruCache, RateBudget, memoryKv, withDeadline, type AiKv, type AiPriority } from './limits';
 import {
-  ART_PATH_SCHEMA, CONCEPT_SCHEMA, DESIGN_ARTS_BRIEF, DESIGN_LOOK_BRIEF, LOOK_DESIGN_SCHEMA, DIRECT_EVENT_BRIEF, EVENT_DECISION_SCHEMA, IDEATE_SKILLS_BRIEF, JUDGE_NAME_BRIEF, NPC_LINE_BRIEF,
-  NPC_LINE_SCHEMA, QUEST_DRAFT_SCHEMA, SKILL_IDEAS_SCHEMA, WRITE_QUEST_BRIEF, withDoes,
+  CONCEPT_SCHEMA, DESIGN_LOOK_BRIEF, LOOK_DESIGN_SCHEMA, DIRECT_EVENT_BRIEF, EVENT_DECISION_SCHEMA, IDEATE_SKILLS_BRIEF, JUDGE_NAME_BRIEF, NPC_LINE_BRIEF,
+  NPC_LINE_SCHEMA, QUEST_DRAFT_SCHEMA, SKILL_IDEAS_SCHEMA, WRITE_QUEST_BRIEF,
 } from './prompts';
 import {
   anyPorn, sanitizeConcept, sanitizeEventDecision, sanitizeNpcLine, sanitizeQuestDraft, sanitizeSkillIdeas,

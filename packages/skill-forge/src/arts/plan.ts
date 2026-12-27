@@ -26,22 +26,6 @@ const quick = (f: unknown): string => (typeof f === 'string' && FORMS[f]?.comps(
 const SMALL = new Set(['cut', 'jab', 'kick', 'shot', 'blink', 'heal', 'wall', 'tackle', 'pet', 'field']);
 export const isDash = (form: string): boolean => FORMS[form]!.comps({}, 'none', 'active').some((c) => c.type === 'dash');
 export const isFreeForm = (form: string): boolean => canBeFree('active', FORMS[form]!.comps({}, 'none', 'active')) && !FORMS[form]!.cooldownMs;
-export const DASH_FORMS = Object.keys(FORMS).filter(isDash);
-export const FREE_FORMS = Object.keys(FORMS).filter(isFreeForm);
-
-/** What a form does, in lower case words. */
-export const formText = (f: string): string => FORMS[f]!.text.replace('{n}', 'friends').toLowerCase();
-
-/** The forms in words, for the AI's brief. */
-export function formGuide(): string {
-  const line = (f: string): string => `${f}: ${formText(f)}`;
-  const names = Object.keys(FORMS);
-  return [
-    `DASHES (attacks that carry the hero forward):\n${names.filter((f) => isDash(f) && isFreeForm(f)).map(line).join('\n')}`,
-    `ATTACKS:\n${names.filter((f) => !isDash(f) && isFreeForm(f)).map(line).join('\n')}`,
-    `SUPPORT (these need time to come back):\n${names.filter((f) => !isFreeForm(f)).map(line).join('\n')}`,
-  ].join('\n');
-}
 
 /** A kit as the AI writes one: used for the examples in the brief, and as the reference for a character we know. */
 export function pathExample(kit: ArtKit): Record<string, unknown> {
