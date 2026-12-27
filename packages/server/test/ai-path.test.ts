@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { analyzeName } from '@fate/name-engine';
 import { readBirth, readJobs, withJobs } from '@fate/skill-forge';
+import { swingMs } from '@fate/shared';
 import type { AiDirector, ArtAsk, ArtPath, CharacterState, S2C } from '@fate/shared';
 import { createAiDirector, memoryKv } from '../src/ai';
 import { Game } from '../src/core/game';
@@ -121,4 +122,20 @@ describe('on a running server', () => {
     const b = await create('Vorndakel');
     expect(b.genome.arts).toBeUndefined(); expect(b.pathPending).toBe(true); expect(b.skills.length).toBeGreaterThan(1);
   }, 30_000);
+});
+
+describe('power', () => {
+  it('comes from the rank, never from what the AI wrote: a wild attack is worth no more than a plain one', async () => {
+    const forge = (await loadAdapters(() => {})).forge;
+    const wild = rawBirth() as { first: { pieces: { n: number; hits?: boolean; again?: number; life: string; w: string; h: string }[] } };
+    Object.assign(wild.first.pieces[0]!, { n: 24, again: 0.08, life: '2.5', w: '500', h: '500' });
+    const total = (raw: object, rank: 'S' | 'E'): number => {
+      const genome = { ...analyzeName('Kevin'), birthRank: rank, rankPower: rank === 'S' ? 95 : 10, arts: readBirth(raw, 'Kevin').path! };
+      const o = forge.forgeJob({ genome, rank, rankPower: genome.rankPower, jobIndex: 0, level: 1, deeds: forge.deedVectorFromLedger(emptyLedger()), previousSkills: [] });
+      const s = o.newSkills.find((x) => !x.id.endsWith(':basic') && x.kind !== 'passive')!, c = s.components.find((x) => x.type === 'spell')!;
+      return (c.damagePct * c.blows) / swingMs(s); // a long attack keeps the body busy: what counts is damage in a second
+    };
+    expect(total(wild, 'E')).toBeLessThanOrEqual(total(rawBirth(), 'E') * 1.05);
+    expect(total(rawBirth(), 'S')).toBeGreaterThan(total(wild, 'E'));
+  });
 });

@@ -48,6 +48,9 @@ export type { LlmTransport, JsonRequest, ModelTier } from './transport';
 export { resolveProviders, transportFromEnv, createChainTransport, PROVIDER_PRESETS, type ProviderName } from './providers';
 export { isPornographic } from './moderation';
 
+/** For what nobody is waiting for. */
+const PATIENT = { timeoutMs: 260_000, craftMs: 240_000, craftEvery: 110_000, netMs: undefined, patient: true, priority: 'low' } as const;
+
 export type AiMethod = 'birthArts' | 'jobArts' | 'judgeName' | 'ideateSkills' | 'directEvent' | 'writeQuest' | 'npcLine' | 'designLook' | 'relateNames' | 'pickRivals';
 
 interface MethodSpec {
@@ -85,7 +88,7 @@ const SPECS: Record<AiMethod, MethodSpec> = {
   pickRivals: { tier: 'smart', timeoutMs: 20_000, retries: 1, priority: 'low', maxTokens: 900, ttlMs: 3600_000, persist: false },
   // a birth waits for its first attacks; the attacks of later jobs are written ahead of time, in the background
   birthArts: { tier: 'fast', timeoutMs: 100_000, attemptMs: 22_000, craftMs: 52_000, craftEvery: 14_000, netMs: 24_000, retries: 2, priority: 'high', maxTokens: 14_000, ttlMs: 24 * 3600_000, persist: true },
-  jobArts: { tier: 'fast', timeoutMs: 260_000, attemptMs: 30_000, craftMs: 200_000, craftEvery: 110_000, patient: true, retries: 2, priority: 'low', maxTokens: 20_000, ttlMs: 24 * 3600_000, persist: false },
+  jobArts: { tier: 'fast', timeoutMs: 100_000, attemptMs: 30_000, craftMs: 45_000, craftEvery: 25_000, retries: 2, priority: 'high', maxTokens: 20_000, ttlMs: 24 * 3600_000, persist: false },
   designLook: { tier: 'fast', timeoutMs: 3900, retries: 0, priority: 'high', maxTokens: 900, ttlMs: 24 * 3600_000, persist: true },
 };
 
@@ -212,9 +215,9 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
     });
   }
 
-  async function run<T>(method: AiMethod, key: string, user: unknown, sanitize: (raw: unknown, notes: string[], flaws: string[]) => T | null): Promise<T | null> {
+  async function run<T>(method: AiMethod, key: string, user: unknown, sanitize: (raw: unknown, notes: string[], flaws: string[]) => T | null, patient = false): Promise<T | null> {
     if (!transport || !online) return null;
-    const spec = SPECS[method];
+    const bestOnly = patient && !!chain?.craft, spec: MethodSpec = bestOnly ? { ...SPECS[method], ...PATIENT } : SPECS[method];
     const cacheKey = `${method}:${key}`;
 
     const cached = lru.get(cacheKey);
@@ -265,6 +268,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
           const value = await craftIt(chain.craft.filter((c) => spec.patient || !c.slow).map((c) => c.model), spec.craftMs, spec.craftEvery ?? spec.craftMs, req, (raw, model) => judge(raw, model, false)) ?? best?.value ?? null;
           clearTimeout(net);
           if (value !== null) return store(value);
+          if (bestOnly) return null; // the quota that keeps the world open is not spent on what can wait
         }
         if (spec.craftMs) Object.assign(req, { effort: 'medium' }); // the small model draws and aims better when it thinks first
         for (let attempt = 0; ; attempt++) {
@@ -365,7 +369,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
         notes.push(...r.problems);
         if (r.path) flaws.push(...flawsOf(r.path.basic, -1), ...flawsOf(r.path.jobs[0]![0]!, 0));
         return r.path;
-      });
+      }, ask.patient);
       const jobs = ask.jobs.filter((j) => j > 0 && !jobWritten(held, j));
       if (!jobs.length) return Promise.resolve(held);
       const payload = {
@@ -381,7 +385,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
         notes.push(...r.problems);
         for (const [j, ms] of Object.entries(r.moves)) for (const m of ms) flaws.push(...flawsOf(m, Number(j)));
         return Object.keys(r.moves).length ? withJobs(held, r.moves) : null;
-      });
+      }, ask.patient);
     },
 
     directEvent(ctx: EventContext): Promise<EventDecision | null> {

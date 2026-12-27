@@ -49,6 +49,19 @@ export class ArtWriter {
     if (this.wants(c) || !isSpellPath(c.genome.arts)) void this.ask(c);
   }
 
+  /** Once a minute: whoever plays, and one at a time the other characters of the players who are here. */
+  rounds(accounts: Iterable<{ characterIds: string[]; lastPlayed?: Record<string, number> }>): void {
+    for (const p of this.game.online.values()) this.nudge(p.char);
+    if (this.busy.size) return;
+    for (const a of accounts) {
+      for (const id of [...a.characterIds].sort((x, y) => (a.lastPlayed?.[y] ?? 0) - (a.lastPlayed?.[x] ?? 0))) {
+        const c = this.game.online.has(id) ? undefined : this.game.store.get<CharacterState>('characters', id);
+        if (!c?.genome || (this.game.store.get<Rest>(REST, id)?.until ?? 0) > this.game.now()) continue;
+        if (this.wants(c) || !isSpellPath(c.genome.arts)) { void this.ask(c); return; }
+      }
+    }
+  }
+
   /** Write everything that is missing. True when the character received moves. Never throws; rests longer after each failure. */
   ask(c: CharacterState, hurry = false): Promise<boolean> {
     const ai = this.game.ai;
@@ -64,7 +77,7 @@ export class ArtWriter {
         if (!want) return this.settle(now) || got;
         const { arts: _arts, ...genome } = now.genome, held = this.pathOf(now);
         const path = await ai.designArts!({
-          genome, rank: now.genome.birthRank, jobs: want === 'birth' ? [] : want, ...(held ? { held } : {}),
+          genome, rank: now.genome.birthRank, jobs: want === 'birth' ? [] : want, ...(held ? { held } : {}), ...(hurry ? {} : { patient: true }),
           ...(held ? { deeds: this.game.adapters.forge.deedVectorFromLedger(now.ledger) } : {}),
         }).catch(() => null);
         if (!path) {

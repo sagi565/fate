@@ -224,7 +224,7 @@ export class Game {
     this.timers.push(setInterval(() => this.tick(), 1000 / SERVER_TICK_HZ));
     this.timers.push(setInterval(() => this.broadcastSnapshots(), 1000 / SNAPSHOT_HZ));
     this.timers.push(setInterval(() => this.saveAll(), 10_000));
-    this.timers.push(setInterval(() => { for (const p of this.online.values()) this.arts.nudge(p.char); }, 60_000));
+    this.timers.push(setInterval(() => { this.arts.rounds(new Set([...this.sessions.values()].flatMap((s) => (s.account ? [s.account] : [])))); }, 60_000));
   }
 
   stop(): void {

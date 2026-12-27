@@ -133,6 +133,8 @@ export interface ArtAsk {
   held?: ArtPath;
   /** Jobs (0..5) whose moves are wanted. */
   jobs: number[];
+  /** Nobody waits for it: only the best models may write it, however long that takes. Without them there is no answer. */
+  patient?: boolean;
   /** How they have played so far; left out for the newborn. */
   deeds?: DeedVector;
 }
