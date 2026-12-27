@@ -7,7 +7,7 @@ import { createAiDirector, memoryKv } from '../src/ai';
 import { AiHealth } from '../src/ai/health';
 import { BadJsonError, ProviderError } from '../src/ai/openai';
 import { startFateServer, type RunningServer } from '../src/core/server';
-import { TestClient } from './support/client';
+import { TestClient, sleep } from './support/client';
 import { rawBirth } from './support/spells';
 
 const example = rawBirth();
@@ -74,6 +74,17 @@ describe('the world', () => {
     const opened = c.waitFor('gate'); w.game.watchAi(); expect((await opened).open).toBe(true);
     const back = c.waitFor('loggedIn'); c.send({ t: 'login', token: made.token });
     expect((await back).character.glyph).toBe(777);
+  });
+
+  it('somebody who watches is sent the drawing of an attack before the attack itself, and only once', async () => {
+    let n = 0; const w = await boot(() => readBirth(rawBirth(n++ ? 'Other' : 'Mine'), 'Digit').path), a = w.join(), b = w.join();
+    const made = await a.create('Digit'); await b.create('Bruno');
+    const mine = made.character.skills.find((k) => k.id.endsWith(':s1'))!, comp = mine.components.find((c) => c.type === 'spell')!;
+    const id = comp.type === 'spell' ? comp.spell : '';
+    w.game.online.get(made.character.id)!.char.mp = 999;
+    for (let i = 0; i < 2; i++) { const seen = b.waitFor('skillFx', (m) => m.skill.id === mine.id); a.send({ t: 'cast', skillId: mine.id, aimX: 0, aimY: 0, facing: 1 }); await seen; await sleep(1700); }
+    const drawn = b.received.flatMap((m, i) => (m.t === 'spells' && m.list.some((x) => x.id === id) ? [i] : []));
+    expect(drawn.length).toBe(1); expect(drawn[0]).toBeLessThan(b.received.findIndex((m) => m.t === 'skillFx' && m.skill.id === mine.id));
   });
 
   it('nobody is born without attacks written for them, and the name stays free', async () => {
