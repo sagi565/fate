@@ -61,8 +61,9 @@ export const PROVIDER_PRESETS: Record<ProviderName, Preset> = {
     fast: 'gemini-3.5-flash-lite',
     jsonMode: 'schema',
     reasoningEffort: { smart: 'low' },
-    rpm: 10,
-    rpd: 250,
+    rpm: 12,
+    // Google's own answer decides when the day is over: the game closes when it does
+    rpd: 0,
   },
   groq: {
     keyEnv: 'GROQ_API_KEY',
@@ -195,6 +196,8 @@ export interface ChainTransport extends LlmTransport {
   readonly lastProvider: string | null;
   /** provider:model -> ms until it may be used again (only entries cooling down) */
   cooldowns(): Record<string, number>;
+  /** ms until any provider may be asked at this tier; 0 when one may be asked now */
+  restMs(tier: ModelTier): number;
 }
 
 const MIN = 60_000;
@@ -245,6 +248,11 @@ export function createChainTransport(
       return out;
     },
 
+    restMs(tier) {
+      const t = now();
+      return entries.length ? Math.max(0, Math.min(...entries.map((e) => (restUntil.get(keyOf(e, tier)) ?? 0) - t))) : 0;
+    },
+
     async callJson(req: JsonRequest, signal: AbortSignal, timeoutMs: number): Promise<unknown> {
       const start = now();
       const candidates = entries.filter((e) => {
@@ -288,6 +296,7 @@ export function createChainTransport(
         }
       }
       const msg = lastErr instanceof Error ? lastErr.message : 'no provider answered';
+      if (lastErr instanceof ProviderError) throw lastErr; // its status tells a slow-down from a failure
       if (anyTransient) throw new RetryableAiError(msg);
       throw lastErr instanceof Error ? lastErr : new Error(msg);
     },

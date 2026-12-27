@@ -28,7 +28,7 @@ const assert = (ok, what) => { if (!ok) throw new Error(`FAILED: ${what}`); cons
 
 quiet('rm', '-f', NAME); quiet('volume', 'rm', NAME);
 try {
-  docker('run', '-d', '--name', NAME, '-p', `127.0.0.1:${PORT}:2567`, '-v', `${NAME}:/data`, '-e', 'FATE_AI=off', image);
+  docker('run', '-d', '--name', NAME, '-p', `127.0.0.1:${PORT}:2567`, '-v', `${NAME}:/data`, '-e', 'FATE_AI=off', '-e', 'FATE_NEEDS_AI=off', image);
   const health = await up();
   assert(health.adapters.systems.length >= 3, `server up, systems: ${health.adapters.systems}`);
   const page = await fetch(`http://127.0.0.1:${PORT}/`);

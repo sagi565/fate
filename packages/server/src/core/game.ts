@@ -4,7 +4,7 @@
 // pluggable systems, and routing of client messages.
 // ============================================================================
 import { placeOnHotbar } from './hotbar';
-import { ArtWriter, ART_WAIT_MS } from './arts';
+import { ArtWriter } from './arts';
 import { leavingOut } from '../ai/without';
 import { isEurope } from '../net/europe';
 import { performance } from 'node:perf_hooks';
@@ -59,6 +59,8 @@ export interface GameOptions {
   now?: () => number;
   /** identifies the web client this server ships (see `welcome`) */
   build?: string;
+  /** Ofir (2026-12-27): there is no game without the AI. Only tests switch this off (FATE_NEEDS_AI=off). */
+  needsAi?: boolean;
 }
 
 /** Messages the core always handles itself (never routed to systems). */
@@ -66,7 +68,7 @@ const CORE_ONLY: ReadonlySet<C2S['t']> = new Set<C2S['t']>([
   'hello', 'checkName', 'createCharacter', 'login', 'input', 'cast', 'basicAttack', 'usePortal', 'respawn', 'ping',
   'makeLoginCode', 'useLoginCode', 'advanceJob', 'allocateStat', 'setHotbar', 'npcInteract',
 ]);
-const NAME_AI_TIMEOUT_MS = 4000;
+const NAME_AI_TIMEOUT_MS = 9500;
 const NPC_LINE_TIMEOUT_MS = 1500;
 /** How often each player collects the next drop they are standing near. */
 const AUTO_PICKUP_MS = 100;
@@ -125,6 +127,9 @@ export class Game {
   private timers: NodeJS.Timeout[] = [];
   private lastTick = 0;
   private secondAcc = 0;
+  private readonly needsAi: boolean;
+  /** Closed while the AI is gone: nobody plays and nobody is born. */
+  private open = true;
   readonly tickStats: TickStats = { ticks: 0, avgMs: 0, maxMs: 0, lastMs: 0, players: 0 };
 
   constructor(opts: GameOptions) {
@@ -133,10 +138,12 @@ export class Game {
     this.logFn = opts.log;
     this.dev = opts.dev ?? false;
     this.build = opts.build;
+    this.needsAi = opts.needsAi ?? process.env.FATE_NEEDS_AI !== 'off';
     this.clock = opts.now ?? Date.now;
     this.accounts = new Accounts(this.store, opts.staffTokens ?? [], opts.creationsPerDay ?? 0);
     for (const a of this.accounts.all()) if (a.noAi) this.leaveOutOfAi(a, true);
     this.ai = leavingOut(this.adapters.createAi(this.store), this.noAi);
+    this.open = this.aiThere();
     this.itemIndex = new Map(this.adapters.items.map((i) => [i.id, i]));
     this.progression = new Progression(this);
     this.arts = new ArtWriter(this);
@@ -267,7 +274,37 @@ export class Game {
     p.send({ t: 'error', code: 'full', message: 'Your bag is full.' });
   }
 
+  private aiThere(): boolean {
+    return !this.needsAi || (this.ai.online && (this.ai.state?.().up ?? true));
+  }
+
+  private gateMsg(): Extract<S2C, { t: 'gate' }> {
+    const until = this.open ? undefined : this.ai.state?.().until;
+    return { t: 'gate', open: this.open, ...(until ? { until } : {}) };
+  }
+
+  /** Close or open the world with the AI. Everybody is saved where they stand and comes back by themselves. */
+  watchAi(): void {
+    if (!this.needsAi) return;
+    this.ai.pulse?.();
+    const there = this.aiThere();
+    if (there === this.open) return;
+    this.open = there;
+    this.log('core', there ? 'the AI is back: the world opens' : 'the AI is gone: the world closes');
+    for (const s of this.sessions.values()) {
+      const p = s.player;
+      if (!there && p && this.sessionOf.get(p.id) === s) {
+        this.leaveWorld(p);
+        if (s.account) this.accounts.notePlayed(s.account, p.id, this.now());
+        s.player = undefined;
+      }
+      s.send(this.gateMsg());
+    }
+    if (!there) this.store.flush?.();
+  }
+
   private everySecond(): void {
+    this.watchAi();
     const now = this.now();
     const hour = new Date(now).getHours();
     for (const p of this.online.values()) {
@@ -616,6 +653,7 @@ export class Game {
         default: break;
       }
       const p = s.player;
+      if (!p && !this.open) return;
       if (!p) { this.err(s, 'not_in_world', 'Create or log in to a character first.'); return; }
       if (msg.t === 'chat' && typeof msg.text === 'string' && msg.text.startsWith('/') && (this.dev || p.staff) && this.devCommand(p, msg.text)) return;
       const sys = this.routes.get(msg.t);
@@ -632,6 +670,7 @@ export class Game {
     if (acc) this.attach(s, acc);
     s.packed = msg.packed === true;
     s.send({ t: 'welcome', serverTime: this.now(), version: SERVER_VERSION, ...(this.build ? { build: this.build } : {}) });
+    if (!this.open) s.send(this.gateMsg());
   }
 
   private onMakeLoginCode(s: Session): void {
@@ -683,6 +722,7 @@ export class Game {
 
   private async onCreate(s: Session, raw: unknown): Promise<void> {
     if (s.creating) return;
+    if (!this.open) { s.send(this.gateMsg()); return; }
     s.creating = true;
     try {
       const now = this.now();
@@ -705,8 +745,15 @@ export class Game {
       const genome = this.ai.online
         ? await names.analyzeNameWithAi(v.display, this.ai, NAME_AI_TIMEOUT_MS)
         : names.analyzeName(v.display);
-      const path = this.ai.online && this.ai.designArts ? await withTimeout(this.ai.designArts({ genome, nextJob: 0, held: [] }), ART_WAIT_MS) : null;
+      const path = this.ai.online && this.ai.designArts ? await this.ai.designArts({ genome, rank: genome.birthRank, nextJob: 0, held: [] }).catch(() => null) : null;
       if (path) genome.arts = path;
+      else if (this.needsAi) {
+        if (this.ai.leavesOut?.(v.display)) this.err(s, 'ai_region', 'New names are written by an AI that may not be used from your region yet.');
+        else this.err(s, 'ai_busy', 'Fate could not write the attacks of this name just now. The name is still free: try again in a minute.');
+        return;
+      }
+      // they left while it was written: a name must not be taken by somebody who will never hear of it
+      if (!this.sessions.has(s.id)) return;
       if (!this.accounts.claimName(v.canonical, 'pending', this.now())) { this.err(s, 'name_taken', 'Someone wrote that name a heartbeat before you.'); return; }
 
       const charId = `c_${randomBytes(8).toString('hex')}`;
@@ -754,6 +801,7 @@ export class Game {
     const account = this.accounts.byTokenValue(typeof token === 'string' ? token : undefined);
     if (!account) { this.err(s, 'bad_token', 'That token is not known here.'); return; }
     this.attach(s, account);
+    if (!this.open) { s.send(this.gateMsg()); return; }
     // A roster pick must be one of this account's own characters.
     const picked = typeof wanted === 'string' && account.characterIds.includes(wanted) ? wanted : undefined;
     if (typeof wanted === 'string' && !picked) { this.err(s, 'not_your_character', 'That name is not yours to wear.'); return; }

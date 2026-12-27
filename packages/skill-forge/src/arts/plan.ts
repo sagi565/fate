@@ -138,7 +138,8 @@ export function readArtPath(raw: unknown, name: string): ArtPath | null {
     const slot = isFreeForm(jobs[1]![0]!.form) ? 1 : 0;
     const out = jobs[1]![slot]!;
     if (at && !(jobs[at.j]!.some((m, i) => i !== at.i && m.form === out.form)) && (isFreeForm(out.form) || isFreeForm(jobs[at.j]![1 - at.i]!.form))) { jobs[1]![slot] = at.m; jobs[at.j]![at.i] = out; }
-    else jobs[1]![slot] = { name: `${name} Rush`.slice(0, 30), form: 'tackle', flavor: out.flavor, opts: {} };
+    // the same move, thrown forward: whatever it was about, it still is
+    else jobs[1]![slot] = { ...out, form: jobs[1]![1 - slot]!.form === 'tackle' ? 'crossdash' : 'tackle' };
   }
   const traits: ArtPath['traits'] = [];
   for (const t of Array.isArray(raw.traits) ? raw.traits : []) {

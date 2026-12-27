@@ -103,7 +103,7 @@ export function createScreen(ctx: Ctx): ScreenComp {
     if (modal) {
       modal.classList.add('sealing');
       const body = modal.querySelector('.f-seal-actions');
-      if (body) replace(body, h('div', { class: 'f-sealing' }, h('span', { class: 'f-spinner' }), 'The threads are weaving…'));
+      if (body) replace(body, h('div', { class: 'f-sealing' }, h('span', { class: 'f-spinner' }), 'Fate is writing your attacks. This can take up to a minute…'));
     }
     ctx.store.send({ t: 'createCharacter', name });
   };
@@ -132,7 +132,7 @@ export function createScreen(ctx: Ctx): ScreenComp {
   });
   scope.add(ctx.store.on('error', (m) => {
     if (phase !== 'sealing') return;
-    phase = m.code === 'name_taken' ? 'taken' : 'invalid';
+    phase = m.code === 'name_taken' ? 'taken' : m.code === 'ai_busy' ? 'ok' : 'invalid'; // ai_busy: the name is still free, press again
     closeConfirm(); render();
     text(statusText, m.message);
     ctx.sfx('error');
@@ -158,7 +158,10 @@ export function createScreen(ctx: Ctx): ScreenComp {
   requestAnimationFrame(() => input.focus());
   return {
     el,
-    update(s, prev) { if (s.nameCheck !== prev.nameCheck) onCheck(s); },
+    update(s, prev) {
+      if (s.nameCheck !== prev.nameCheck) onCheck(s);
+      if (phase === 'sealing' && (s.closed || !s.connected)) { phase = 'ok'; closeConfirm(); render(); }
+    },
     destroy() { scope.dispose(); bd.destroy(); },
   };
 }

@@ -1,0 +1,7 @@
+/* The world is closed while the AI is away: above every layer. */
+.f-closed { display: none; position: fixed; inset: 0; z-index: 1000; place-items: center; padding: 12rem; background: rgba(6,4,14,.86); pointer-events: auto; }
+.f-closed.on { display: grid; }
+.f-closed-panel { max-width: 250rem; padding: 16rem 18rem; text-align: center; font-size: 8rem; line-height: 1.5; }
+.f-closed-panel p { margin: 6rem 0 0; }
+.f-closed-title { margin: 4rem 0 0; font-size: 14rem; color: #f1d79a; }
+.f-closed-when { color: #f1d79a; }

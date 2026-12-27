@@ -78,6 +78,14 @@ export function createNet(store: ClientStore): NetClient {
 
   store.setSender(sendRaw);
 
+  /** Into the world with the same character, or fetch the roster for the screens outside it. */
+  function comeBack(): void {
+    if (!token) return;
+    const st = store.get();
+    if ((st.screen === 'game' || st.screen === 'reveal') && st.me) sendRaw({ t: 'login', token, charId: st.me.id });
+    else sendRaw({ t: 'listCharacters' });
+  }
+
   function onMessage(raw: string): void {
     let msg: S2C;
     try {
@@ -101,11 +109,10 @@ export function createNet(store: ClientStore): NetClient {
         build = msg.build ?? build;
         // hello only identifies the account. In the world (a reconnect), login puts the same
         // character back; anywhere else, fetch the roster for the home screen.
-        if (token) {
-          const st = store.get();
-          if ((st.screen === 'game' || st.screen === 'reveal') && st.me) sendRaw({ t: 'login', token, charId: st.me.id });
-          else sendRaw({ t: 'listCharacters' });
-        }
+        comeBack();
+        break;
+      case 'gate':
+        if (msg.open) comeBack();
         break;
       case 'pong': {
         const now = performance.now();

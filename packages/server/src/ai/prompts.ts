@@ -87,21 +87,21 @@ const asAnswer = (idea: string, tools: string, path: Record<string, unknown>): s
   const { element, color, glow, basic, jobs, traits } = path as { element: string; color: string; glow: string; basic: object; jobs: object[]; traits: object[] };
   return JSON.stringify({ idea, tools, element, color, glow, basic, ...Object.fromEntries(JOB_KEYS.map((k, j) => [k, jobs[j]])), traits });
 };
-const mv = (does: string, name: string, form: string, line: string, o: { look?: string; element?: string; color?: string; glow?: string; count?: number; size?: number; status?: string } = {}) =>
-  ({ does, name, form, look: '', element: '', color: '', glow: '', count: 0, size: 1, status: '', ...o, line });
+const mv = (link: string, does: string, name: string, form: string, line: string, o: { look?: string; element?: string; color?: string; glow?: string; count?: number; size?: number; status?: string } = {}) =>
+  ({ link, does, name, form, look: '', element: '', color: '', glow: '', count: 0, size: 1, status: '', ...o, line });
 const BEEKEEPER = asAnswer(
   'A calm keeper of bees who never swings a weapon: the hive does the fighting, helped by smoke, honey and wax.',
   'smoker, honey, wax, hive box, a swarm of bees',
   {
     element: 'nature', color: '#f0b020', glow: '#fff0b0',
-    basic: mv('flicks one bee at a foe', 'Single Sting', 'shot', 'Just one. For now.', { look: 'seed' }),
+    basic: mv('the swarm', 'flicks one bee at a foe', 'Single Sting', 'shot', 'Just one. For now.', { look: 'seed' }),
     jobs: [
-      { title: 'Hive Helper', moves: [mv('a handful of bees flies out and finds the foes', 'Angry Handful', 'seeker', 'They know who shook the hive.', { look: 'seed', count: 5 }), mv('puffs a cloud of smoke from the smoker', 'Smoker Puff', 'breath', 'Bees nap. Everyone else coughs.', { element: 'wind', color: '#b8b8c0', glow: '#ffffff', status: 'blind' })] },
-      { title: 'Honey Gatherer', moves: [mv('slides forward on spilled honey', 'Honey Slide', 'tackle', 'The floor is breakfast.', { status: 'slow' }), mv('throws a full jar that bursts', 'Jar of Gold', 'lob', 'Best before right now.', { look: 'bubble', status: 'slow' })] },
-      { title: 'Swarm Caller', moves: [mv('the swarm circles the keeper and lifts everyone near', 'Humming Whirl', 'tornado', 'You hear it before you feel it.', { count: 7 }), mv('two hive boxes are set down and bees guard them', 'Guard Hive', 'pet', 'No visitors.', { look: 'beast', count: 2 })] },
-      { title: 'Wax Architect', moves: [mv('honeycomb spikes grow along the ground', 'Comb Spires', 'spikes', 'Six sides, all of them sharp.', { look: 'shard', color: '#ffd860', glow: '#fff8d8' }), mv('wax closes around a foe and hardens', 'Sealed in Wax', 'grasp', 'Keeps for three thousand years.', { status: 'root' })] },
-      { title: 'Friend of the Queen', moves: [mv('a giant queen bee rises behind and strikes with them', 'Her Majesty', 'phantom', 'She left the hive for you. Bow.', { count: 6, size: 1.6 }), mv('a dense stream of bees shoots straight ahead', 'Beeline', 'megabeam', 'The shortest way between two points.', { size: 1.3 })] },
-      { title: 'Voice of Every Hive', moves: [mv('every bee in the world rolls over the field in one wave', 'The Great Swarming', 'wave', 'The sky turns yellow, and it hums.', { size: 2.4, count: 3 }), mv('a hive as big as a house drops from above', 'Fallen Hive', 'meteor', 'Somebody is going to be very upset.', { size: 1.8, look: 'rock' })] },
+      { title: 'Hive Helper', moves: [mv('the swarm', 'a handful of bees flies out and finds the foes', 'Angry Handful', 'seeker', 'They know who shook the hive.', { look: 'seed', count: 5 }), mv('the smoker', 'puffs a cloud of smoke from the smoker', 'Smoker Puff', 'breath', 'Bees nap. Everyone else coughs.', { element: 'wind', color: '#b8b8c0', glow: '#ffffff', status: 'blind' })] },
+      { title: 'Honey Gatherer', moves: [mv('spilled honey', 'slides forward on spilled honey', 'Honey Slide', 'tackle', 'The floor is breakfast.', { status: 'slow' }), mv('jar of honey', 'throws a full jar that bursts', 'Jar of Gold', 'lob', 'Best before right now.', { look: 'bubble', status: 'slow' })] },
+      { title: 'Swarm Caller', moves: [mv('the swarm', 'the swarm circles the keeper and lifts everyone near', 'Humming Whirl', 'tornado', 'You hear it before you feel it.', { count: 7 }), mv('hive box', 'two hive boxes are set down and bees guard them', 'Guard Hive', 'pet', 'No visitors.', { look: 'beast', count: 2 })] },
+      { title: 'Wax Architect', moves: [mv('honeycomb wax', 'honeycomb spikes grow along the ground', 'Comb Spires', 'spikes', 'Six sides, all of them sharp.', { look: 'shard', color: '#ffd860', glow: '#fff8d8' }), mv('wax', 'wax closes around a foe and hardens', 'Sealed in Wax', 'grasp', 'Keeps for three thousand years.', { status: 'root' })] },
+      { title: 'Friend of the Queen', moves: [mv('the queen bee', 'a giant queen bee rises behind and strikes with them', 'Her Majesty', 'phantom', 'She left the hive for you. Bow.', { count: 6, size: 1.6 }), mv('bees fly the beeline', 'a dense stream of bees shoots straight ahead', 'Beeline', 'megabeam', 'The shortest way between two points.', { size: 1.3 })] },
+      { title: 'Voice of Every Hive', moves: [mv('every swarm', 'every bee in the world rolls over the field in one wave', 'The Great Swarming', 'wave', 'The sky turns yellow, and it hums.', { size: 2.4, count: 3 }), mv('hive box', 'a hive as big as a house drops from above', 'Fallen Hive', 'meteor', 'Somebody is going to be very upset.', { size: 1.8, look: 'rock' })] },
     ],
     traits: [{ name: 'Never Stung', stats: ['def'], line: 'Move slowly. Breathe. Smile.' }, { name: 'Spoon of Honey', stats: ['regen'], line: 'Cures nearly everything.' }],
   },
@@ -110,7 +110,7 @@ const known = (owner: string, idea: string, tools: string): string => asAnswer(i
 /** Kits say what a move does through its form; the answer says it in words first. */
 export function withDoes(path: Record<string, unknown>): Record<string, unknown> {
   type M = { form: string };
-  const add = (m: M) => ({ does: formText(m.form), ...m });
+  const add = (m: M) => ({ link: 'the way they really fight', does: formText(m.form), ...m });
   return { ...path, basic: add(path.basic as M), jobs: (path.jobs as { title: string; moves: M[] }[]).map((j) => ({ title: j.title, moves: j.moves.map(add) })) };
 }
 
@@ -130,13 +130,14 @@ How to think about the name:
 - A misspelled word (Snipper, Dragoon): treat it as the word they meant.
 - An invented word: listen to how it sounds, decide what it must be, and stay with it.
 
-Each move picks ONE form: it fixes what the move does and how it is drawn. First write "does", what we see in at most 12 words, then choose the form that looks MOST like it. If no form shows that move, imagine another move.
+Each move picks ONE form: it fixes what the move does and how it is drawn. First write "link": which word of the name or which of the tools this move comes from, in at most 8 words. If you cannot write an honest link, the move does not belong: think of another. EVERY single move, the basic attack, the titles and the traits must have one, with no exception. Then write "does", what we see in at most 12 words, then choose the form that looks MOST like it. If no form shows that move, imagine another move.
 ${formGuide()}
 
 Rules:
 - job1 to job6, each with exactly two moves. Every move has a different name. Use at least 9 different forms along the path, and never the same form twice in one job.
 - Most moves are ATTACKS or DASHES. At least one of the two in every job is. At most 4 support moves in the whole path, none in the first job.
 - One of the four moves of the first two jobs is a DASH.
+- "rank" is how strong the name was born, from E (lowest) to S (highest). S and A start as legends: their basic attack and their FIRST job already look great, with large forms such as megabeam, dragon, skybolt, flurry, megaball, tornado, greatcut or wave where they fit the name. B and C start skilled. D and E start small, humble and a little clumsy, and still unmistakably this name.
 - The path grows: the first job is already the name's best-known move; later jobs are bigger, stranger and more spectacular. The FIRST move of jobs 5 and 6 is the ultimate: the greatest thing this name could ever do.
 - basic: a quick simple attack; form one of cut, jab, kick, shot, whip, kickball, lob, boomerang, gunfire, flyslash, breath, megabeam, seeker, ricochet, orbthrust, disc, volley.
 - name: 1 to 4 vivid words, at most 28 letters. line: one short sentence with character, at most 90 letters, no numbers.
@@ -248,9 +249,9 @@ export const SKILL_IDEAS_SCHEMA = {
 const ART_MOVE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['does', 'name', 'form', 'look', 'element', 'color', 'glow', 'count', 'size', 'status', 'line'],
+  required: ['link', 'does', 'name', 'form', 'look', 'element', 'color', 'glow', 'count', 'size', 'status', 'line'],
   properties: {
-    does: str, name: str, form: { type: 'string', enum: Object.keys(FORMS) }, look: { type: 'string', enum: ['', ...PATH_LOOKS] }, element: { type: 'string', enum: ['', ...PATH_ELEMENTS] },
+    link: str, does: str, name: str, form: { type: 'string', enum: Object.keys(FORMS) }, look: { type: 'string', enum: ['', ...PATH_LOOKS] }, element: { type: 'string', enum: ['', ...PATH_ELEMENTS] },
     color: str, glow: str, count: num, size: num, status: { type: 'string', enum: ['', ...PATH_STATUSES] }, line: str,
   },
 } as const;

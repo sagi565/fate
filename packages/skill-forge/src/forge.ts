@@ -469,16 +469,25 @@ export function forgeJob(input: ForgeInput, ideas?: SkillIdea[] | null): ForgeOu
 // ---------------------------------------------------------------------------
 function artsOfJob(kit: ArtKit, g: NameGenome, j: number, at: { rank: Rank; rankPower: number; level: number }, ultimatesOwned: number): SkillDef[] {
   const base = { genome: g, ...at, jobIndex: j };
+  // level 1 is the basic attack and one move of their own; the first job's second move joins with the next job
+  const waited = j === 1 && kit.jobs[0]![1] ? [firstJobMove(kit, g, 1, at)] : [];
+  if (j === 0) return [firstJobMove(kit, g, 0, at)];
   const out = kit.jobs[j]!.map((m, i) => {
     const ultimate = i === 0 && j >= 4 && RANK_ULTIMATES[at.rank] > ultimatesOwned;
     const kind = ultimate ? 'ultimate' : artKind(m);
-    const role: TemplateRole = ultimate ? (ultimatesOwned ? 'mythic' : 'ultimate') : j === 0 && i === 0 ? 'signature' : 'branch';
-    return artSkill(kit, m, { ...base, id: `${g.canonical}:j${j}:s${i + 1}`, kind, tier: tierFor(role), rarity: rarityFor(role, kind, at.rank, j), budgetMult: j === 0 ? AWAKENING_BUDGET : 1 });
+    const role: TemplateRole = ultimate ? (ultimatesOwned ? 'mythic' : 'ultimate') : 'branch';
+    return artSkill(kit, m, { ...base, id: `${g.canonical}:j${j}:s${i + 1}`, kind, tier: tierFor(role), rarity: rarityFor(role, kind, at.rank, j) });
   });
   const r = RANK_INDEX[at.rank];
   const trait = j === 2 && r >= 1 ? kit.traits[0] : j === 4 && r >= 4 ? kit.traits[1] : undefined;
   if (trait) out.push(artTrait(trait, { ...base, id: `${g.canonical}:j${j}:s3`, rarity: rarityFor('passive', 'passive', at.rank, j) }));
-  return out;
+  return [...waited, ...out];
+}
+
+/** The first job's moves: the signature they are born with (0), and the one that waits (1). */
+function firstJobMove(kit: ArtKit, g: NameGenome, i: 0 | 1, at: { rank: Rank; rankPower: number; level: number }): SkillDef {
+  const m = kit.jobs[0]![i]!, kind = artKind(m), role: TemplateRole = i ? 'branch' : 'signature';
+  return artSkill(kit, m, { genome: g, ...at, jobIndex: 0, id: `${g.canonical}:j0:s${i + 1}`, kind, tier: tierFor(role), rarity: rarityFor(role, kind, at.rank, 0), budgetMult: i ? 1 : AWAKENING_BUDGET });
 }
 
 function forgeArts(kit: ArtKit, input: ForgeInput, j: number, deeds: DeedVector, previous: SkillDef[], seed: string): ForgeOutput {

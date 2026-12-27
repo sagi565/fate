@@ -9,6 +9,7 @@ permissions:
   contents: read
 env:
   FATE_AI: 'off'
+  FATE_NEEDS_AI: 'off'
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 jobs:

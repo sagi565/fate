@@ -34,7 +34,8 @@ describe('personal arts', () => {
   it('two or three new skills per job, for every rank, and most of the attacks never wait', () => {
     for (const k of ART_KITS) for (const rank of ['E', 'S'] as const) {
       const { skills, fresh } = path(k.names[0]!, rank);
-      for (const f of fresh) { expect(f.length).toBeGreaterThanOrEqual(2); expect(f.length).toBeLessThanOrEqual(3); }
+      expect(fresh[0]!.length).toBe(1); // with the basic attack: two at level 1
+      for (const f of fresh.slice(1)) { expect(f.length).toBeGreaterThanOrEqual(2); expect(f.length).toBeLessThanOrEqual(3); }
       const usable = skills.filter((s) => s.kind !== 'passive' && !s.id.endsWith(':basic'));
       expect(usable.filter(isFree).length / usable.length, `${k.names[0]} ${rank}`).toBeGreaterThan(0.5);
       for (const s of skills) {
@@ -47,10 +48,17 @@ describe('personal arts', () => {
 
   it('Zoro fights like Zoro from the first level', () => {
     const { fresh } = path('Zoro', 'A');
-    expect(fresh[0]!.map((s) => s.name)).toEqual(['Ogre Cross', 'Tiger Drop']);
+    expect(fresh[0]!.map((s) => s.name)).toEqual(['Ogre Cross']);
     expect(fresh[0]!.every(isFree)).toBe(true);
-    expect(fresh[1]!.map((s) => s.name)).toEqual(['Hundredweight Cannon', 'Dragon Whirl']);
+    expect(fresh[1]!.map((s) => s.name)).toEqual(['Tiger Drop', 'Hundredweight Cannon', 'Dragon Whirl']);
     expect(fresh[4]![0]).toMatchObject({ name: 'Nine-Blade Spirit', kind: 'ultimate' });
+  });
+
+  it('a high name opens with a larger and stronger move, at level 1 already', () => {
+    const at = (rank: 'E' | 'D' | 'C' | 'B' | 'A' | 'S') => path('Zoro', rank, 0).fresh[0]![0]!;
+    const cost = (['E', 'D', 'C', 'B', 'A', 'S'] as const).map((r) => at(r).cost);
+    for (let i = 1; i < cost.length; i++) expect(cost[i]!).toBeGreaterThan(cost[i - 1]!);
+    expect(JSON.stringify(at('S').components)).not.toBe(JSON.stringify(at('C').components));
   });
 
   it('everyone can move fast by the second job, within the same two moves', () => {

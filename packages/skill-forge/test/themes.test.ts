@@ -44,7 +44,7 @@ describe('kits for every kind of name', () => {
       for (let j = 0; j < 6; j++) {
         const o = forgeJob({ genome: g, rank: g.birthRank, rankPower: g.rankPower, jobIndex: j, level: ADVANCEMENT_LEVELS[j]!, deeds: deeds(), previousSkills: skills });
         const fresh = o.newSkills.filter((s) => !s.id.endsWith(':basic'));
-        expect(fresh.filter((s) => s.kind !== 'passive').map((s) => s.name), n).toEqual(kit.jobs[j]!.map((m) => m.name));
+        expect(fresh.filter((s) => s.kind !== 'passive').map((s) => s.name), n).toEqual([...(j === 1 ? [kit.jobs[0]![1]!] : []), ...(j ? kit.jobs[j]! : [kit.jobs[0]![0]!])].map((m) => m.name));
         expect(fresh.some(isFree), n).toBe(true); expect(fresh.length).toBeLessThanOrEqual(3);
         skills = [...o.upgradedSkills, ...o.newSkills];
         for (const s of skills) expect(skillCost(s), `${n} ${s.name}`).toBeLessThanOrEqual(s.budget + 1e-6);

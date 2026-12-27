@@ -102,6 +102,10 @@ export interface AiDirector {
   /** Invent 3-5 skill ideas for an advancement (free text -> compiled by skill-forge). */
   ideateSkills(input: ForgeInput): Promise<SkillIdea[] | null>;
   /** Write the whole path of moves of one name: titles, basic attack, two moves per job, traits. One call for all six jobs. */
+  /** Whether the AI is there at all; `until`: when it is expected back. Doubles without it are always there. */
+  state?(): { up: boolean; until?: number };
+  /** Call every few seconds: lets the director find out for itself after a failure. */
+  pulse?(): void;
   designArts?(ask: ArtAsk): Promise<ArtPath | null>;
   /** Decide whether / what world event happens given who is on a map right now. */
   directEvent(ctx: EventContext): Promise<EventDecision | null>;
@@ -121,6 +125,8 @@ export interface RivalPick { a: string; b: string; rivalry: number; title: strin
 
 export interface ArtAsk {
   genome: NameGenome;
+  /** Rank they were born with: high names open with greater moves. */
+  rank?: Rank;
   /** First job that is still to come: 0 for somebody just born. */
   nextJob: number;
   /** What they fight with already. */

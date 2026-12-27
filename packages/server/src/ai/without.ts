@@ -10,6 +10,8 @@ export function leavingOut(ai: AiDirector, out: ReadonlySet<string>): AiDirector
   const none = Promise.resolve(null);
   return {
     get online() { return ai.online; },
+    state: ai.state && (() => ai.state!()),
+    pulse: ai.pulse && (() => ai.pulse!()),
     leavesOut: isOut,
     judgeName: (name) => isOut(name) ? none : ai.judgeName(name),
     designLook: ai.designLook && ((name, hint) => isOut(name) ? none : ai.designLook!(name, hint)),
