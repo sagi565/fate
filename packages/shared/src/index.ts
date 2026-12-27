@@ -10,3 +10,4 @@ export * from './legend';
 export * from './look';
 export * from './brand';
 export * from './swing';
+export * from './fit';

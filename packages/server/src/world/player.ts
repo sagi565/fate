@@ -40,6 +40,8 @@ export class Player implements OnlinePlayer, Combatant {
   animOverride: AnimState | null = null;
   animUntil = 0;
   respawnShieldUntil = 0;
+  /** the item catalogue was already sent to this login */
+  knowsItems = false;
   pvpFlags = new Map<PvpFlag, Record<string, unknown>>();
   advancing = false;
 

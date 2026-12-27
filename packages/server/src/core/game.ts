@@ -20,6 +20,7 @@ import { Frame } from './frame';
 import { KeyedLimit } from './limits';
 import { Progression, canAdvance } from './progression';
 import { Inventory } from './inventory';
+import { BOSS_SHARE, LootTable } from './loot';
 import { createCharacterState, bumpDeed, fpThreshold, STAT_KEYS, emptyLedger } from './character';
 import { withTimeout } from './adapters/load';
 import { MAPS, MAP_INDEX, TOWN_MAP_ID, startMapFor } from '../content/maps';
@@ -119,6 +120,7 @@ export class Game {
   private readonly sessionOf = new Map<string, Session>();
   private readonly routes = new Map<C2S['t'], GameSystem>();
   private readonly itemIndex: Map<string, ItemDef>;
+  private readonly loot: LootTable;
   private readonly host: WorldHost;
   private readonly logFn: Log;
   private readonly clock: () => number;
@@ -141,6 +143,7 @@ export class Game {
     this.progression = new Progression(this);
     this.arts = new ArtWriter(this);
     this.items = new Inventory(this);
+    this.loot = new LootTable(this.itemIndex);
     this.host = this.createHost();
     for (const m of MAPS) this.maps.set(m.id, new MapInstance(m, this.host));
     this.ctx = this.createContext();
@@ -474,9 +477,11 @@ export class Game {
     let k = 0;
     const spot = () => mob.x + (k++ - 1) * 16 * (k % 2 === 0 ? 1 : -1);
     if (glyph > 0 && rng.chance(def.boss ? 1 : 0.7)) inst.addDrop('glyph', 1, spot(), mob.y, killerId, glyph);
-    for (const d of def.drops) {
-      if (!this.itemDef(d.itemId)) continue;
-      if (rng.chance(Math.min(1, d.chance * (1 + fte * 0.003)))) inst.addDrop(d.itemId, 1, spot(), mob.y, killerId);
+    if (killer) for (const id of this.loot.roll(killer.char, def, 1 + fte * 0.003, rng)) inst.addDrop(id, 1, spot(), mob.y, killerId);
+    // a boss thanks everyone who did their part, each with gear of their own
+    if (def.boss) for (const [pid, dmg] of contributors) {
+      if (dmg < total * BOSS_SHARE) continue;
+      for (const id of this.loot.bossGift(this.online.get(pid)!.char, def.level, rng)) inst.addDrop(id, 1, spot(), mob.y, pid);
     }
     this.hook('onKill', (s) => s.onKill?.(killerId, { kind: 'mob', id: mob.id, mobId: def.id, boss: def.boss, level: def.level, mapId }));
     if (def.boss) this.broadcastAll({ t: 'chat', channel: 'world', from: 'Fate', text: `${def.name} has fallen to ${killer?.name ?? 'the unknown'} in ${inst.map.name}.`, time: this.now(), system: true });
@@ -882,10 +887,17 @@ export class Game {
     const l = p.char.ledger;
     if (!l.mapsVisited.includes(mapId)) { l.mapsVisited.push(mapId); l.sinceAdvance.mapsVisited += 1; }
     const mobDefs = inst.mobDefIds().map((id) => this.mobDef(id)).filter((m): m is MobDef => !!m);
-    p.send({ t: 'mapEnter', map: inst.map, mobDefs, itemDefs: [...this.itemIndex.values()], youId: p.id, spawnX: x, spawnY: y });
+    p.send({ t: 'mapEnter', map: inst.map, mobDefs, itemDefs: this.newItemDefs(p), youId: p.id, spawnX: x, spawnY: y });
     this.items.introduceLooks(p, [...inst.players.values()]);
     for (const other of inst.players.values()) if (other.transform) p.send({ t: 'transform', entityId: other.id, visual: other.transform.visual });
     if (from && from !== mapId) this.hook('onMapChange', (s) => s.onMapChange?.(p, from, mapId));
+  }
+
+  /** The catalogue is large and never changes while the server runs: each login gets it once. */
+  private newItemDefs(p: Player): ItemDef[] {
+    if (p.knowsItems) return [];
+    p.knowsItems = true;
+    return [...this.itemIndex.values()];
   }
 
   changeMap(p: Player, mapId: string, portalId?: string): boolean {

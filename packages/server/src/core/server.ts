@@ -95,7 +95,11 @@ export async function startFateServer(opts: ServerOptions = {}): Promise<Running
     res.end(staticDir && existsSync(staticDir) ? 'Not found' : `${GAME_NAME} server is running. Build the client (npm run build) or use the Vite dev server on :5173.`);
   });
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MSG_BYTES });
+  const wss = new WebSocketServer({
+    noServer: true, maxPayload: MAX_MSG_BYTES,
+    // only the item catalogue (once per login) is large enough to be worth squeezing; snapshots go out as they are
+    perMessageDeflate: { threshold: 32_768, serverNoContextTakeover: true, clientNoContextTakeover: true, concurrencyLimit: 2 },
+  });
   const perIp = new Map<string, number>();
   const ipOf = (req: IncomingMessage): string => {
     const told = ipHeader ? req.headers[ipHeader] : undefined;

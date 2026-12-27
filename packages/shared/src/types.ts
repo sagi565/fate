@@ -426,6 +426,8 @@ export interface ItemDef {
   description: string;
   stack?: number;
   bound?: boolean;
+  /** Whose gear this is (any match is enough); missing = shared by every character. See fit.ts. */
+  fit?: { archetypes?: Archetype[]; elements?: Element[]; tags?: string[] };
 }
 
 export interface InventoryEntry { itemId: string; qty: number; uid: string; enhance?: number }
