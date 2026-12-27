@@ -6,6 +6,7 @@
 // fails falls back to the placeholder implementations in ./fallbacks so the
 // client always runs.
 // ============================================================================
+import type { SpellFoe } from '@fate/shared';
 import type { NameGenome } from '@fate/shared';
 import type { ArtApi, AudioApi, FxApi, UiApi } from '../contracts';
 import { fallbackArt } from './fallbacks/art';
@@ -29,6 +30,7 @@ export interface FxExtras {
   useArt?(art: ArtApi | null): void;
   setLocalPlayer?(id: string | null): void;
   setGroundProbe?(fn: ((x: number, y: number) => number | undefined) | null): void;
+  setFoes?(fn: () => readonly SpellFoe[]): void;
   /** ≈0 during hit-stop, 1 otherwise. */
   timeScale?(): number;
 }
@@ -123,7 +125,7 @@ function guard<T extends object>(label: string, real: T, fallback: T, keys: read
 function extrasOf(fx: object): FxExtras {
   const o = fx as Record<string, unknown>;
   const out: FxExtras = {};
-  for (const k of ['useAudio', 'useArt', 'setLocalPlayer', 'setGroundProbe'] as const) {
+  for (const k of ['useAudio', 'useArt', 'setLocalPlayer', 'setGroundProbe', 'setFoes'] as const) {
     const fn = o[k];
     if (typeof fn === 'function') {
       (out as Record<string, unknown>)[k] = (...args: unknown[]) => {

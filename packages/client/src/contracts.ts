@@ -6,6 +6,7 @@
 //   ui   (DOM overlay UI)                 -> src/ui, src/styles
 // Each team implements ONLY its folder and codes against these interfaces.
 // ============================================================================
+import type { SpellSound } from '@fate/shared';
 import type Phaser from 'phaser';
 import type {
   Appearance, Palette, NameGenome, MobDef, NpcDef, MapDef, ItemDef, C2S, S2C,
@@ -62,6 +63,8 @@ export type SfxName = SkillDefVisualSfx | 'jump' | 'land' | 'hit' | 'crit' | 'pi
 export interface AudioApi {
   unlock(): void;                       // call on first user gesture
   sfx(name: SfxName, opts?: { x?: number; volume?: number }): void;
+  /** The sound of an invented attack, synthesized from its own description. */
+  spell?(sounds: readonly SpellSound[], opts?: { x?: number; volume?: number }): void;
   music(key: string | null): void;      // procedural theme per map / event
   leitmotif(genome: Pick<NameGenome, 'seed' | 'temperament' | 'elements'>): void; // 3-4s personal motif
   setVolume(kind: 'master' | 'music' | 'sfx', v: number): void;

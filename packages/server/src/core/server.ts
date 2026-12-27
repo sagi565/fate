@@ -1,6 +1,7 @@
 // ============================================================================
 // Network edge: HTTP (health + static client build) and WebSocket at /ws.
 // ============================================================================
+import { unmetSpells, withoutPath } from '../net/spellPost';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -131,9 +132,11 @@ export async function startFateServer(opts: ServerOptions = {}): Promise<Running
     ws.on('pong', () => alive.add(ws));
     let budget = MSGS_PER_SEC;
     let windowStart = Date.now();
+    const met = new Set<string>();
     const session: Session = {
       id: randomBytes(6).toString('hex'), ip, creating: false,
-      send: (msg: S2C) => session.sendFrame(new Frame(encode(msg))),
+      send: (msg: S2C) => { session.meet?.(msg); session.sendFrame(new Frame(encode(withoutPath(msg)))); },
+      meet: (msg: S2C) => { const list = unmetSpells(msg, met); if (list.length) session.sendFrame(new Frame(encode({ t: 'spells', list }))); },
       sendFrame: (frame: Frame) => { if (ws.readyState === WebSocket.OPEN) ws.send(session.packed ? frame.packed() : frame.raw); },
       congested: () => ws.bufferedAmount > CONGESTED_BYTES,
       close: (code, reason) => { try { ws.close(code, reason); } catch { /* already closed */ } },

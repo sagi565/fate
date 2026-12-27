@@ -119,6 +119,8 @@ export interface WorldHost {
   damageTakenMult?(targetId: string, from: 'mob' | 'player'): number;
 }
 
-export interface CastContext { skillId: string; skillName: string; facing: Facing; aimX: number; aimY: number; color: string; secondary: string; kind: string; element: Element }
+export interface CastContext { skillId: string; skillName: string; facing: Facing; aimX: number; aimY: number; color: string; secondary: string; kind: string; element: Element;
+  /** filled by a spell when it is cast: what every screen needs to play the same one */
+  spell?: { seed: number; aimX: number; aimY: number; targetId?: string } }
 
 export type { EffectComponent, DamageEvent, MapDef, CharacterState, WorldEventSnap, Rank, Rect };

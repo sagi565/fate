@@ -22,7 +22,8 @@ import type {
   AiDirector, ArtAsk, ArtPath, ConceptEntry, DeedVector, EventContext, EventDecision, ForgeInput, LookDesign, QuestContext, QuestDraft, Rank, SkillIdea,
 } from '@fate/shared';
 import { sanitizeDesign } from '@fate/name-engine';
-import { artKitFor, knownKitFor, pathExample, planJob, readArtPath } from '@fate/skill-forge';
+import { artKitFor, flawsOf, isSpellPath, jobWritten, planJob, readBirth, readJobs, withJobs } from '@fate/skill-forge';
+import { BIRTH_ARTS_BRIEF, BIRTH_ARTS_SCHEMA, JOB_ARTS_BRIEF, JOB_ARTS_SCHEMA } from './artsBrief';
 import { RANK_CLASS_NAME, RANK_ULTIMATES, hash64 } from '@fate/shared';
 import type { KeyValueStore } from '../core/system';
 import { AiHealth, QUOTA_REST_MS } from './health';
@@ -39,7 +40,7 @@ import {
   PICK_RIVALS_BRIEF, RELATE_NAMES_BRIEF, RELATIONS_SCHEMA, RIVALS_SCHEMA, sanitizeRelations, sanitizeRivals,
 } from './relations';
 import { transportFromEnv, type ChainTransport } from './providers';
-import { createAnthropicTransport, RetryableAiError, type LlmTransport, type ModelTier } from './transport';
+import { createAnthropicTransport, RetryableAiError, type JsonRequest, type LlmTransport, type ModelTier } from './transport';
 
 export type { AiKv } from './limits';
 export { memoryKv } from './limits';
@@ -47,7 +48,7 @@ export type { LlmTransport, JsonRequest, ModelTier } from './transport';
 export { resolveProviders, transportFromEnv, createChainTransport, PROVIDER_PRESETS, type ProviderName } from './providers';
 export { isPornographic } from './moderation';
 
-export type AiMethod = 'designArts' | 'judgeName' | 'ideateSkills' | 'directEvent' | 'writeQuest' | 'npcLine' | 'designLook' | 'relateNames' | 'pickRivals';
+export type AiMethod = 'birthArts' | 'jobArts' | 'judgeName' | 'ideateSkills' | 'directEvent' | 'writeQuest' | 'npcLine' | 'designLook' | 'relateNames' | 'pickRivals';
 
 interface MethodSpec {
   tier: ModelTier;
@@ -60,6 +61,14 @@ interface MethodSpec {
   /** LRU lifetime; persistent methods also write through to the KV */
   ttlMs: number;
   persist: boolean;
+  /** Ask the better models first, for at most this long; whatever happens there, the fast one still has its time. */
+  craftMs?: number;
+  /** When a better model has not answered for this long, ask the next one beside it; the first good answer wins. */
+  craftEvery?: number;
+  /** Somebody waits: by now the fast model writes one too, taken if no better model answers in time. */
+  netMs?: number;
+  /** Nobody is waiting: the slowest and best models may write it. */
+  patient?: boolean;
 }
 
 /** npcLine and directEvent together; without an answer the game's own lines and events serve. */
@@ -74,18 +83,19 @@ const SPECS: Record<AiMethod, MethodSpec> = {
   // background work nobody waits for; the legend system stores the answers itself
   relateNames: { tier: 'smart', timeoutMs: 20_000, retries: 1, priority: 'low', maxTokens: 3200, ttlMs: 3600_000, persist: false },
   pickRivals: { tier: 'smart', timeoutMs: 20_000, retries: 1, priority: 'low', maxTokens: 900, ttlMs: 3600_000, persist: false },
-  // the whole path of a character in one answer, on the model with the larger free quota; a birth waits for it
-  designArts: { tier: 'fast', timeoutMs: 48_000, attemptMs: 22_000, retries: 2, priority: 'high', maxTokens: 8000, ttlMs: 24 * 3600_000, persist: true },
+  // a birth waits for its first attacks; the attacks of later jobs are written ahead of time, in the background
+  birthArts: { tier: 'fast', timeoutMs: 100_000, attemptMs: 22_000, craftMs: 52_000, craftEvery: 14_000, netMs: 24_000, retries: 2, priority: 'high', maxTokens: 14_000, ttlMs: 24 * 3600_000, persist: true },
+  jobArts: { tier: 'fast', timeoutMs: 260_000, attemptMs: 30_000, craftMs: 200_000, craftEvery: 110_000, patient: true, retries: 2, priority: 'low', maxTokens: 20_000, ttlMs: 24 * 3600_000, persist: false },
   designLook: { tier: 'fast', timeoutMs: 3900, retries: 0, priority: 'high', maxTokens: 900, ttlMs: 24 * 3600_000, persist: true },
 };
 
 const BRIEF: Record<AiMethod, string> = {
   judgeName: JUDGE_NAME_BRIEF, ideateSkills: IDEATE_SKILLS_BRIEF, directEvent: DIRECT_EVENT_BRIEF,
-  writeQuest: WRITE_QUEST_BRIEF, npcLine: NPC_LINE_BRIEF, designLook: DESIGN_LOOK_BRIEF, designArts: DESIGN_ARTS_BRIEF, relateNames: RELATE_NAMES_BRIEF, pickRivals: PICK_RIVALS_BRIEF,
+  writeQuest: WRITE_QUEST_BRIEF, npcLine: NPC_LINE_BRIEF, designLook: DESIGN_LOOK_BRIEF, birthArts: BIRTH_ARTS_BRIEF, jobArts: JOB_ARTS_BRIEF, relateNames: RELATE_NAMES_BRIEF, pickRivals: PICK_RIVALS_BRIEF,
 };
 const SCHEMA: Record<AiMethod, Record<string, unknown>> = {
   judgeName: CONCEPT_SCHEMA, ideateSkills: SKILL_IDEAS_SCHEMA, directEvent: EVENT_DECISION_SCHEMA,
-  writeQuest: QUEST_DRAFT_SCHEMA, npcLine: NPC_LINE_SCHEMA, designLook: LOOK_DESIGN_SCHEMA, designArts: ART_PATH_SCHEMA, relateNames: RELATIONS_SCHEMA, pickRivals: RIVALS_SCHEMA,
+  writeQuest: QUEST_DRAFT_SCHEMA, npcLine: NPC_LINE_SCHEMA, designLook: LOOK_DESIGN_SCHEMA, birthArts: BIRTH_ARTS_SCHEMA, jobArts: JOB_ARTS_SCHEMA, relateNames: RELATIONS_SCHEMA, pickRivals: RIVALS_SCHEMA,
 };
 
 export interface AiStats {
@@ -176,7 +186,33 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
     } catch (err) { if (err instanceof BadJsonError) health.answered(); else doubt(err); }
   }, log);
 
-  async function run<T>(method: AiMethod, key: string, user: unknown, sanitize: (raw: unknown) => T | null): Promise<T | null> {
+  /** Ask the better models, the next one when one fails or takes long. The first answer `read` takes wins and the rest are cut. */
+  function craftIt<T>(models: ChainTransport[], ms: number, every: number, req: JsonRequest, read: (raw: unknown, model: string) => T | null): Promise<T | null> {
+    const cut = new AbortController(), until = now() + ms, tried = new Map<ChainTransport, number>(), open = new Set<ChainTransport>();
+    return new Promise((done) => {
+      let over = false, timer: ReturnType<typeof setTimeout> | undefined;
+      const end = (v: T | null): void => { if (over) return; over = true; clearTimeout(timer); clearTimeout(last); cut.abort(); done(v); };
+      const last = setTimeout(() => end(null), ms);
+      const more = (): void => {
+        if (over) return;
+        clearTimeout(timer);
+        const left = models.filter((m) => !open.has(m) && (tried.get(m) ?? 0) < 3 && now() + m.restMs(req.tier) < until - 12_000).sort((a, b) => (tried.get(a) ?? 0) - (tried.get(b) ?? 0));
+        const model = left.find((m) => m.restMs(req.tier) <= 0);
+        if (!model) {
+          if (left.length) timer = setTimeout(more, Math.min(...left.map((m) => m.restMs(req.tier))) + 50); // all busy: again in a moment
+          else if (!open.size) end(null);
+          return;
+        }
+        open.add(model); tried.set(model, (tried.get(model) ?? 0) + 1); stats.calls++;
+        timer = setTimeout(more, every);
+        model.callJson({ ...req }, cut.signal, until - now()).then((raw) => (raw === null || over ? null : read(raw, model.models[req.tier])), () => null)
+          .then((v) => { open.delete(model); if (v !== null) end(v); else more(); });
+      };
+      more();
+    });
+  }
+
+  async function run<T>(method: AiMethod, key: string, user: unknown, sanitize: (raw: unknown, notes: string[], flaws: string[]) => T | null): Promise<T | null> {
     if (!transport || !online) return null;
     const spec = SPECS[method];
     const cacheKey = `${method}:${key}`;
@@ -187,7 +223,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
       const stored = kv.get(cacheKey);
       if (stored) {
         try {
-          const v = sanitize(JSON.parse(stored));
+          const v = sanitize(JSON.parse(stored), [], []);
           if (v !== null) { lru.set(cacheKey, v, spec.ttlMs); stats.cacheHits++; return v; }
         } catch { /* corrupt entry: regenerate */ }
       }
@@ -203,8 +239,34 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
       const deadline = now() + timeoutMs;
       const release = await gate.acquire(spec.priority, Math.floor(timeoutMs * 0.4));
       if (!release) { stats.budgetDenied++; return null; }
+      let kept: (() => T | null) | undefined; // a playable answer in hand is better than none
       try {
         const req = { tier: spec.tier, brief: BRIEF[method], user: JSON.stringify(user), schema: SCHEMA[method], maxTokens: spec.maxTokens };
+        // an answer with flaws can be played, but whoever is asked next sees it and may do better
+        let notes: string[] = [], best: { value: T; flaws: number } | undefined;
+        const judge = (raw: unknown, from: string, last: boolean): T | null => {
+          const flaws: string[] = []; notes = [];
+          const value = sanitize(raw, notes, flaws);
+          if (value !== null && (!best || flaws.length < best.flaws)) best = { value, flaws: flaws.length };
+          if (value !== null && (last || flaws.length < 2)) return best!.value;
+          log(method, `${key}: ${from}: ${value === null ? 'cannot be played' : 'could be better'}: ${[...notes, ...flaws].slice(0, 4).join('; ')}`);
+          const problems = [...notes, ...flaws].slice(0, 10);
+          req.user = JSON.stringify({ ...(user as object), ...(problems.length ? { problemsOfYourLastAnswer: problems } : {}), ...(value !== null ? { yourLastAnswer: raw, now: 'Answer again in full: keep what is good, repair every problem.' } : {}) });
+          return null;
+        };
+        kept = () => (best ? store(best.value) : null);
+        const store = (value: T): T => { lru.set(cacheKey, value, spec.ttlMs); if (spec.persist) kv.set(cacheKey, JSON.stringify(value)); return value; };
+        if (spec.craftMs && chain?.craft) {
+          const net = spec.netMs ? setTimeout(() => {
+            stats.calls++;
+            const ms = spec.attemptMs ?? 20_000;
+            withDeadline(ms, (signal) => transport.callJson({ ...req, effort: 'medium' }, signal, ms)).then((raw) => { health.answered(); if (raw !== null) judge(raw, 'fast model', false); }, () => { /* only a spare */ });
+          }, spec.netMs) : undefined;
+          const value = await craftIt(chain.craft.filter((c) => spec.patient || !c.slow).map((c) => c.model), spec.craftMs, spec.craftEvery ?? spec.craftMs, req, (raw, model) => judge(raw, model, false)) ?? best?.value ?? null;
+          clearTimeout(net);
+          if (value !== null) return store(value);
+        }
+        if (spec.craftMs) Object.assign(req, { effort: 'medium' }); // the small model draws and aims better when it thinks first
         for (let attempt = 0; ; attempt++) {
           // an overloaded provider is left alone for some seconds: somebody is waiting for this answer, so wait too
           const rest = spec.attemptMs && chain ? chain.restMs(spec.tier) : 0;
@@ -217,12 +279,11 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
             const raw = await withDeadline(ms, (signal) => transport.callJson(req, signal, ms));
             if (spec.tier === 'fast') health.answered();
             if (raw === null) { stats.refused++; coolDown.set(cacheKey, now() + 10 * 60_000); return null; }
-            const value = sanitize(raw);
-            if (value === null && spec.attemptMs && attempt < spec.retries && deadline - now() > 4000) { log(method, `${key}: answer cannot be played, asking again`); continue; }
+            const more = !!spec.attemptMs && attempt < spec.retries && deadline - now() > 4000;
+            const value = judge(raw, 'fast model', !more || (attempt > 0 && !!best));
+            if (value === null && more) continue;
             if (value === null) { stats.failures++; coolDown.set(cacheKey, now() + 30_000); return null; }
-            lru.set(cacheKey, value, spec.ttlMs);
-            if (spec.persist) kv.set(cacheKey, JSON.stringify(value));
-            return value;
+            return store(value);
           } catch (err) {
             const cut = err instanceof BadJsonError, late = err instanceof Error && err.message === 'timeout';
             if (spec.tier === 'fast') { if (cut) health.answered(); else doubt(err); }
@@ -231,6 +292,7 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
           }
         }
       } catch (err) {
+        if (kept?.()) return kept()!;
         const timedOut = err instanceof Error && err.message === 'timeout';
         if (timedOut) stats.timeouts++; else stats.failures++;
         coolDown.set(cacheKey, now() + (spec.attemptMs ? 5000 : timedOut ? 20_000 : 60_000));
@@ -290,20 +352,36 @@ export function createAiDirector(opts: AiDirectorOptions = {}): FateAiDirector {
     },
 
     designArts(ask: ArtAsk): Promise<ArtPath | null> {
-      const g = ask.genome, known = knownKitFor(g);
-      const payload = {
-        name: g.display, rank: ask.rank ?? g.birthRank,
+      const g = ask.genome, held = ask.held, rank = ask.rank ?? g.birthRank;
+      const who = {
+        name: g.display, rank,
         ...(g.tags.includes('unwritten') ? { meaning: 'not in our dictionary: decide yourself what this word means or sounds like' } : { meaning: g.concept, tags: g.tags.slice(0, 8) }),
         temperament: g.temperament,
-        drawnWith: { ...(g.tags.some((t) => t === 'unwritten' || t === 'given_name') ? {} : { inHand: g.appearance.weapon }), colours: [g.palette.primary, g.palette.accent] },
-        next: ask.nextJob + 1,
-        ...(ask.held.length ? { holds: ask.held.slice(-14) } : {}),
-        ...(ask.deeds ? { deeds: topDeeds(ask.deeds) } : {}),
-        ...(known ? { reference: withDoes(pathExample(known)) } : {}),
       };
-      // the newborn's path belongs to the name; a later one also to how this character has played
-      const key = ask.nextJob ? `v2:${g.canonical}:${ask.rank ?? g.birthRank}:${ask.nextJob}:${topDeeds(ask.deeds ?? ({} as DeedVector)).join('+')}` : `v2:${g.canonical}`;
-      return run('designArts', key, payload, (raw) => (anyPorn(raw) ? null : readStoredPath(raw) ?? readArtPath(raw, g.display)));
+      if (!held) return run('birthArts', `v4:${g.canonical}`, who, (raw, notes, flaws) => {
+        if (anyPorn(raw)) return null;
+        if (isSpellPath(raw as ArtPath)) return raw as ArtPath; // read before, back from the store
+        const r = readBirth(raw, g.display);
+        notes.push(...r.problems);
+        if (r.path) flaws.push(...flawsOf(r.path.basic, -1), ...flawsOf(r.path.jobs[0]![0]!, 0));
+        return r.path;
+      });
+      const jobs = ask.jobs.filter((j) => j > 0 && !jobWritten(held, j));
+      if (!jobs.length) return Promise.resolve(held);
+      const payload = {
+        ...who, idea: held.idea, element: held.element, color: held.color.split('/').map((c) => `#${c}`),
+        plan: held.titles.map((title, j) => ({ job: j + 1, title, brings: held.plan?.[j] ?? '' })),
+        has: [held.basic, ...held.jobs.flat()].map((m) => `${m.name}: ${m.sees ?? m.flavor}`),
+        ...(ask.deeds ? { deeds: topDeeds(ask.deeds) } : {}),
+        jobs: jobs.map((j) => j + 1),
+      };
+      return run('jobArts', `v4:${g.canonical}:${jobs.join('+')}`, payload, (raw, notes, flaws) => {
+        if (anyPorn(raw)) return null;
+        const r = readJobs(raw, g.display, jobs, held);
+        notes.push(...r.problems);
+        for (const [j, ms] of Object.entries(r.moves)) for (const m of ms) flaws.push(...flawsOf(m, Number(j)));
+        return Object.keys(r.moves).length ? withJobs(held, r.moves) : null;
+      });
     },
 
     directEvent(ctx: EventContext): Promise<EventDecision | null> {
@@ -363,12 +441,6 @@ export function maxTierFor(ctx: EventContext): EventDecision['tier'] {
   const order: EventDecision['tier'][] = ['local', 'regional', 'global', 'mythic'];
   if (hint && order.includes(hint) && order.indexOf(hint) < order.indexOf(tier)) tier = hint;
   return tier;
-}
-
-/** A path read before comes back from the store in its final shape. */
-function readStoredPath(raw: unknown): ArtPath | null {
-  const p = raw as Partial<ArtPath> | null;
-  return p && Array.isArray(p.titles) && Array.isArray(p.jobs) && Array.isArray(p.jobs[0]) && typeof p.color === 'string' && p.color.includes('/') ? (p as ArtPath) : null;
 }
 
 function topDeeds(d: DeedVector): string[] {

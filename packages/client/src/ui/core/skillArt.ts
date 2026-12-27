@@ -9,6 +9,7 @@
 // ============================================================================
 import type { EffectComponent, Element, SkillDef, SkillForm, SkillVisual } from '@fate/shared';
 import { drawForm, hasFormArt } from './formArt';
+import { drawFilm, hasFilm } from './spellIcon';
 import { ELEMENT_COLORS, RARITY_COLORS, skillPrimaryVisual } from './format';
 import { darken, glyphSprite, hexToRgb, lighten, mix, rgba } from './icons';
 
@@ -34,6 +35,8 @@ const STAT_GLYPH: Record<string, string> = { atk: 'sword', def: 'shield', speed:
 export interface SceneSpec {
   /** A signature form is drawn as itself instead of the general scene. */
   form?: SkillForm;
+  /** An invented attack: the icon plays the attack itself. */
+  spell?: string;
   kind: SceneKind; glyph: string; count: number; seed: number;
   /** Seeded variation so two skills of the same kind differ: direction, tempo, tilt. */
   flip: 1 | -1; tempo: number; tilt: number; phase: number;
@@ -80,10 +83,12 @@ function kindOf(main: EffectComponent | undefined, motion: SkillVisual['motion']
 export function sceneFor(s: SkillArt): SceneSpec {
   // the first component that shows something is the attack; a pure buff shows the stat it lifts
   const main = s.components.find((c) => 'visual' in c && c.visual) ?? s.components[0];
+  const spell = s.components.find((c) => c.type === 'spell');
   const seed = hash(s.id ?? `${s.element}|${s.visual.primary}|${JSON.stringify(s.components)}`);
   const el = ELEMENT_COLORS[s.element] ?? s.visual.glow;
   const rank = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'].indexOf(s.rarity);
   return {
+    ...(spell && hasFilm(spell.spell) ? { spell: spell.spell } : {}),
     ...(hasFormArt(s.visual.form) ? { form: s.visual.form } : {}),
     kind: kindOf(main, s.visual.motion), seed, element: s.element, particle: s.visual.particle,
     glyph: main?.type === 'buff' ? STAT_GLYPH[main.stat] ?? 'star' : skillPrimaryVisual(s),
@@ -357,10 +362,11 @@ export function drawSkillScene(g: G, sp: SceneSpec, t: number, heat = 0): void {
   g.beginPath(); g.roundRect(0, 0, S, S, 3.8); g.clip();
   g.save(); if (sp.flip < 0) { g.translate(S, 0); g.scale(-1, 1); }
   backdrop(g, sp, t);
-  particles(g, sp, t);
+  if (!sp.spell) particles(g, sp, t);
   if (heat > 0) { g.translate(C, C); g.scale(1 + heat * 0.22, 1 + heat * 0.22); g.translate(-C, -C); }
-  action(g, sp, t);
+  if (!sp.spell) action(g, sp, t);
   g.restore();
+  if (sp.spell) drawFilm(g, sp.spell, S, t, t === STILL_AT);
   if (heat > 0) { g.globalCompositeOperation = 'lighter'; glow(g, C, C, S * 0.8, lighten(sp.glow, 0.4), heat * 0.8); g.globalCompositeOperation = 'source-over'; }
   frame(g, sp, t);
   g.restore();

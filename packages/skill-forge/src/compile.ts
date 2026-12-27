@@ -349,6 +349,7 @@ function buildComponents(m: Mechanic, kind: SkillKind, el: Element, rng: Rng): E
   const t = texts(m);
   const type = classify(m, kind);
   switch (type) {
+    case 'spell': // never made from words
     case 'projectile': return [buildProjectile(t, kind, el, rng)];
     case 'melee': return [buildMelee(t, kind, el)];
     case 'zone': return [buildZone(t, kind, el)];
@@ -364,8 +365,8 @@ function buildComponents(m: Mechanic, kind: SkillKind, el: Element, rng: Rng): E
 // ---------------------------------------------------------------------------
 // Timing
 // ---------------------------------------------------------------------------
-const TYPE_CD: Record<CompType, number> = { projectile: 3000, melee: 2200, zone: 8000, summon: 16000, dash: 4000, buff: 20000, heal: 12000, transform: 45000, terrain: 10000 };
-const TYPE_CAST: Record<CompType, number> = { projectile: 250, melee: 150, zone: 450, summon: 600, dash: 0, buff: 300, heal: 400, transform: 700, terrain: 400 };
+const TYPE_CD: Record<CompType, number> = { spell: 3000, projectile: 3000, melee: 2200, zone: 8000, summon: 16000, dash: 4000, buff: 20000, heal: 12000, transform: 45000, terrain: 10000 };
+const TYPE_CAST: Record<CompType, number> = { spell: 100, projectile: 250, melee: 150, zone: 450, summon: 600, dash: 0, buff: 300, heal: 400, transform: 700, terrain: 400 };
 
 function timing(kind: SkillKind, comps: EffectComponent[]): { cooldownMs: number; castMs: number } {
   if (kind === 'passive') return { cooldownMs: 0, castMs: 0 };
@@ -481,6 +482,7 @@ export function describe(comps: EffectComponent[], mechs: Mechanic[], kind: Skil
     const m = mechs[Math.min(i, mechs.length - 1)] ?? {};
     const mo = lower(`${m.motion ?? ''} ${m.behavior ?? ''}`);
     switch (c.type) {
+      case 'spell': return `Strikes for ${c.blows > 1 ? `up to ${c.blows}×` : ''}${c.damagePct}%${c.crowd > 3 ? ', everyone it touches' : ''}${c.knockback > 200 ? ', knocking foes back' : c.knockback < -40 ? ', pulling foes in' : ''}${statusText(c.onHit)}`;
       case 'projectile': {
         const verb = VERBS.find(([re]) => re.test(mo))?.[1] ?? 'Launches';
         const thing = noun(m.creates, c.visual).replace(/^(?:rain|shower|storm|barrage|volley|hail) of /, '');

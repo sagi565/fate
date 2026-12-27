@@ -12,7 +12,7 @@
 import Phaser from 'phaser';
 import type { DamageEvent, ProjectileSnap, Rank, S2C, SummonSnap, WorldEventSnap, ZoneSnap } from '@fate/shared';
 import type { ArtApi, AudioApi, FxApi } from '../contracts';
-import type { Facing } from '@fate/shared';
+import type { Facing, SpellFoe } from '@fate/shared';
 import { ensureFxTextures } from './textures';
 import { Particles, FX_DEPTH } from './particles';
 import { FxCtx, type EntityRef, type FxConfig } from './kit';
@@ -63,6 +63,7 @@ class FxEngine implements FxApi {
     this.feel = feel;
     this.numbers = new DamageNumbers(scene, p.layers.numbers, p.layers.screen);
     this.skills = new SkillFx(ctx, (s) => this.numbers?.spawn(s), (spr) => (spr ? this.tiers.get(spr) ?? 2 : 2));
+    if (this.foes) this.skills.spells.foes = this.foes;
     this.ents = new EntityFx(ctx);
     this.weather = new WeatherFx(ctx);
     this.auras = new AuraFx(ctx);
@@ -87,6 +88,9 @@ class FxEngine implements FxApi {
   setLocalPlayer(id: string | null): void { this.pending.local = id; if (this.ctx) this.ctx.localId = id; }
   setGroundProbe(fn: ((x: number, y: number) => number | undefined) | null): void { this.pending.ground = fn; if (this.ctx) this.ctx.groundAt = fn; }
   setServerClockOffset(ms: number): void { this.pending.offset = ms; if (this.ctx) this.ctx.clockOffset = ms; }
+  /** Foes in sight (feet, size): some invented attacks end on the first one they touch. */
+  setFoes(fn: () => readonly SpellFoe[]): void { this.foes = fn; if (this.skills) this.skills.spells.foes = fn; }
+  private foes: (() => readonly SpellFoe[]) | null = null;
   configure(c: Partial<FxConfig>): void { Object.assign(this.pending.config, c); if (this.ctx) Object.assign(this.ctx.config, c); }
   /** Current FX time scale (≈0 during hit-stop). Core may scale its own interpolation with it. */
   get timeScale(): number { return this.feel?.timeScale ?? 1; }
@@ -228,6 +232,7 @@ class FxEngine implements FxApi {
     this.ctx.p.update(scaled);
     this.numbers?.update(d); // numbers keep moving through hit-stop: they read better that way
     this.skills?.update(scaled);
+    this.skills?.spells.update(d); // keeps time with the server, which deals the blows
     stage(this.ctx).update(scaled);
     this.ents?.update(d);
     this.weather?.update(d);

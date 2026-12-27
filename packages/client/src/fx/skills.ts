@@ -4,7 +4,7 @@
 // (melee smears, dashes, buffs, heals, transforms, terrain).
 import Phaser from 'phaser';
 import type {
-  BuffComp, DashComp, EffectComponent, HealComp, MeleeComp, ProjectileComp, S2C, SkillForm, SummonComp, TerrainComp, TransformComp, ZoneComp,
+  BuffComp, DashComp, EffectComponent, HealComp, MeleeComp, ProjectileComp, S2C, SkillForm, SpellComp, SummonComp, TerrainComp, TransformComp, ZoneComp,
 } from '@fate/shared';
 import { FxCtx, makeStyle, pick, rnd, type EntityRef, type Style } from './kit';
 import { darken, hueShift, lighten, mix } from './color';
@@ -13,6 +13,7 @@ import { bolt, castFlourish, castingCircle, impactFx, shed, skyfall, swing, trai
 import { curl, dust, eruption, flame, gather, groundMark, liveBolt, matter, pop } from './moments';
 import { backOut, easeIn, easeOut, stage, type Pt } from './feel';
 import { playForm } from './forms';
+import { SpellFx } from './spells';
 import { visualFrame, visualTexture } from './visuals';
 import type { NumberSpec } from './numbers';
 
@@ -61,8 +62,9 @@ interface TerrainObj { pieces: TerrainPiece[]; endsAt: number; style: Style; x: 
 export class SkillFx {
   private terrain: TerrainObj[] = [];
   private clock = 0;
+  readonly spells: SpellFx;
 
-  constructor(private ctx: FxCtx, private banner: (s: NumberSpec) => void, private tierOf: (sprite: Phaser.GameObjects.Sprite | undefined) => number = () => 2) {}
+  constructor(private ctx: FxCtx, private banner: (s: NumberSpec) => void, private tierOf: (sprite: Phaser.GameObjects.Sprite | undefined) => number = () => 2) { this.spells = new SpellFx(ctx); }
 
   play(msg: SkillMsg): void {
     const ctx = this.ctx;
@@ -83,6 +85,13 @@ export class SkillFx {
       ...base, ...(form ? { form, shot: shot?.visual } : { primary: hueShift(base.primary, skin.hue), secondary: hueShift(base.secondary, skin.hue * 1.3), glow: hueShift(base.glow, skin.hue * 0.7) }),
       skin, castAt: performance.now(), power: pw, tier, ultimate,
     };
+    const spell = msg.skill.components.find((c): c is SpellComp => c.type === 'spell');
+    if (spell && this.spells.play(msg, spell)) {
+      // an invented attack brings everything it shows with it: none of our own flourishes on top
+      ctx.ownerStyles.set(msg.casterId, { ...base, power: pw, ultimate } as Style);
+      if (ultimate) this.ultimateTitle(msg, base, x, by, !ctx.localId || msg.casterId === ctx.localId);
+      return;
+    }
     ctx.ownerStyles.set(msg.casterId, style);
     const off = HAND[skin.pose] ?? [9, -3], spot: Pt = { x: x + facing * off[0], y: by + off[1] };
     const cast: Cast = {
@@ -96,6 +105,13 @@ export class SkillFx {
       const run = () => { if (!form || !this.form(cast, form, c, i)) this.component(cast, c); };
       if (i === 0) run(); else ctx.scene.time.delayedCall(i * 45, run);
     });
+  }
+
+  private ultimateTitle(msg: SkillMsg, s: Style, x: number, by: number, mine: boolean): void {
+    const { ctx } = this, spr = ctx.resolve(msg.casterId)?.sprite;
+    if (mine && spr) stage(ctx).spotlight(spr, 950);
+    const view = ctx.viewRect();
+    this.banner({ ...(mine ? { x: view.centerX, y: view.y + view.height * 0.24 } : { x, y: by - 46 }), targetId: `ult:${msg.casterId}`, text: msg.skill.name, kind: mine ? 'banner' : 'label', color: lighten(s.glow, 0.1) });
   }
 
   /** Signature moves have a drawing of their own; false falls back to the general one. */
@@ -690,6 +706,7 @@ for (let i = 0; i < 4; i++) st.chunk({ frame: pick(['chip', 'chip', 'dust']), x:
   }
 
   clear(): void {
+    this.spells.clear();
     for (const o of this.terrain) for (const p of o.pieces) p.img.destroy();
     this.terrain = [];
   }

@@ -401,7 +401,7 @@ export function forgeJob(input: ForgeInput, ideas?: SkillIdea[] | null): ForgeOu
   const { primary } = motifsFor(g);
 
   const kit = artKitFor(g);
-  if (kit && j >= (kit.from ?? 0)) return forgeArts(kit, input, j, deeds, previous, seed);
+  if (kit && j >= (kit.from ?? 0) && kit.jobs[j]?.length) return forgeArts(kit, input, j, deeds, previous, seed);
 
   // 1) choose ideas: AI ideas first (coerced to the plan), procedural for the rest
   const picks: Pick[] = ideas?.length ? assignIdeas(plan, ideas, input.rank, ultimatesOwned) : plan.map((role) => ({ role }));

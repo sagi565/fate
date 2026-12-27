@@ -60,20 +60,20 @@ export function pathExample(kit: ArtKit): Record<string, unknown> {
 // ---- reading the AI's answer -------------------------------------------------
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-const text = (v: unknown, max: number, protect: string[]): string => {
+export const cleanText = (v: unknown, max: number, protect: string[]): string => {
   if (typeof v !== 'string') return '';
   const s = originalize(v.replace(/[\u0000-\u001f\u007f<>|{}`]+/g, ' ').replace(/\s+/g, ' ').trim(), protect);
   if (s.length <= max) return s;
   const cut = s.slice(0, max);
   return cut.slice(0, Math.max(cut.lastIndexOf(' '), Math.floor(max * 0.6))).replace(/[\s,;:.-]+$/, '');
 };
-const pick = <T extends string>(v: unknown, from: readonly T[]): T | undefined => (typeof v === 'string' ? from.find((x) => x === v.trim().toLowerCase()) : undefined);
+export const pickWord = <T extends string>(v: unknown, from: readonly T[]): T | undefined => (typeof v === 'string' ? from.find((x) => x === v.trim().toLowerCase()) : undefined);
 const num = (v: unknown, lo: number, hi: number): number | undefined => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, n)) : undefined; };
 const hex = (v: unknown): string | undefined => (typeof v === 'string' ? /^#?([0-9a-f]{6})$/i.exec(v.trim())?.[1]?.toLowerCase() : undefined);
 const light = (h: string): number => (parseInt(h.slice(0, 2), 16) * 0.3 + parseInt(h.slice(2, 4), 16) * 0.59 + parseInt(h.slice(4, 6), 16) * 0.11) / 255;
 const towards = (h: string, to: number, t: number): string => [0, 2, 4].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - t) + to * t).toString(16).padStart(2, '0')).join('');
 /** Main colour and glow that read on every background: the body never black, the glow always lighter than the body. */
-function pair(color: unknown, glow: unknown): string | undefined {
+export function colorPair(color: unknown, glow: unknown): string | undefined {
   let c = hex(color);
   if (!c) return undefined;
   if (light(c) < 0.12) c = towards(c, 255, 0.2);
@@ -91,19 +91,19 @@ export function readArtPath(raw: unknown, name: string): ArtPath | null {
   const given = Array.isArray(raw.jobs) ? raw.jobs : [1, 2, 3, 4, 5, 6].map((n) => raw[`job${n}`]);
   if (given.length < 6) return null;
   const protect = [name], used = new Set<string>();
-  const color = pair(raw.color, raw.glow);
-  const element = pick(raw.element, PATH_ELEMENTS) ?? 'none';
+  const color = colorPair(raw.color, raw.glow);
+  const element = pickWord(raw.element, PATH_ELEMENTS) ?? 'none';
   if (!color) return null;
   const unique = (s: string): boolean => { const k = s.toLowerCase(); if (s.length < 3 || used.has(k)) return false; used.add(k); return true; };
   const read = (v: unknown, j: number): ArtPathMove | null => {
     if (!isObj(v)) return null;
-    const form = pick(v.form, Object.keys(FORMS));
+    const form = pickWord(v.form, Object.keys(FORMS));
     if (!form) return null;
-    let label = text(v.name, 30, protect);
+    let label = cleanText(v.name, 30, protect);
     if (!unique(label)) { label = `True ${label}`.slice(0, 30); if (label.length < 8 || !unique(label)) return null; }
     const big = 1.1 + j * 0.3;
-    const n = num(v.count, 1, 12), x = num(v.size, 0.7, big), e = pick(v.element, PATH_ELEMENTS), s = pick(v.status, PATH_STATUSES), look = pick(v.look, PATH_LOOKS), c = pair(v.color, v.glow);
-    return { name: label, form, flavor: text(v.line, 110, protect), opts: { ...(n && n > 1 ? { n: Math.round(n) } : {}), ...(x && Math.abs(x - 1) > 0.04 ? { x: Math.round(x * 10) / 10 } : {}), ...(e && e !== element ? { e } : {}), ...(s ? { s } : {}), ...(look ? { v: look } : {}), ...(c && c !== color ? { c } : {}) } };
+    const n = num(v.count, 1, 12), x = num(v.size, 0.7, big), e = pickWord(v.element, PATH_ELEMENTS), s = pickWord(v.status, PATH_STATUSES), look = pickWord(v.look, PATH_LOOKS), c = colorPair(v.color, v.glow);
+    return { name: label, form, flavor: cleanText(v.line, 110, protect), opts: { ...(n && n > 1 ? { n: Math.round(n) } : {}), ...(x && Math.abs(x - 1) > 0.04 ? { x: Math.round(x * 10) / 10 } : {}), ...(e && e !== element ? { e } : {}), ...(s ? { s } : {}), ...(look ? { v: look } : {}), ...(c && c !== color ? { c } : {}) } };
   };
   const small = isObj(raw.basic) && !BASICS.has(String(raw.basic.form)) ? { ...raw.basic, form: quick(raw.basic.form) } : raw.basic;
   const basic = read(small, 0);
@@ -113,7 +113,7 @@ export function readArtPath(raw: unknown, name: string): ArtPath | null {
   for (let j = 0; j < 6; j++) {
     const job = given[j];
     if (!isObj(job) || !Array.isArray(job.moves)) return null;
-    const title = text(job.title, 30, protect);
+    const title = cleanText(job.title, 30, protect);
     if (title.length < 3 || titles.includes(title)) return null;
     titles.push(title);
     const moves = job.moves.slice(0, 3).map((m) => read(m, j)).filter((m): m is ArtPathMove => !!m).slice(0, 2);
@@ -144,8 +144,8 @@ export function readArtPath(raw: unknown, name: string): ArtPath | null {
   const traits: ArtPath['traits'] = [];
   for (const t of Array.isArray(raw.traits) ? raw.traits : []) {
     if (!isObj(t) || traits.length >= 2) continue;
-    const label = text(t.name, 30, protect), stats = [...new Set((Array.isArray(t.stats) ? t.stats : []).map((s) => pick(s, PATH_STATS)).filter((s): s is BuffComp['stat'] => !!s))].slice(0, 2);
-    if (stats.length && unique(label)) traits.push({ name: label, stats, flavor: text(t.line, 110, protect) });
+    const label = cleanText(t.name, 30, protect), stats = [...new Set((Array.isArray(t.stats) ? t.stats : []).map((s) => pickWord(s, PATH_STATS)).filter((s): s is BuffComp['stat'] => !!s))].slice(0, 2);
+    if (stats.length && unique(label)) traits.push({ name: label, stats, flavor: cleanText(t.line, 110, protect) });
   }
   if (!traits.length) return null;
   return { element, color, titles, basic, jobs, traits, from: 0, shaped: 0 };

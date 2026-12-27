@@ -150,6 +150,7 @@ const PHYSICAL_PROJ = new Set(['ball', 'shuriken', 'rock', 'peel', 'card', 'coin
 function motionFromMechanics(c: EffectComponent | undefined, text: string, sig: FightingStyleId): SkillMotion {
   if (!c) return 'straight';
   switch (c.type) {
+    case 'spell': return 'straight';
     case 'projectile':
       if (c.visual === 'beam' || (c.speed >= 1200 && c.pierce >= 2)) return 'beam';
       if (c.count >= 5 && c.spreadDeg >= 60 && c.gravity > 0) return 'rain';
@@ -183,6 +184,7 @@ function poseFromMechanics(c: EffectComponent | undefined, g: NameGenome, sig: F
   if (!c) return 'cast';
   const weapon = g.appearance?.weapon ?? 'none';
   switch (c.type) {
+    case 'spell': return 'cast';
     case 'projectile':
       if (c.visual === 'arrow' || weapon === 'bow') return 'shoot';
       if (c.visual === 'ball' && weapon === 'ball') return 'kick';
@@ -207,6 +209,7 @@ function poseFromMechanics(c: EffectComponent | undefined, g: NameGenome, sig: F
 function impactFromMechanics(c: EffectComponent | undefined, sig: FightingStyleId): SkillImpact | undefined {
   if (!c) return undefined;
   switch (c.type) {
+    case 'spell': return undefined;
     case 'projectile':
       if ((c.splitOnHit ?? 0) > 0) return 'burst';
       if (c.size >= 1.6 || sig === 'heavy') return 'crater';
@@ -230,6 +233,7 @@ function castFromMechanics(c: EffectComponent | undefined, kind: SkillKind, g: N
   if (kind === 'ultimate') return magic ? 'glyph' : 'flare';
   if (!c) return 'none';
   switch (c.type) {
+    case 'spell': return 'none';
     case 'summon': return magic ? 'glyph' : 'circle';
     case 'zone': return sig === 'heavy' || sig === 'guardian' ? 'stomp' : magic || sig === 'zoner' ? 'circle' : 'flare';
     case 'buff': case 'heal': return 'circle';

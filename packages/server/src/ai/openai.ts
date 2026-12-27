@@ -22,6 +22,8 @@ export interface OpenAiCompatOptions {
   jsonMode?: JsonMode;
   /** `reasoning_effort` per tier for reasoning models (omitted when undefined) */
   reasoningEffort?: Partial<Record<ModelTier, string>>;
+  /** its models accept `reasoning_effort` */
+  thinks?: boolean;
   headers?: Record<string, string>;
   /** inject for tests */
   fetch?: typeof fetch;
@@ -58,7 +60,7 @@ export function createOpenAiCompatTransport(opts: OpenAiCompatOptions): LlmTrans
     const system = mode === 'schema'
       ? `${FATE_BIBLE}\n\n${req.brief}\n\nReply with a single JSON object only.`
       : `${FATE_BIBLE}\n\n${req.brief}\n\nReply with a single JSON object only (no prose, no code fences) matching this JSON Schema:\n${JSON.stringify(req.schema)}`;
-    const effort = opts.reasoningEffort?.[req.tier];
+    const effort = req.effort && opts.thinks ? req.effort : opts.reasoningEffort?.[req.tier];
     return {
       model: opts.models[req.tier],
       messages: [{ role: 'system', content: system }, { role: 'user', content: req.user }],

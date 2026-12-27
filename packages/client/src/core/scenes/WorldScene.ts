@@ -7,6 +7,7 @@
 // When there is no map yet (title / create / reveal, or server down) it shows
 // the animated title backdrop behind the DOM UI.
 // ============================================================================
+import { spellById } from '@fate/shared';
 import Phaser from 'phaser';
 import type { AnimState, CharacterState, Facing, MapDef, MobDef, NpcDef, PlayerSnap, Portal, S2C, SkillDef } from '@fate/shared';
 import { RANK_INDEX, VIEW_H, VIEW_W, isFree, physAnim, surfaceBelow, swingMs } from '@fate/shared';
@@ -260,6 +261,7 @@ export class WorldScene extends Phaser.Scene {
     const mapDef = m.map;
     this.dust.color = DUST_COLOR[mapDef.biome] ?? 0xe8e0d0;
     mods.fxExtras.setLocalPlayer?.(m.youId);
+    mods.fxExtras.setFoes?.(() => { const out = []; for (const mob of this.mobs.values()) if (mob.snap.hp > 0) out.push({ id: mob.snap.id, x: mob.x, y: mob.y, w: mob.bodyHeight * 0.9, h: mob.bodyHeight }); return out; });
     mods.fxExtras.setGroundProbe?.((x, y) => surfaceBelow(mapDef, x, y));
 
     this.predictor = new Predictor(m.spawnX, m.spawnY);
@@ -445,7 +447,9 @@ export class WorldScene extends Phaser.Scene {
   private onSkillFx(m: Extract<S2C, { t: 'skillFx' }>): void {
     const { mods, store } = this.ctx;
     safe(() => mods.fx.playSkill(m), undefined);
-    safe(() => mods.audio.sfx(m.skill.visual.sfx, { x: m.x }), undefined);
+    const comp = m.skill.components.find((c) => c.type === 'spell'), sounds = comp && spellById(comp.spell)?.sound;
+    if (sounds?.length && mods.audio.spell) safe(() => mods.audio.spell!(sounds, { x: m.x }), undefined);
+    else safe(() => mods.audio.sfx(m.skill.visual.sfx, { x: m.x }), undefined);
     const caster = this.players.get(m.casterId);
     if (caster && caster !== this.self) {
       const pose = skillPose(caster, m.skill);

@@ -3,6 +3,7 @@
 // the 30Hz simulation loop / 20Hz snapshots, the SystemContext handed to
 // pluggable systems, and routing of client messages.
 // ============================================================================
+import { learnPath } from '@fate/skill-forge';
 import { placeOnHotbar } from './hotbar';
 import { ArtWriter } from './arts';
 import { NameDay, quotaDay } from './nameDay';
@@ -44,6 +45,8 @@ export interface Session {
   packed?: boolean;
   send(msg: S2C): void;
   sendFrame(frame: Frame): void;
+  /** before a shared frame: send this connection the spells it has not met yet */
+  meet?(msg: S2C): void;
   /** the connection cannot keep up: leave this snapshot out */
   congested?(): boolean;
   close(code?: number, reason?: string): void;
@@ -386,7 +389,7 @@ export class Game {
     const inst = this.maps.get(mapId);
     if (!inst || inst.players.size === 0) return;
     const frame = new Frame(encode(msg));
-    for (const p of inst.players.values()) this.sessionOf.get(p.id)?.sendFrame(frame);
+    for (const p of inst.players.values()) { const s = this.sessionOf.get(p.id); if (msg.t === 'skillFx') s?.meet?.(msg); s?.sendFrame(frame); }
   }
 
   broadcastAll(msg: S2C): void {
@@ -782,7 +785,7 @@ export class Game {
       const genome = this.ai.online
         ? await names.analyzeNameWithAi(v.display, this.ai, NAME_AI_TIMEOUT_MS)
         : names.analyzeName(v.display);
-      const path = this.ai.online && this.ai.designArts ? await this.ai.designArts({ genome, rank: genome.birthRank, nextJob: 0, held: [] }).catch(() => null) : null;
+      const path = this.ai.online && this.ai.designArts ? await this.ai.designArts({ genome, rank: genome.birthRank, jobs: [] }).catch(() => null) : null;
       if (path) genome.arts = path;
       else if (this.needsAi) {
         if (this.ai.leavesOut?.(v.display)) this.err(s, 'ai_region', 'New names are written by an AI that may not be used from your region yet.');
@@ -876,6 +879,7 @@ export class Game {
    * attacks stop waiting. Rank, level and jobs are untouched, and the bar keeps every slot that still fits.
    */
   renewSkills(char: CharacterState): boolean {
+    learnPath(char.genome.arts);
     const next = this.adapters.forge.renewSkills?.(char.genome, char.skills, {
       rank: char.job?.rankAtAdvancement ?? char.rank, rankPower: char.genome.rankPower, level: char.job?.level ?? char.level, jobIndex: char.job?.index ?? 0,
     });

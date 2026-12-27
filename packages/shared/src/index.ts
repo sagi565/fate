@@ -12,3 +12,5 @@ export * from './brand';
 export * from './swing';
 export * from './fit';
 export * from './stalls';
+export * from './formula';
+export * from './spell';

@@ -60,7 +60,7 @@ const SFX_WORDS: [RegExp, SkillVisual['sfx']][] = [
 ];
 
 const TYPE_SFX: Record<EffectComponent['type'], SkillVisual['sfx']> = {
-  projectile: 'whoosh', melee: 'slash', zone: 'boom', summon: 'grow', dash: 'whoosh',
+  spell: 'whoosh', projectile: 'whoosh', melee: 'slash', zone: 'boom', summon: 'grow', dash: 'whoosh',
   buff: 'chime', heal: 'chime', transform: 'roar', terrain: 'thud',
 };
 

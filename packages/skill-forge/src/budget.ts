@@ -99,6 +99,11 @@ export function projectileHits(c: Extract<EffectComponent, { type: 'projectile' 
 
 export function componentCost(c: EffectComponent, kind: SkillKind = 'active'): CostParts {
   switch (c.type) {
+    case 'spell': {
+      // every foe takes at most `blows`; one that strikes a whole crowd pays for it
+      const aoe = 1 + Math.min(0.8, Math.max(0, c.crowd - 1) * 0.07);
+      return add({ power: DMG * c.damagePct * c.blows * aoe, fixed: Math.abs(c.knockback) * 0.03 + Math.abs(c.travel) * 0.05 }, statusCost(c.onHit, Math.min(c.blows, 3)));
+    }
     case 'projectile': {
       const hits = projectileHits(c);
       return add({ power: DMG * c.damagePct * hits, fixed: 0 }, statusCost(c.onHit, Math.min(hits, 3)));
@@ -174,6 +179,7 @@ export function clampComponents(kind: SkillKind, comps: EffectComponent[]): Effe
   const isUlt = kind === 'ultimate';
   return comps.map((c): EffectComponent => {
     switch (c.type) {
+      case 'spell': return { ...c, damagePct: Math.max(0.5, round1(c.damagePct)), knockback: Math.round(clamp(c.knockback, -300, 500)), onHit: st(c.onHit) };
       case 'projectile': return {
         ...c, count: Math.round(clamp(c.count, 1, LIMITS.projCount)), pierce: Math.round(clamp(c.pierce, 0, LIMITS.pierce)),
         bounce: Math.round(clamp(c.bounce, 0, LIMITS.bounce)), homing: round2(clamp(c.homing, 0, 1)),
@@ -199,6 +205,7 @@ export function clampComponents(kind: SkillKind, comps: EffectComponent[]): Effe
 function scalePower(c: EffectComponent, k: number): EffectComponent {
   const st = (l?: StatusApply[]) => l?.map((s) => (s.power !== undefined && DOT.has(s.status) ? { ...s, power: s.power * k } : s));
   switch (c.type) {
+    case 'spell': return { ...c, damagePct: c.damagePct * k, onHit: st(c.onHit) };
     case 'projectile': return { ...c, damagePct: c.damagePct * k, onHit: st(c.onHit) };
     case 'melee': return { ...c, damagePct: c.damagePct * k, onHit: st(c.onHit) };
     case 'zone': return { ...c, damagePct: c.damagePct * k, healPct: c.healPct * k, onHit: st(c.onHit) };
@@ -215,6 +222,7 @@ function scalePower(c: EffectComponent, k: number): EffectComponent {
 function scaleFixed(c: EffectComponent, k: number): EffectComponent {
   const st = (l?: StatusApply[]) => l?.map((s) => ({ ...s, durationMs: s.durationMs * Math.sqrt(k), chance: s.chance * Math.sqrt(k) }));
   switch (c.type) {
+    case 'spell': return { ...c, knockback: c.knockback * k, onHit: st(c.onHit) };
     case 'projectile': return { ...c, onHit: st(c.onHit) };
     case 'melee': return { ...c, knockback: c.knockback * k, lunge: c.lunge * k, onHit: st(c.onHit) };
     case 'zone': return { ...c, slowPct: c.slowPct * k, onHit: st(c.onHit) };
@@ -226,7 +234,7 @@ function scaleFixed(c: EffectComponent, k: number): EffectComponent {
 }
 
 export function hasAoe(comps: EffectComponent[]): boolean {
-  return comps.some((c) => c.type === 'zone' || (c.type === 'melee' && c.width > 90) || (c.type === 'projectile' && (c.count > 2 || c.pierce > 1 || (c.splitOnHit ?? 0) > 0)));
+  return comps.some((c) => c.type === 'zone' || (c.type === 'spell' && c.crowd > 2) || (c.type === 'melee' && c.width > 90) || (c.type === 'projectile' && (c.count > 2 || c.pierce > 1 || (c.splitOnHit ?? 0) > 0)));
 }
 
 /**

@@ -1,8 +1,9 @@
 // The kit() reader: turns a character's block of lines into typed moves.
-import type { BuffComp, Element, StatusId, SummonComp, VisualBase } from '@fate/shared';
+import type { ArtPathMove, BuffComp, Element, Spell, StatusId, SummonComp, VisualBase } from '@fate/shared';
 import { FORMS, type ArtOpts } from './forms';
 
-export interface ArtMove { name: string; form: string; opts: ArtOpts; flavor: string }
+/** A move of a form of ours, or (from the AI) a spell of its own. */
+export interface ArtMove { name: string; form: string; opts: ArtOpts; flavor: string; spell?: Spell; self?: ArtPathMove['self']; sees?: string }
 export interface ArtTrait { name: string; stats: BuffComp['stat'][]; flavor: string }
 export interface ArtKit {
   /** Names this kit belongs to; the first is its owner. */

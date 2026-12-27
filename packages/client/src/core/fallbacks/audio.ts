@@ -9,5 +9,6 @@ export const fallbackAudio: Required<AudioApi> = {
   setVolume() {},
   setListener() {},
   creature() {},
+  spell() {},
   ambience() {},
 };

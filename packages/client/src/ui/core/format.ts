@@ -101,6 +101,12 @@ export function componentLine(c: EffectComponent): string {
       if (c.damagePct) parts.push(`${c.damagePct}%`);
       if (c.iframesMs) parts.push('evasive');
       break;
+    case 'spell':
+      parts.push(`${c.blows > 1 ? `${c.blows}×` : ''}${c.damagePct}%`);
+      if (c.crowd > 3) parts.push('hits a crowd');
+      if (c.reach >= 270) parts.push('long reach');
+      if (Math.abs(c.travel) > 30) parts.push('moves you');
+      break;
     case 'buff':
       parts.push(`+${c.pct}% ${c.stat}`, c.target === 'party' ? 'party' : 'self', fmtSecs(c.durationMs));
       break;
@@ -121,7 +127,7 @@ export function componentLine(c: EffectComponent): string {
 }
 
 export const COMPONENT_LABEL: Record<EffectComponent['type'], string> = {
-  projectile: 'Projectile', melee: 'Melee', zone: 'Zone', summon: 'Summon', dash: 'Dash', buff: 'Buff', heal: 'Heal', transform: 'Transform', terrain: 'Terrain',
+  spell: 'Attack', projectile: 'Projectile', melee: 'Melee', zone: 'Zone', summon: 'Summon', dash: 'Dash', buff: 'Buff', heal: 'Heal', transform: 'Transform', terrain: 'Terrain',
 };
 
 export function skillPrimaryVisual(s: Pick<SkillDef, 'components'>): string {

@@ -7,10 +7,11 @@ import {
   type AnimState, type DamageEvent, type MapDef, type MobDef, type PhysMap, type Platform, type PlayerSnap, type S2C,
   type SkillDef, type WorldEventSnap, type Facing,
 } from '@fate/shared';
-import type { Combatant, Drop, PendingHit, Projectile, Team, WorldHost, Zone } from './types';
+import type { CastContext, Combatant, Drop, PendingHit, Projectile, Team, WorldHost, Zone } from './types';
 import { Player } from './player';
 import { Mob, Summon, type Home } from './mob';
 import { executeComponents, updateProjectiles, updateSummons, updateZones } from './effects';
+import { updateSpells, type LiveSpell } from './spells';
 import { contactDamage, updateMob } from './mobAi';
 import { statusList, tickStatuses } from './combat';
 import { isMagicUser } from '../core/character';
@@ -35,6 +36,7 @@ export class MapInstance {
   readonly projectiles = new Map<string, Projectile>();
   readonly summons = new Map<string, Summon>();
   readonly zones = new Map<string, Zone>();
+  readonly spells: LiveSpell[] = [];
   readonly drops = new Map<string, Drop>();
   readonly rng: Rng;
   physMap: PhysMap;
@@ -176,14 +178,15 @@ export class MapInstance {
     p.animUntil = now + 260;
     const g = p.char.genome;
     const color = c.skill.visual?.primary ?? g.palette.primary;
-    executeComponents(this, p, p.source(c.skill, isMagicUser(g) ? 'magic' : 'ranged'), c.skill.components, {
+    const cc: CastContext = {
       skillId: c.skill.id, skillName: c.skill.name, facing: c.facing, aimX: c.aimX, aimY: c.aimY, color,
       secondary: c.skill.visual?.secondary ?? g.palette.secondary, kind: c.skill.kind, element: c.skill.element,
-    });
+    };
+    executeComponents(this, p, p.source(c.skill, isMagicUser(g) ? 'magic' : 'ranged'), c.skill.components, cc);
     this.host.broadcast(this.map.id, {
       t: 'skillFx', casterId: p.id, skillId: c.skill.id,
       skill: { id: c.skill.id, name: c.skill.name, visual: c.skill.visual, components: c.skill.components, element: c.skill.element, kind: c.skill.kind },
-      x: r1(p.x), y: r1(p.y), facing: c.facing, aimX: r1(c.aimX), aimY: r1(c.aimY),
+      x: r1(p.x), y: r1(p.y), facing: c.facing, aimX: r1(c.aimX), aimY: r1(c.aimY), ...(cc.spell ? { spell: cc.spell } : {}),
     });
   }
 
@@ -321,6 +324,7 @@ export class MapInstance {
 
     if (this.projectiles.size) updateProjectiles(this, dtMs);
     if (this.zones.size) updateZones(this);
+    if (this.spells.length) updateSpells(this);
     if (this.summons.size) updateSummons(this, dtMs);
 
     for (const d of this.drops.values()) if (now >= d.expiresAt) this.drops.delete(d.id);

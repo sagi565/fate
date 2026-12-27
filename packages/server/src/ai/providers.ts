@@ -30,6 +30,10 @@ export type ProviderName = 'gemini' | 'groq' | 'openrouter' | 'ollama' | 'anthro
 export const PROVIDER_NAMES: readonly ProviderName[] = ['gemini', 'groq', 'openrouter', 'ollama', 'anthropic'];
 
 interface Preset {
+  /** Better models with free quotas of their own: they write the attacks. When none answers the fast one does. */
+  craft?: string[];
+  /** The best of all, too slow for somebody waiting to be born: they write the attacks of later jobs. */
+  craftSlow?: string[];
   keyEnv?: string;
   baseUrl: string;
   smart: string;
@@ -59,6 +63,8 @@ export const PROVIDER_PRESETS: Record<ProviderName, Preset> = {
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
     smart: 'gemini-4-hydrogen',
     fast: 'gemini-3.5-flash-lite',
+    craft: ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-3.7-flash'],
+    craftSlow: ['gemini-4-helium', 'gemini-4-hydrogen'],
     jsonMode: 'schema',
     reasoningEffort: { smart: 'low' },
     rpm: 12,
@@ -106,6 +112,8 @@ export const PROVIDER_PRESETS: Record<ProviderName, Preset> = {
 
 export interface ProviderConfig {
   name: ProviderName;
+  craft?: string[];
+  craftSlow?: string[];
   apiKey?: string;
   baseUrl: string;
   models: Record<ModelTier, string>;
@@ -157,6 +165,8 @@ export function resolveProviders(env: Env): ProviderConfig[] {
       },
       jsonMode: p.jsonMode,
       reasoningEffort: p.reasoningEffort,
+      craft: clean(env.FATE_AI_CRAFT_MODELS)?.split(',').map((m) => m.trim()).filter(Boolean) ?? p.craft,
+      craftSlow: clean(env.FATE_AI_CRAFT_MODELS) ? [] : p.craftSlow,
       rpm: budget(env, name, 'RPM', p.rpm),
       rpd: budget(env, name, 'RPD', p.rpd),
       headers: p.headers,
@@ -176,7 +186,7 @@ export function createProviderTransport(cfg: ProviderConfig, fetchImpl?: typeof 
   }
   return createOpenAiCompatTransport({
     name: cfg.name, baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, models: cfg.models, jsonMode: cfg.jsonMode,
-    reasoningEffort: cfg.reasoningEffort, headers: cfg.headers, fetch: fetchImpl,
+    reasoningEffort: cfg.reasoningEffort, thinks: cfg.name === 'gemini' || cfg.name === 'groq', headers: cfg.headers, fetch: fetchImpl,
   });
 }
 
@@ -194,6 +204,8 @@ export interface ChainTransport extends LlmTransport {
   readonly providers: string[];
   /** provider that produced the last successful answer */
   readonly lastProvider: string | null;
+  /** The models that write attacks, one by one, best first; tried before the fast one. */
+  craft?: { slow: boolean; model: ChainTransport }[];
   /** provider:model -> ms until it may be used again (only entries cooling down) */
   cooldowns(): Record<string, number>;
   /** ms until any provider may be asked at this tier; 0 when one may be asked now */
@@ -218,7 +230,7 @@ export function cooldownFor(err: unknown): number {
 
 export function createChainTransport(
   entries: ChainEntry[],
-  opts: { now?: () => number; log?: (...a: unknown[]) => void } = {},
+  opts: { now?: () => number; log?: (...a: unknown[]) => void; transientMs?: number } = {},
 ): ChainTransport {
   const now = opts.now ?? Date.now;
   const log = opts.log ?? (() => {});
@@ -286,7 +298,7 @@ export function createChainTransport(
         } catch (err) {
           if (signal.aborted) throw err;
           lastErr = err;
-          const rest = cooldownFor(err);
+          const rest = opts.transientMs && err instanceof ProviderError && err.transient && !err.retryAfterMs && err.status !== 429 ? opts.transientMs : cooldownFor(err);
           if (rest > 0) restUntil.set(key, now() + rest);
           if (err instanceof RetryableAiError || (err instanceof Error && err.message === 'attempt-timeout')) anyTransient = true;
           log(`${e.name} failed${rest ? ` (resting ${Math.round(rest / 1000)}s)` : ''}:`, err instanceof Error ? err.message : err);
@@ -307,8 +319,14 @@ export function createChainTransport(
 export function transportFromEnv(env: Env, opts: { fetch?: typeof fetch; now?: () => number; log?: (...a: unknown[]) => void } = {}): ChainTransport | null {
   const configs = resolveProviders(env);
   if (!configs.length) return null;
-  return createChainTransport(
+  const chain = createChainTransport(
     configs.map((c) => ({ name: c.name, transport: createProviderTransport(c, opts.fetch), rpm: c.rpm, rpd: c.rpd })),
     { now: opts.now, log: opts.log },
   );
+  const lane = (c: ProviderConfig, m: string, slow: boolean): { slow: boolean; model: ChainTransport } => ({ slow, model: createChainTransport([{
+    name: m, transport: createProviderTransport({ ...c, models: { smart: m, fast: m }, reasoningEffort: { smart: 'low', fast: 'low' } }, opts.fetch), rpm: 5,
+  }], { now: opts.now, log: opts.log, transientMs: 5000 }) }); // too busy now is often not too busy in a moment
+  const craft = configs.flatMap((c) => [...(c.craftSlow ?? []).map((m) => lane(c, m, true)), ...(c.craft ?? []).map((m) => lane(c, m, false))]);
+  if (craft.length) chain.craft = craft;
+  return chain;
 }

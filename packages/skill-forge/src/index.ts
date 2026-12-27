@@ -9,6 +9,7 @@ export { THEME_KITS } from './arts/kits-themes';
 export { themeKitFor, themeOf } from './arts/themes';
 export { readArtPath, joinArtPath, pathExample, formGuide, formText, PATH_BASICS, PATH_LOOKS, PATH_ELEMENTS, PATH_STATUSES, PATH_STATS } from './arts/plan';
 export { FORMS } from './arts/forms';
+export { readBirth, readJobs, readSpellMove, withJobs, isSpellPath, jobWritten, learnPath, flawsOf } from './arts/spells';
 export { budgetFor, freeShare, skillBudget, skillCost, balanceSkill, rankCoefficient, componentCost, mpCostFor, KIND_BUDGET, LIMITS, MIN_FILL } from './budget';
 export { deedVectorFromLedger, deedFingerprint, dominantDeeds, neutralDeeds, DEED_AXES } from './deeds';
 export { reviewAdvancement, performanceScore, categoryScores, nameFloor, untouched, isGraceReview, NEUTRAL_CATEGORY_SCORE } from './review';

@@ -15,6 +15,8 @@ export interface JsonRequest {
   user: string;
   schema: Record<string, unknown>;
   maxTokens: number;
+  /** how long a reasoning model may think, when this task needs more or less than usual */
+  effort?: 'low' | 'medium' | 'high';
 }
 
 export interface LlmTransport {

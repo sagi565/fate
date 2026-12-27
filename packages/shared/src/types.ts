@@ -5,6 +5,7 @@
 // ============================================================================
 
 import type { BackItem, Cut, Eyewear, HeadVariant3, LookDesign, Pattern, Prop } from './look';
+import type { Spell } from './spell';
 export type Rank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S';
 export const RANKS: Rank[] = ['E', 'D', 'C', 'B', 'A', 'S'];
 
@@ -144,7 +145,13 @@ export interface NameGenome {
 
 /** One move of a path: a form the forge knows (what it does and how it is drawn) and the options that make it this name's own. */
 export interface ArtPathMove {
+  /** `form` '' : the move is a spell of its own. */
   name: string; form: string; flavor: string;
+  spell?: Spell;
+  /** What a spell does for the one who casts it; such a move takes a while to come back. */
+  self?: ('heal' | BuffComp['stat'])[];
+  /** What is seen, in words. */
+  sees?: string;
   opts: { n?: number; x?: number; e?: Element; s?: string; c?: string; v?: VisualBase };
 }
 export interface ArtPath {
@@ -153,6 +160,11 @@ export interface ArtPath {
   color: string;
   titles: string[];
   basic: ArtPathMove;
+  /** 2: every move is a spell the AI invented whole. Its jobs are written one after another; one not written yet is empty. */
+  v?: 2;
+  /** What each job brings, one line each, decided at birth. */
+  plan?: string[];
+  idea?: string;
   /** Two moves for each of the six jobs. */
   jobs: ArtPathMove[][];
   traits: { name: string; stats: BuffComp['stat'][]; flavor: string }[];
@@ -261,7 +273,22 @@ export interface TerrainComp {
   type: 'terrain'; visual: VisualBase; shape: 'wall' | 'platform' | 'spikes' | 'vines'; width: number; durationMs: number; damagePct: number;
 }
 
+/** A spell invented by the AI (spell.ts). The spell says what happens; these numbers say how much it is worth. */
+export interface SpellComp {
+  type: 'spell';
+  spell: string;
+  damagePct: number;      // per blow
+  blows: number;          // most blows one foe can take from one cast
+  crowd: number; reach: number;
+  lastsMs: number;        // until the last blow
+  knockback: number;      // negative pulls
+  travel: number;         // pixels the caster is carried
+  size: number;
+  onHit?: StatusApply[];
+}
+
 export type EffectComponent =
+  | SpellComp
   | ProjectileComp | MeleeComp | ZoneComp | SummonComp | DashComp
   | BuffComp | HealComp | TransformComp | TerrainComp;
 

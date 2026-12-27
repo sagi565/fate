@@ -4,6 +4,7 @@
 // High-frequency / visual-only messages (snapshot, damage, skillFx, death,
 // transform) leave the state untouched: scenes subscribe to them raw.
 // ============================================================================
+import { learnSpell } from '@fate/shared';
 import type { CharacterState, S2C, StallGood } from '@fate/shared';
 import { RANK_CLASS_NAME, RANK_INDEX } from '@fate/shared';
 import type { ChatLine, ClientState, Toast } from '../contracts';
@@ -223,6 +224,10 @@ export function reduce(s: ClientState, msg: S2C): Reduced {
 
     case 'playerInfo':
       return out({ ...s, targetInfo: msg });
+
+    case 'spells':
+      for (const sp of msg.list) learnSpell(sp);
+      return out(s);
 
     default: {
       const never: never = msg;

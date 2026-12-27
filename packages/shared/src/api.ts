@@ -129,10 +129,10 @@ export interface ArtAsk {
   genome: NameGenome;
   /** Rank they were born with: high names open with greater moves. */
   rank?: Rank;
-  /** First job that is still to come: 0 for somebody just born. */
-  nextJob: number;
-  /** What they fight with already. */
-  held: { name: string; does: string }[];
+  /** The path as far as it is written; without one the name is new, and the answer is who they are and their first attacks. */
+  held?: ArtPath;
+  /** Jobs (0..5) whose moves are wanted. */
+  jobs: number[];
   /** How they have played so far; left out for the newborn. */
   deeds?: DeedVector;
 }

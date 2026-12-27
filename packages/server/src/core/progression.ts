@@ -15,6 +15,8 @@ import type { Game } from './game';
 import type { Player } from '../world/player';
 
 export const IDEATE_TIMEOUT_MS = 6000;
+/** Somebody stands before the archivist and their attacks are not written yet. */
+const WRITING_TIMEOUT_MS = 60_000;
 /** The ceremony covers the whole screen: nothing may hurt you while you read it. */
 export const ADVANCE_SHELTER_MS = 20_000;
 
@@ -163,6 +165,13 @@ export class Progression {
     if (need === undefined) { p.send({ t: 'error', code: 'advance_max', message: 'Your story has reached its final chapter.' }); return; }
     if (!force && c.level < need) { p.send({ t: 'error', code: 'advance_level', message: `Reach level ${need} to advance.` }); return; }
     if (!p.alive) { p.send({ t: 'error', code: 'advance_dead', message: 'Rise first. Your new job will wait for you.' }); return; }
+    if (this.game.ai.online && !this.game.arts.ready(c)) {
+      p.send({ t: 'notify', kind: 'event', text: 'Fate is still inventing the attacks of your new job...' });
+      p.advancing = true;
+      try { await withTimeout(this.game.arts.ask(c, true), WRITING_TIMEOUT_MS); } finally { p.advancing = false; }
+      if (!this.game.online.has(p.id)) return;
+      if (!this.game.arts.ready(p.char)) { p.send({ t: 'error', code: 'advance_writing', message: 'Your new attacks are not ready yet. Try again in a minute: the job waits for you.' }); return; }
+    }
     p.advancing = true;
     const forge = this.game.adapters.forge;
     try {
@@ -179,7 +188,6 @@ export class Progression {
         deeds: forge.deedVectorFromLedger(c.ledger), previousSkills: c.skills, previousJob: c.job,
       };
       const ai = this.game.ai, asked = this.game.now();
-      if (ai.online) await withTimeout(this.game.arts.ask(c), IDEATE_TIMEOUT_MS);
       input.genome = c.genome;
       const left = IDEATE_TIMEOUT_MS - (this.game.now() - asked);
       const ideas = ai.online && left > 1000 ? await withTimeout(ai.ideateSkills(input), left) : null;

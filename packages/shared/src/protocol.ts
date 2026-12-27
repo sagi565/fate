@@ -7,6 +7,7 @@ import type {
   ProjectileSnap, Rank, SkillDef, SummonSnap, WorldEventSnap, ZoneSnap, AdvancementReview,
   JobInstance, NameGenome, ItemDef, InventoryEntry, StatusId, VisualBase, Stats,
 } from './types';
+import type { Spell } from './spell';
 import type { BondView, CourtState, NameLook, RivalryState } from './legend';
 import type { MarketQuery, MarketRow, MyStall, StallGood, StallSign, StallView } from './stalls';
 
@@ -110,7 +111,10 @@ export type S2C =
   | { t: 'mapEnter'; map: MapDef; mobDefs: MobDef[]; itemDefs: ItemDef[]; youId: string; spawnX: number; spawnY: number }
   | { t: 'snapshot'; tick: number; time: number; players: PlayerSnap[]; mobs: MobSnap[]; projectiles: ProjectileSnap[]; summons: SummonSnap[]; zones: ZoneSnap[]; drops: DropSnap[] }
   | { t: 'damage'; events: DamageEvent[] }
-  | { t: 'skillFx'; casterId: string; skillId: string; skill: Pick<SkillDef, 'id' | 'name' | 'visual' | 'components' | 'element' | 'kind'>; x: number; y: number; facing: -1 | 1; aimX: number; aimY: number }
+  | { t: 'skillFx'; casterId: string; skillId: string; skill: Pick<SkillDef, 'id' | 'name' | 'visual' | 'components' | 'element' | 'kind'>; x: number; y: number; facing: -1 | 1; aimX: number; aimY: number;
+      /** how this cast of an invented spell plays out, the same on every screen */ spell?: { seed: number; aimX: number; aimY: number; targetId?: string } }
+  /** Spells the skills in the next message refer to by id. Each is sent to a connection once. */
+  | { t: 'spells'; list: Spell[] }
   | { t: 'death'; entityId: string; killerId?: string }
   | { t: 'self'; character: CharacterState }                       // full private state refresh
   | { t: 'selfPatch'; patch: Partial<Pick<CharacterState, 'hp' | 'mp' | 'xp' | 'level' | 'glyph' | 'fatePoints' | 'rank' | 'inventory' | 'equipment' | 'wardrobe' | 'genome' | 'freeStatPoints' | 'stats' | 'derived' | 'hotbar' | 'skills' | 'job'>> }

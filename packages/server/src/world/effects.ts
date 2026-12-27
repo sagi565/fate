@@ -12,6 +12,7 @@ import {
 import type { MapInstance } from './mapInstance';
 import type { AttackSource, CastContext, Combatant, HitKind, Projectile, Zone } from './types';
 import { applyStatus, dealDamage, heal } from './combat';
+import { castSpell } from './spells';
 import { Player } from './player';
 import { Mob, Summon } from './mob';
 
@@ -34,6 +35,7 @@ export function executeComponents(inst: MapInstance, caster: Combatant, baseSrc:
   for (const comp of comps) {
     const src: AttackSource = { ...baseSrc, hitKind: hitKindOf(comp, baseSrc) };
     switch (comp.type) {
+      case 'spell': castSpell(inst, caster, src, comp, cc, (dx, ms) => moveCaster(inst, caster, clampX(inst, caster.x + dx) - caster.x, ms)); break;
       case 'projectile': fireProjectiles(inst, caster, src, comp, cc); break;
       case 'melee': meleeStrike(inst, caster, src, comp, cc); break;
       case 'zone': placeZone(inst, caster, src, comp, cc); break;
