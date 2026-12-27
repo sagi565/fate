@@ -43,6 +43,7 @@ import { rivalsWindow } from './windows/rivals';
 import { courtWindow } from './windows/court';
 import { cardWindow } from './card/window';
 import { createJobCall } from './overlays/jobcall';
+import { createClosed } from './overlays/closed';
 
 interface Part { el: HTMLElement; update(s: ClientState, prev: ClientState): void; destroy(): void }
 
@@ -132,6 +133,10 @@ export function createUi(): UiApi & { unmount(): void } {
     layers.toast.appendChild(toasts.el);
     scope.add(() => toasts.destroy());
 
+    const closed = createClosed(ctx);
+    el.appendChild(closed.el);
+    scope.add(() => closed.destroy());
+
     // ---- screens ----
     let screen: ScreenComp | null = null;
     let screenName: ClientState['screen'] | null = null;
@@ -200,6 +205,7 @@ export function createUi(): UiApi & { unmount(): void } {
       if (s.screen !== 'game') screen?.update(s, prev);
       else { for (const p of game) p.update(s, prev); wm?.update(s, prev); }
       toasts.update(s, prev);
+      closed.update(s);
     }));
 
     // ---- global keys ----

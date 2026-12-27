@@ -1,9 +1,8 @@
 // ============================================================================
 // The moves the live AI writes for each name, and when to ask for them.
-//   newborn            the whole path, six jobs, in one call. If the AI is slow or its daily quota is
-//                      out, the game's own moves serve until the path arrives; then the first job's
-//                      moves are replaced while they play. Characters from before the AI wrote paths
-//                      are treated the same, once, unless they are somebody we wrote by hand.
+//   newborn            the whole path, six jobs, in one call; nobody is born without it (core/game.ts).
+//                      Characters from before that rule receive theirs while they play, once, unless
+//                      they are somebody we wrote by hand.
 //   near the next job  once per job, the jobs still to come are written again, knowing how they have
 //                      played. Without an answer the path they were born with stands.
 // After that, what a character has already learned never changes.
@@ -12,8 +11,6 @@ import { ADVANCEMENT_LEVELS, type ArtPath, type CharacterState } from '@fate/sha
 import { joinArtPath, knownKitFor } from '@fate/skill-forge';
 import type { Game } from './game';
 
-/** How long a birth waits for the path before going on without it. */
-export const ART_WAIT_MS = 5000;
 /** Ask this many levels before the job, so the moves are ready when it is claimed. */
 const LEVELS_AHEAD = 2;
 const RETRY_MS = 5 * 60_000;
@@ -58,7 +55,7 @@ export class ArtWriter {
     if (rest && rest.until > this.game.now()) return Promise.resolve(false);
     const { arts: _arts, ...genome } = c.genome;
     const job = ai.designArts({
-      genome, nextJob,
+      genome, rank: c.genome.birthRank, nextJob,
       held: nextJob ? c.skills.map((s) => ({ name: s.name, does: s.description })) : [],
       ...(nextJob ? { deeds: this.game.adapters.forge.deedVectorFromLedger(c.ledger) } : {}),
     }).catch(() => null).then((path) => {

@@ -53,7 +53,7 @@ describe('free attacks', () => {
   });
 
   it('mashing many keys is no faster than one: all free attacks and the basic attack share the swing', () => {
-    const char = make('Zoro'), w = world(char), [a, b] = char.skills.filter((s) => isFree(s) && !s.id.endsWith(':basic'));
+    const char = make('Zoro'), w = world(char), a = char.skills.find((s) => isFree(s) && !s.id.endsWith(':basic')), b = a && { ...a, id: `${a.id}x` };
     expect(w.inst.castSkill(w.p, a!, 600, 480, 1, false)).toBeNull();
     w.advance(a!.castMs + 30);
     expect(w.inst.castSkill(w.p, b!, 600, 480, 1, false)).toBe('cooldown');

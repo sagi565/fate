@@ -48,7 +48,7 @@ describe('the path is written by the AI', () => {
     expect(w.asks.length).toBe(1);
     w.pass(6 * 60_000);
     expect(await w.game.arts.ask(c)).toBe(true);
-    const now = w.load(c), names = now.skills.map((s) => s.name), first = now.genome.arts!.jobs[0]!.map((m) => m.name);
+    const now = w.load(c), names = now.skills.map((s) => s.name), first = [now.genome.arts!.jobs[0]![0]!.name];
     expect(names).toEqual([now.genome.arts!.basic.name, ...first]);
     for (const s of now.skills.filter((s) => !s.id.endsWith(':basic'))) expect(now.hotbar).toContain(s.id);
     expect(now.pathPending).toBeUndefined();
@@ -63,7 +63,7 @@ describe('the path is written by the AI', () => {
     born.level = 7; expect(w.game.arts.wants(born)).toBeUndefined();
     born.level = 8; expect(w.game.arts.wants(born)).toBe(1);
     await w.game.arts.ask(born);
-    expect(w.asks[1]).toMatchObject({ nextJob: 1 }); expect(w.asks[1]!.deeds).toBeDefined(); expect(w.asks[1]!.held.length).toBe(3);
+    expect(w.asks[1]).toMatchObject({ nextJob: 1 }); expect(w.asks[1]!.deeds).toBeDefined(); expect(w.asks[1]!.held.length).toBe(2);
     const next = w.load(born);
     expect(JSON.stringify(next.skills)).toBe(before);
     expect(next.genome.arts!.jobs[0]).toEqual(born.genome.arts!.jobs[0]);
@@ -124,7 +124,7 @@ describe('on a running server', () => {
     });
     const a = await create('Quilmarest');
     expect(a.genome.arts!.jobs.length).toBe(6);
-    expect(a.skills.map((x) => x.name)).toEqual([a.genome.arts!.basic.name, ...a.genome.arts!.jobs[0]!.map((m) => m.name)]);
+    expect(a.skills.map((x) => x.name)).toEqual([a.genome.arts!.basic.name, a.genome.arts!.jobs[0]![0]!.name]);
     answers = false;
     const b = await create('Vorndakel');
     expect(b.genome.arts).toBeUndefined(); expect(b.pathPending).toBe(true); expect(b.skills.length).toBeGreaterThan(1);

@@ -63,14 +63,20 @@ function colors(kit: ArtKit, m: ArtMove, el: Element): { primary: string; glow: 
   return { primary: `#${a}`, glow: `#${b ?? a}` };
 }
 
+/** High names are felt from the first minute: their first attacks are larger and closer to full strength. */
+const BIRTH: Record<Rank, { size: number; power: number }> = {
+  S: { size: 1.4, power: 1.25 }, A: { size: 1.25, power: 1.15 }, B: { size: 1.1, power: 1.06 }, C: { size: 1, power: 1 }, D: { size: 1, power: 1 }, E: { size: 1, power: 1 },
+};
+
 export function artSkill(kit: ArtKit, m: ArtMove, ctx: ArtContext): SkillDef {
   const spec = FORMS[m.form]!;
   const kind = ctx.kind ?? artKind(m);
   const el = m.opts.e ?? kit.element;
-  const comps = spec.comps(m.opts, el, kind);
+  const early = ctx.jobIndex === 0 ? BIRTH[ctx.rank] : BIRTH.C;
+  const comps = spec.comps(early.size > 1 ? { ...m.opts, x: Math.round((m.opts.x ?? 1) * early.size * 100) / 100 } : m.opts, el, kind);
   const free = canBeFree(kind, comps);
   const basic = ctx.id.endsWith(':basic');
-  const budget = budgetFor(ctx.level, ctx.rank, ctx.rankPower, kind, basic ? [] : comps) * (ctx.budgetMult ?? 1);
+  const budget = budgetFor(ctx.level, ctx.rank, ctx.rankPower, kind, basic ? [] : comps) * (ctx.budgetMult ?? 1) * early.power;
   const { primary, glow } = colors(kit, m, el);
   const look = skillVisual(ctx.genome.palette, el, `${m.name} ${spec.text}`.toLowerCase(), comps, undefined);
   const draft: SkillDef = {

@@ -24,7 +24,7 @@ import { sanitizeStyleHint, styleFor } from './style';
 import { skillVisual } from './visual';
 
 /** Generation of the forge's output; raise it when stored skills need rebuilding. */
-export const SKILL_GEN = 2;
+export const SKILL_GEN = 3;
 
 export type Mechanic = SkillIdea['mechanics'][number];
 type CompType = EffectComponent['type'];
